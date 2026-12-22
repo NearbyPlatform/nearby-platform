@@ -18,7 +18,10 @@ test('health and public registry are explicitly demo; static shell has CSP',()=>
   const health=await call(path+'/health'); assert.equal(health.body.mode,'demo');
   assert.equal((await call(path+'/modules')).body.length,12);
   const page=await fetch(base); assert.equal(page.status,200);
-  assert.match(await page.text(),/DEMO ONLY/);
+  const shell = await page.text();
+  assert.match(shell,/Glass V3 · Demo/);
+  const release = await fetch(base+'/glass-v3.html');
+  assert.equal(release.status,200); assert.equal(await release.text(),shell);
   assert.match(page.headers.get('content-security-policy'),/script-src 'self'/);
   assert.equal((await fetch(base+'/app.js')).status,200);
   assert.equal((await fetch(base+'/map-provider.js')).status,200);

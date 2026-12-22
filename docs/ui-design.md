@@ -39,3 +39,8 @@ The module lifecycle is unchanged: Logistics is the interactive customer preview
 
 ## Integration gate
 No genuine identity checks, rider availability, carrier dispatch, partner approval, parcel release, signed agreement, payment, settlement, or delivered shipment is represented by these sample records. Production workflows require authenticated and authorized backend logic, verified partners, persistent transactions, security and operational approvals.
+
+## Glass V3 — mobile-first release
+The versioned preview is [Nearby Glass V3](https://nearbyplatform.github.io/nearby-platform/apps/web/glass-v3.html). The repository root points to this release, the canonical app entry matches it, and versioned asset requests plus the visible “Glass V3 · Demo” label identify the upgrade rather than a cached older preview.
+
+The design adds a layered ivory, teal and amber atmosphere, illuminated card rims, a distinctly tinted three-state metric system, a floating frosted header and navigation dock, sculpted buttons and fields, a compact photo lens on the welcome and delivery screens, full-width mobile modal sheets, and glass treatments on all role, record, service, booking, tracking and account surfaces. Solid reading bases and text contrast are retained; maps themselves are not filtered. All existing sample actions and service lifecycle distinctions remain unchanged. Backdrop blur is limited to navigation, sheets and photo overlays, with fallback colours and reduced-motion/forced-colour support.
