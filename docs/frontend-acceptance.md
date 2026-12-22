@@ -19,7 +19,7 @@ Open the same URL on an iPhone in Safari and an Android phone in Chrome. Do not 
 | Journey | Acceptance criteria | iPhone | Android |
 | --- | --- | --- | --- |
 | Welcome and account | Logo clear, readable copy, controls reachable, sample code error understandable | Pending | Pending |
-| Customer booking | Route selection, swap, comparison, price review, sample confirmation and timeline work | Pending | Pending |
+| Customer booking | Address sample search, numbered point selection, distinct endpoints, city/FCT/interstate labels, swap, comparison, Google Maps directions link, price review, confirmation and timeline work; live lookup pending | Pending | Pending |
 | Merchant | Order queue, search, filter, detail, status changes, shipments | Pending | Pending |
 | Rider | Jobs, back navigation, sample stage progression, completed history | Pending | Pending |
 | Other roles | Vehicle owner, outlet, carrier, transport partner and administrator queues and details | Pending | Pending |

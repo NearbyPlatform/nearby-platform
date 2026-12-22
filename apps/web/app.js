@@ -3,6 +3,7 @@ import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
 import { capabilitySamples, createCapabilityStore } from './capability-samples.js';
+import { defaultLocationPair, getSamplePoint, searchSamplePoints, buildSampleRoute, sampleMapUrl, renderSampleDiagram, samplePointAt } from './location-preview.js';
 
 const $=selector=>document.querySelector(selector);
 const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedback');
@@ -14,7 +15,8 @@ let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=nu
 let quoteProblem='', announcementTimer;
 let roleWorkspaceStore=createRoleWorkspaceStore('customer'),roleQueueFilter='all',roleSearch='',roleRecordId=null,roleReturnView='role-queue';
 let capabilityStore=createCapabilityStore('customer'),capabilityId=null,capRecordId=null,capFilter='all',capSearch='';
-let route={origin:'Lagos',destination:'Abuja',parcelType:'small'};
+let route={...defaultLocationPair,parcelType:'small'};
+let pickerField=null,pickerQuery='',pickerSelection=null;
 const canBook=()=>['customer','merchant'].includes(store.role);
 const roleName=()=>roles.find(r=>r[0]===store.role)?.[1]||'Customer';
 const labelForSize=id=>sizes.find(s=>s.id===id)?.name||'Parcel';
@@ -85,7 +87,7 @@ function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('auth');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;entryMode='register';showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){demoProfile=false;store=createPreviewStore({id:makeId});resetRoleWorkspace();demoRole='customer';route={origin:'Lagos',destination:'Abuja',parcelType:'small'};quoteProblem='';showEntry('welcome');return;}
+  if(action==='exit'){demoProfile=false;store=createPreviewStore({id:makeId});resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};quoteProblem='';showEntry('welcome');return;}
   if(['welcome','intro','verify'].includes(action))showEntry(action);
 }
 
@@ -117,21 +119,79 @@ function navigate(next,reset=false,preserveFilters=false){
 function btn(label,attrs='',glyph='arrow',variant='primary'){
   return `<button class="btn ${variant}" ${attrs}>${esc(label)}${glyph?icon(glyph):''}</button>`;
 }
-const cityOptions=selectedCity=>cities.map(c=>`<option value="${esc(c)}" ${c===selectedCity?'selected':''}>${esc(c)}</option>`).join('');
+function pointLabel(p){return p.area+', '+p.city;}
+function selectedRoute(){return buildSampleRoute(route.pickupId,route.dropoffId);}
+function locationButton(field,point,label){
+  return `<button type="button" class="location-field" data-action="pick-location" data-field="${field}" aria-label="${label}: ${esc(point.label)}. Choose example location"><span class="location-pin ${field==='dropoffId'?'dropoff':''}">${field==='pickupId'?'A':'B'}</span><span><small>${label}</small><strong>${esc(pointLabel(point))}</strong><small>${esc(point.region)} · Sample area</small></span>${icon('chevron','chevron')}</button>`;
+}
+function routeDiagram(r,compact=false){
+  if(!r.pickup||!r.dropoff)return '';
+  const url=sampleMapUrl(r.pickup.id,r.dropoff.id);
+  return `<section class="route-map-card ${compact?'map-compact':''}" aria-label="Route diagram and Google Maps directions"><div class="route-map-heading"><div><h3>${esc(r.label)}</h3><p>${esc(r.pickup.region===r.dropoff.region?r.pickup.region:r.pickup.region+' → '+r.dropoff.region)}</p></div><span class="map-demo-label">Sample</span></div><div class="route-diagram"><canvas class="route-canvas" data-pickup="${esc(r.pickup.id)}" data-dropoff="${esc(r.dropoff.id)}" aria-label="Illustrative route diagram: pickup ${esc(pointLabel(r.pickup))}, delivery ${esc(pointLabel(r.dropoff))}" role="img"></canvas><div class="map-legend"><span><i>A</i>Pickup</span><span><i>B</i>Delivery</span></div></div><div class="map-caption"><small>Schematic only · no live route or distance</small><a class="map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ${icon('arrow')}</a></div></section>`;
+}
 function routeForm(compact=false){
+  const r=selectedRoute();
   return `<form id="route-form" class="route-form ${compact?'compact':''}">
     ${quoteProblem?`<p id="quote-error" class="inline-error" role="alert">${esc(quoteProblem)}</p>`:''}
-    <div class="route-fields">
-      <div class="route-line" aria-hidden="true"><span></span><i></i><span></span></div>
-      <div class="route-selects">
-        <label class="field"><span>Pickup city</span><select name="origin" aria-label="Pickup city">${cityOptions(route.origin)}</select></label>
-        <label class="field"><span>Destination city</span><select name="destination" aria-label="Destination city">${cityOptions(route.destination)}</select></label>
-      </div>
-      <button class="swap" type="button" data-action="swap" aria-label="Swap pickup and destination">${icon('swap')}</button>
-    </div>
+    <div class="location-fields"><div class="location-selectors">${locationButton('pickupId',r.pickup,'Pickup address')}${locationButton('dropoffId',r.dropoff,'Delivery address')}</div>
+      <button class="swap" type="button" data-action="swap" aria-label="Swap pickup and destination">${icon('swap')}</button></div>
+    <input type="hidden" name="pickupId" value="${esc(route.pickupId)}"><input type="hidden" name="dropoffId" value="${esc(route.dropoffId)}">
+    ${compact?routeDiagram(r,true):''}
     <fieldset class="size-options"><legend>Parcel size</legend><div class="size-grid">${sizes.map(s=>`<label class="size-option"><input type="radio" name="parcelType" value="${s.id}" ${s.id===route.parcelType?'checked':''}><span class="size-content">${icon(s.id==='documents'?'box':'package')}<strong>${esc(s.name)}</strong>${compact?'':`<small>${esc(s.detail)}</small>`}</span></label>`).join('')}</div></fieldset>
     ${btn('Compare delivery options','type="submit"')}
   </form>`;
+}
+function drawRouteDiagrams(){
+  document.querySelectorAll('.route-canvas').forEach(canvas=>{
+    const pickup=getSamplePoint(canvas.dataset.pickup),dropoff=getSamplePoint(canvas.dataset.dropoff);
+    if(pickup&&dropoff)renderSampleDiagram(canvas,[pickup,dropoff],{pickupId:pickup.id,dropoffId:dropoff.id});
+  });
+  drawPickerDiagram();
+}
+function pickerResults(){
+  const matching=searchSamplePoints(pickerQuery);
+  // Show enough examples to choose while keeping a compact dialog. Search covers the entire fixture list.
+  return {matching,displayed:matching.slice(0,8)};
+}
+function drawPickerDiagram(){
+  const canvas=$('#picker-map');
+  if(!canvas||!dialog.open||!pickerField)return;
+  const {displayed}=pickerResults();
+  renderSampleDiagram(canvas,displayed,{activeId:pickerSelection});
+}
+function pickerResultsHtml(){
+  const {matching,displayed}=pickerResults();
+  const opposite=route[pickerField==='pickupId'?'dropoffId':'pickupId'];
+  return `<p class="picker-count" role="status">${matching.length} matching example${matching.length===1?'':'s'}${matching.length>displayed.length?' · showing first '+displayed.length:''}</p>${displayed.length?`<div class="picker-results">${displayed.map((p,i)=>`<button type="button" class="picker-result ${pickerSelection===p.id?'selected':''}" data-picker-point="${esc(p.id)}" aria-pressed="${pickerSelection===p.id}" ${p.id===opposite?'disabled':''}><span class="picker-index">${i+1}</span><span><strong>${esc(p.area)}</strong><small>${esc(p.city)}, ${esc(p.region)}${p.id===opposite?' · Other endpoint':''}</small></span>${pickerSelection===p.id?icon('check'):''}</button>`).join('')}</div>`:'<div class="picker-empty"><strong>No matching sample address</strong><p>Try a city, state or area such as Wuse, Garki, Ikeja or Kano. Live street-address search is not connected.</p></div>'}`;
+}
+function refreshPicker(focusId=null){
+  if(!dialog.open||!pickerField)return;
+  $('#picker-results').innerHTML=pickerResultsHtml();
+  const selectedPoint=getSamplePoint(pickerSelection);
+  $('#picker-selected').textContent=selectedPoint?'Selected: '+selectedPoint.label:'Select an example address';
+  $('#picker-confirm').disabled=!selectedPoint;
+  drawPickerDiagram();
+  if(focusId)focusControl('[data-picker-point="'+CSS.escape(focusId)+'"]',dialog);
+}
+function choosePickerPoint(id){
+  const opposite=route[pickerField==='pickupId'?'dropoffId':'pickupId'];
+  if(!pickerField||id===opposite||!pickerResults().displayed.some(p=>p.id===id))return;
+  pickerSelection=id;refreshPicker(id);
+}
+function openLocationPicker(field){
+  if(!canBook()||!['pickupId','dropoffId'].includes(field))return;
+  pickerField=field;pickerQuery='';pickerSelection=route[field];
+  // Start at the current endpoint's city. Users can clear the search to browse Nigeria.
+  pickerQuery=getSamplePoint(pickerSelection).city;
+  const label=field==='pickupId'?'pickup':'delivery';
+  dialog.classList.add('location-dialog');
+  $('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close address picker">${icon('close')}</button>
+    <header class="picker-heading"><span class="service-icon green">${icon('pin')}</span><h2 id="dialog-title">Choose ${label} address</h2><p id="dialog-description">Type a sample area or city, then choose a result or its numbered map point. Real Google address lookup is not connected.</p></header>
+    <label class="picker-search-label" for="picker-search">Search sample address</label><div class="picker-search">${icon('search')}<input id="picker-search" value="${esc(pickerQuery)}" placeholder="e.g. Wuse 2, Abuja" autocomplete="off" spellcheck="false"><button type="button" class="text-btn" data-action="picker-clear">Clear</button></div>
+    <div class="picker-layout"><div class="picker-map-wrap"><canvas id="picker-map" aria-label="Illustrative area point diagram; select an address from the numbered results for keyboard access" role="img"></canvas><p>Sample point diagram · not a real map</p></div><div id="picker-results">${pickerResultsHtml()}</div></div>
+    <div class="picker-footer"><p id="picker-selected" aria-live="polite">Selected: ${esc(getSamplePoint(pickerSelection).label)}</p><button id="picker-confirm" class="btn primary" data-action="picker-confirm">Use ${label} address ${icon('arrow')}</button></div>`;
+  dialogOpener=document.activeElement;dialog.showModal();dialog.scrollTop=0;drawPickerDiagram();
+  const search=$('#picker-search');search.focus();search.select();
 }
 function sectionTitle(title,action=''){return `<div class="section-heading"><h2>${esc(title)}</h2>${action}</div>`;}
 function serviceCard(m){
@@ -151,42 +211,42 @@ function home(){
 function steps(){
   return `<ol class="steps" aria-label="Booking progress">${['Route & parcel','Compare','Review'].map((s,i)=>`<li class="${i+1===step?'current':i+1<step?'done':''}" ${i+1===step?'aria-current="step"':''}><span class="step-dot">${i+1<step?icon('check'):i+1}</span><span>${s}</span></li>`).join('')}</ol>`;
 }
-function routeSummary(){
-  return `<div class="route-summary"><div><span class="summary-label">Pickup</span><strong>${esc(route.origin)}</strong></div>${icon('arrow')}<div><span class="summary-label">Destination</span><strong>${esc(route.destination)}</strong></div><span class="summary-parcel">${icon('package')}${esc(labelForSize(route.parcelType))}</span></div>`;
-}
+function routeSummary(){return routeSummaryFor(quote?.route||{...selectedRoute(),parcelType:route.parcelType});}
 function flow(){
   if(!canBook())return partnerHome();
-  const headings={1:['Where are we sending it?','Choose the cities and parcel type.'],2:['Choose your delivery','Compare sample prices, options and estimated delivery times.'],3:['Review your shipment','Check the details before confirming your sample booking.']};
+  const headings={1:['Where are we sending it?','Choose pickup and delivery addresses, then parcel size.'],2:['Choose your delivery','Compare sample prices, options and estimated delivery times.'],3:['Review your shipment','Check the details before confirming your sample booking.']};
   const [heading,sub]=headings[step];
   return `<div class="flow-container"><div class="flow-top"><button class="back-btn" data-action="back">${icon('back')} ${step===1?'Home':'Back'}</button>${steps()}</div><section class="page-heading"><div><h1>${heading}</h1><p>${sub}</p></div></section>
-  ${step===1?`<div class="flow-layout"><section class="panel"><h2>Parcel details</h2>${routeForm()}</section><aside class="flow-aside"><span class="service-icon green">${icon('package')}</span><h2>Made for everyday sending.</h2><p>Compare multiple delivery options in one place, then follow the parcel’s sample journey.</p><div class="aside-tip">${icon('shield')}<span>Nothing is sent and no payment is collected in this preview.</span></div></aside></div>`:step===2?compare():review()}</div>`;
+  ${step===1?`<div class="flow-layout"><section class="panel"><h2>Parcel details</h2>${routeForm()}</section><aside class="flow-aside map-aside">${routeDiagram(selectedRoute())}<p>Local, within-state and interstate routes use illustrative rates. No actual distance or journey time has been calculated.</p><div class="aside-tip">${icon('shield')}<span>Nothing is sent and no payment is collected in this preview.</span></div></aside></div>`:step===2?compare():review()}</div>`;
 }
 function compare(){
   if(!quote)return '<p>No quote. Return to parcel details.</p>';
-  return `<div class="flow-layout"><section>${routeSummary()}<div class="offer-list">${quote.offers.map((o,i)=>`<article class="offer-card ${selected===o.providerId?'selected':''}"><div class="offer-leading"><span class="service-icon ${i===0?'green':i===1?'blue':'sand'}">${icon(o.icon)}</span><div><h3>${esc(o.provider)}</h3><p>${esc(o.service)} · Sample provider</p></div></div><div class="offer-meta"><span>${icon('clock')}${esc(o.estimate)}</span><strong>${money(o.amount.minor)}</strong></div>${i===0?'<span class="offer-note">Lowest sample price</span>':''}<button class="btn ${selected===o.providerId?'primary':'secondary'}" data-action="select-offer" data-id="${esc(o.providerId)}">Choose ${esc(o.service)} ${icon('arrow')}</button></article>`).join('')}</div></section><aside class="flow-aside"><span class="service-icon sand">${icon('info')}</span><h2>Compare at a glance</h2><p>Each example includes base, route and parcel charges. All options and arrival estimates are illustrative.</p><button class="text-btn" data-action="edit-route">Edit parcel details ${icon('arrow')}</button></aside></div>`;
+  return `<div class="flow-layout"><section>${routeSummary()}<div class="offer-list">${quote.offers.map((o,i)=>`<article class="offer-card ${selected===o.providerId?'selected':''}"><div class="offer-leading"><span class="service-icon ${i===0?'green':i===1?'blue':'sand'}">${icon(o.icon)}</span><div><h3>${esc(o.provider)}</h3><p>${esc(o.service)} · Sample provider</p></div></div><div class="offer-meta"><span>${icon('clock')}${esc(o.estimate)}</span><strong>${money(o.amount.minor)}</strong></div>${i===0?'<span class="offer-note">Lowest sample price</span>':''}<button class="btn ${selected===o.providerId?'primary':'secondary'}" data-action="select-offer" data-id="${esc(o.providerId)}">Choose ${esc(o.service)} ${icon('arrow')}</button></article>`).join('')}</div></section><aside class="flow-aside"><span class="service-icon sand">${icon('info')}</span><h2>Compare at a glance</h2><p>Each example includes base, route and parcel charges. All options and arrival estimates are illustrative.</p>${routeDiagram(quote.route,true)}<button class="text-btn" data-action="edit-route">Edit parcel details ${icon('arrow')}</button></aside></div>`;
 }
 function review(){
   const offer=quote?.offers.find(o=>o.providerId===selected);
   if(!offer)return '<p>Choose a delivery option first.</p>';
-  return `<div class="flow-layout"><section class="panel"><h2>Shipment details</h2>${routeSummary()}<div class="review-provider"><span class="service-icon green">${icon(offer.icon)}</span><div><h3>${esc(offer.provider)}</h3><p>${esc(offer.service)} · ${esc(offer.estimate)} · Sample</p></div><button class="text-btn" data-action="edit-offer">Change</button></div><div class="price-breakdown"><h3>Price breakdown</h3>${[['Base delivery',offer.breakdown.base],['Route charge',offer.breakdown.route],['Parcel charge',offer.breakdown.parcel]].map(([label,amount])=>`<div><span>${label}</span><strong>${money(amount)}</strong></div>`).join('')}<div class="total"><span>Total sample amount</span><strong>${money(offer.amount.minor)}</strong></div></div></section><aside class="flow-aside review-aside"><span class="service-icon green">${icon('shield')}</span><h2>Ready to book?</h2><p>This confirms a sample shipment in your current browser session. No payment or real pickup will occur.</p>${btn('Confirm sample booking','data-action="confirm"')}<button class="text-btn" data-action="edit-offer">Choose a different option</button></aside></div>`;
+  return `<div class="flow-layout"><section class="panel"><h2>Shipment details</h2>${routeSummary()}${routeDiagram(quote.route,true)}<div class="review-provider"><span class="service-icon green">${icon(offer.icon)}</span><div><h3>${esc(offer.provider)}</h3><p>${esc(offer.service)} · ${esc(offer.estimate)} · Sample</p></div><button class="text-btn" data-action="edit-offer">Change</button></div><div class="price-breakdown"><h3>Price breakdown</h3>${[['Base delivery',offer.breakdown.base],['Route charge',offer.breakdown.route],['Parcel charge',offer.breakdown.parcel]].map(([label,amount])=>`<div><span>${label}</span><strong>${money(amount)}</strong></div>`).join('')}<div class="total"><span>Total sample amount</span><strong>${money(offer.amount.minor)}</strong></div></div></section><aside class="flow-aside review-aside"><span class="service-icon green">${icon('shield')}</span><h2>Ready to book?</h2><p>This confirms a sample shipment in your current browser session. No payment or real pickup will occur.</p>${btn('Confirm sample booking','data-action="confirm"')}<button class="text-btn" data-action="edit-offer">Choose a different option</button></aside></div>`;
 }
 function shipmentCard(b){
-  return `<button class="shipment-card" data-booking="${esc(b.id)}"><span class="service-icon ${b.status==='delivered'?'blue':'green'}">${icon(b.status==='delivered'?'check':'package')}</span><span class="shipment-info"><strong>${esc(b.route.origin)} → ${esc(b.route.destination)}</strong><small>${esc(b.offer.provider)} · ${esc(shortId(b.tracking))}</small></span><span class="shipment-status"><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span><small>${money(b.offer.amount.minor)}</small></span>${icon('chevron','chevron')}</button>`;
+  return `<button class="shipment-card" data-booking="${esc(b.id)}"><span class="service-icon ${b.status==='delivered'?'blue':'green'}">${icon(b.status==='delivered'?'check':'package')}</span><span class="shipment-info"><strong>${esc(b.route.pickup?pointLabel(b.route.pickup):b.route.origin)} → ${esc(b.route.dropoff?pointLabel(b.route.dropoff):b.route.destination)}</strong><small>${esc(b.offer.provider)} · ${esc(shortId(b.tracking))}</small></span><span class="shipment-status"><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span><small>${money(b.offer.amount.minor)}</small></span>${icon('chevron','chevron')}</button>`;
 }
 function activity(){
   if(!canBook())return partnerHome();
   if(activeBooking)return tracking(activeBooking);
   const all=store.list();
-  const filtered=all.filter(b=>(filter==='all'||(filter==='active'&&b.status!=='delivered')||(filter==='delivered'&&b.status==='delivered'))&&[b.tracking,b.route.origin,b.route.destination,b.offer.provider].some(v=>v.toLowerCase().includes(searchText.trim().toLowerCase())));
-  return `<section class="page-heading"><div><h1>Your activity</h1><p>Manage your sample shipments and track their progress.</p></div>${btn('Send a parcel','data-view="send" data-reset="true"','arrow')}</section><section class="panel activity-panel"><div class="activity-tools"><div class="tabs" role="group" aria-label="Filter shipments">${[['all','All'],['active','In progress'],['delivered','Delivered']].map(([id,label])=>`<button class="${filter===id?'chosen':''}" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</div><form class="search-form" id="search-form">${icon('search')}<input name="search" value="${esc(searchText)}" placeholder="Search by tracking ID or city" aria-label="Search shipments"><button type="submit" class="text-btn">Search</button></form></div><p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'shipment':'shipments'}</p><div class="shipments">${filtered.length?filtered.map(shipmentCard).join(''):`<div class="large-empty"><span class="service-icon green">${icon('track')}</span><h2>${all.length?'No matching shipments':'No shipments yet'}</h2><p>${all.length?'Try another filter or tracking reference.':'Book your first sample delivery and follow its journey here.'}</p>${all.length?btn('Clear filters','data-action="clear-filter"','', 'secondary'):btn('Try a sample shipment','data-action="seed-booking"','arrow')}</div>`}</div></section>`;
+  const filtered=all.filter(b=>(filter==='all'||(filter==='active'&&b.status!=='delivered')||(filter==='delivered'&&b.status==='delivered'))&&[b.tracking,b.route.origin,b.route.destination,b.route.pickup?.label||'',b.route.dropoff?.label||'',b.offer.provider].some(v=>v.toLowerCase().includes(searchText.trim().toLowerCase())));
+  return `<section class="page-heading"><div><h1>Your activity</h1><p>Manage your sample shipments and track their progress.</p></div>${btn('Send a parcel','data-view="send" data-reset="true"','arrow')}</section><section class="panel activity-panel"><div class="activity-tools"><div class="tabs" role="group" aria-label="Filter shipments">${[['all','All'],['active','In progress'],['delivered','Delivered']].map(([id,label])=>`<button class="${filter===id?'chosen':''}" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</div><form class="search-form" id="search-form">${icon('search')}<input name="search" value="${esc(searchText)}" placeholder="Search by tracking ID or address" aria-label="Search shipments"><button type="submit" class="text-btn">Search</button></form></div><p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'shipment':'shipments'}</p><div class="shipments">${filtered.length?filtered.map(shipmentCard).join(''):`<div class="large-empty"><span class="service-icon green">${icon('track')}</span><h2>${all.length?'No matching shipments':'No shipments yet'}</h2><p>${all.length?'Try another filter or tracking reference.':'Book your first sample delivery and follow its journey here.'}</p>${all.length?btn('Clear filters','data-action="clear-filter"','', 'secondary'):btn('Try a sample shipment','data-action="seed-booking"','arrow')}</div>`}</div></section>`;
 }
 function tracking(id){
   const b=store.get(id);
   if(!b){activeBooking=null;return activity();}
   const current=statuses.findIndex(s=>s[0]===b.status);
-  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>`;
+  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route)}${routeDiagram(b.route,true)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>`;
 }
-function routeSummaryFor(r){return `<div class="route-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.origin)}</strong></div>${icon('arrow')}<div><span class="summary-label">Destination</span><strong>${esc(r.destination)}</strong></div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>`;}
+function routeSummaryFor(r){
+  return `<div class="route-summary address-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.pickup?pointLabel(r.pickup):r.origin)}</strong>${r.pickup?`<small>${esc(r.pickup.region)}</small>`:''}</div>${icon('arrow')}<div><span class="summary-label">Delivery</span><strong>${esc(r.dropoff?pointLabel(r.dropoff):r.destination)}</strong>${r.dropoff?`<small>${esc(r.dropoff.region)}</small>`:''}</div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>`;
+}
 function explore(){
   if(store.role==='administrator')return `<section class="page-heading"><div><h1>Module registry</h1><p>Review planned services and their current preview states.</p></div></section>${adminModulesPreview()}<section class="service-section">${sectionTitle('All services')}<div class="explore-grid">${modules.map(serviceCard).join('')}</div></section>`;
   return `<section class="page-heading"><div><h1>More ways to move.</h1><p>Discover the services that will make up the Nearby ecosystem.</p></div></section><div class="explore-feature"><div class="service-icon green">${icon('package')}</div><div><span class="status-chip delivered">Interactive preview</span><h2>Nearby Logistics</h2><p>Compare sample rates, book a parcel and track its journey.</p></div>${canBook()?btn('Explore Logistics','data-view="send" data-reset="true"'):btn('View service details','data-module="logistics"','arrow','secondary')}</div><section class="service-section">${sectionTitle('All services')}<div class="explore-grid">${modules.map(serviceCard).join('')}</div></section>`;
@@ -271,6 +331,7 @@ function render(){
   renderNav();
   const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail,capability:capabilityPage,'capability-detail':capabilityDetail};
   workspace.innerHTML=views[view]();
+  drawRouteDiagrams();
 }
 function workspaceAreas(){
   const areas=dashboardAreas[store.role]||[];
@@ -361,6 +422,16 @@ function announceResults(){announce($('#result-count')?.textContent||'Results up
 function renderResults(nextFocus){render();focusControl(nextFocus);announceResults();}
 function safeDo(fn){try{fn();}catch(e){notify(e.message||'Something went wrong. Try again.',true);}}
 function saveRoute(form){if(form)route={...route,...Object.fromEntries(new FormData(form))};}
+window.addEventListener('resize',()=>requestAnimationFrame(drawRouteDiagrams));
+document.addEventListener('input',e=>{
+  if(e.target.id!=='picker-search'||!pickerField)return;
+  pickerQuery=e.target.value;
+  if(!pickerResults().displayed.some(p=>p.id===pickerSelection))pickerSelection=null;
+  refreshPicker();
+});
+document.addEventListener('click',e=>{
+  if(e.target.id==='picker-map'){const id=samplePointAt(e.target,e.clientX,e.clientY);if(id)choosePickerPoint(id);}
+});
 document.addEventListener('change',e=>{if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));});
 document.addEventListener('submit',e=>{
   if(e.target.id==='demo-code-form'){
@@ -380,6 +451,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.pickerPoint){choosePickerPoint(d.pickerPoint);return;}
   if(d.entry){handleEntry(d.entry);return;}
   if(d.view){navigate(d.view,d.reset==='true');return;}
   if(d.module){openModule(d.module);return;}
@@ -403,7 +475,16 @@ document.addEventListener('click',e=>{
       case 'role-clear':roleQueueFilter='all';roleSearch='';renderResults('#role-search-form input');break;
       case 'role-back':{const id=roleRecordId;const previous=roleReturnView;navigate(previous,false,true);if($('[data-work-record="'+CSS.escape(id)+'"]'))focusControl('[data-work-record="'+CSS.escape(id)+'"]');break;}
       case 'role-advance':{const r=roleWorkspaceStore.advance(store.role,d.id,Number(d.stage));render();focusControl('[data-action=role-advance]');notify('Sample status: '+r.status+'. No real action occurred.');break;}
-      case 'swap':saveRoute($('#route-form'));[route.origin,route.destination]=[route.destination,route.origin];render();focusControl('[data-action=swap]');announce('Pickup '+route.origin+', destination '+route.destination+'.');break;
+      case 'pick-location':openLocationPicker(d.field);break;
+      case 'picker-clear':pickerQuery='';pickerSelection=null;$('#picker-search').value='';refreshPicker();$('#picker-search').focus();break;
+      case 'picker-confirm':{
+        if(!pickerField||!pickerSelection)return;
+        const field=pickerField,opposite=route[field==='pickupId'?'dropoffId':'pickupId'];
+        if(pickerSelection===opposite)throw Error('Pickup and delivery addresses must differ.');
+        route[field]=pickerSelection;quote=null;selected=null;bookingKey=null;quoteProblem='';
+        const selection=getSamplePoint(pickerSelection);dialogOpener=null;dialog.close();pickerField=null;render();focusControl('[data-field="'+field+'"]');announce('Selected '+selection.label+'.');break;
+      }
+      case 'swap':saveRoute($('#route-form'));[route.pickupId,route.dropoffId]=[route.dropoffId,route.pickupId];quote=null;selected=null;bookingKey=null;render();focusControl('[data-action=swap]');announce('Pickup '+pointLabel(selectedRoute().pickup)+', delivery '+pointLabel(selectedRoute().dropoff)+'.');break;
       case 'back':if(step===1)navigate('home');else{step--;render();focusPage();}break;
       case 'edit-route':step=1;render();focusPage();break;
       case 'edit-offer':step=2;render();focusPage();break;
@@ -414,7 +495,7 @@ document.addEventListener('click',e=>{
       case 'advance':{const updated=store.advance(activeBooking);render();focusControl('[data-action=advance]');notify('Sample tracking: '+statusText(updated.status)+'.');break;}
       case 'activity-back':{const id=activeBooking;activeBooking=null;render();focusPage();if($('[data-booking="'+CSS.escape(id)+'"]'))focusControl('[data-booking="'+CSS.escape(id)+'"]');break;}
       case 'seed-booking':{
-        const q=store.quote({origin:'Lagos',destination:'Abuja',parcelType:'small'});
+        const q=store.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small'});
         const result=store.book(q,q.offers[1].providerId,'seed-'+q.id);store.advance(result.id);store.advance(result.id);activeBooking=result.id;render();focusPage();notify('Sample shipment added.');break;
       }
       case 'clear-filter':filter='all';searchText='';renderResults('#search-form input');break;
@@ -422,7 +503,7 @@ document.addEventListener('click',e=>{
         const desired=$('input[name="role"]:checked')?.value;
         if(!desired)return;
         if(desired===store.role){navigate('home');return;}
-        store.setRole(desired);resetRoleWorkspace();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';navigate('home');notify('Viewing the '+roleName()+' workspace.');break;
+        store.setRole(desired);resetRoleWorkspace();route={...defaultLocationPair,parcelType:'small'};step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';navigate('home');notify('Viewing the '+roleName()+' workspace.');break;
       }
       case 'close-dialog':dialog.close();break;
       case 'plan-preview':{dialog.close();navigate(d.destination,d.destination==='send');break;}
@@ -437,7 +518,7 @@ document.addEventListener('click',e=>{
   });
 });
 let dialogOpener=null;
-dialog.addEventListener('close',()=>{dialog.classList.remove('plan-dialog');if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
+dialog.addEventListener('close',()=>{dialog.classList.remove('plan-dialog','location-dialog');pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
 $('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});
 render();

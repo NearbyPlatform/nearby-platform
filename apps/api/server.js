@@ -14,6 +14,7 @@ const assets = new Map([
   ['/role-workspaces.js', ['role-workspaces.js', 'text/javascript; charset=utf-8']],
   ['/ecosystem-plan.js', ['ecosystem-plan.js', 'text/javascript; charset=utf-8']],
   ['/capability-samples.js', ['capability-samples.js', 'text/javascript; charset=utf-8']],
+  ['/location-preview.js', ['location-preview.js', 'text/javascript; charset=utf-8']],
   ['/icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
   ['/courier.jpg', ['courier.jpg', 'image/jpeg']],
   ['/merchant.jpg', ['merchant.jpg', 'image/jpeg']],
