@@ -1074,7 +1074,7 @@ body{
     border-radius:32px 32px 0 0;padding:24px 18px calc(18px + env(safe-area-inset-bottom));overflow:auto
   }
   .dialog::before{content:"";display:block;width:34px;height:4px;border-radius:4px;background:#8ead9f;margin:-13px auto 13px}
-  .dialog .dialog-close{top:17px;right:17px}
+  .dialog .dialog-close{top:0;right:0}
   .dialog.location-dialog .picker-map-surface{height:clamp(152px,23dvh,220px)}
   .picker-layout{gap:9px;margin-top:12px}
   .picker-heading{gap:6px;margin-bottom:11px}
@@ -1108,3 +1108,7 @@ body{
 /* Account role selection shares the same lens treatment as workspace sheets. */
 .role-option:not(.workspace-option){border-radius:20px;background-color:#f1f8ef;background-image:var(--glass-radiance);border:1px solid #fff;box-shadow:0 2px 7px #144d4715}
 .role-option:not(.workspace-option):has(input:checked){background-color:#d5e9d9;background-image:linear-gradient(150deg,#f8fff6,#c1dfcc);border-color:#6caa8f;box-shadow:0 1px 1px white inset,0 3px 8px #144d471c}
+
+/* Blend the supplied white-background master as a single brand lockup. */
+.topbar .brand,.entry-header .brand,.sidebar .brand{mix-blend-mode:multiply}
+.topbar .brand-symbol,.topbar .brand-wordmark,.entry-header .brand-symbol,.entry-header .brand-wordmark,.sidebar .brand-symbol,.sidebar .brand-wordmark{mix-blend-mode:normal}
