@@ -104,7 +104,7 @@ async function exerciseCapability(role,a){
 
 try{
   await waitFor(async()=>{if(driverError)throw driverError;const r=await wd('/status');return r.ready;},'ChromeDriver ready');
-  const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--window-size=1440,1000']}}}});
+  const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:loggingPrefs':{browser:'ALL'},'goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--window-size=1440,1000']}}}});
   session=s.sessionId;
   // Test-only clock override installed before the app loads; no app test hook.
   await wd('/session/'+session+'/goog/cdp/execute','POST',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:'const originalNow=Date.now; window.nearbyTestTimeOffset=0; Date.now=()=>originalNow()+window.nearbyTestTimeOffset;'}});
@@ -146,7 +146,7 @@ try{
   // This is a live, public service check, not a requirement for core booking to work.
   // A network-disabled runner must show the honest fallback and still book.
   const waitMapSettled=async selector=>{
-    for(let i=0;i<100;i++){const state=await exec('return document.querySelector('+JSON.stringify(selector)+').textContent');if(/MapLibre \/ OpenFreeMap|Map unavailable/.test(state))return state;await sleep(200);}
+    for(let i=0;i<130;i++){const state=await exec('return document.querySelector('+JSON.stringify(selector)+').textContent');if(/MapLibre \/ OpenFreeMap|Map unavailable/.test(state))return state;await sleep(200);}
     throw Error('Live map did not resolve or fall back');
   };
   await click('.route-diagram [data-action="toggle-live-map"]');
@@ -155,9 +155,14 @@ try{
   if(liveMapReady){
     assert.equal(await exec('return document.querySelectorAll(".route-diagram .nearby-map-marker").length'),2);
     assert.equal(await exec('return document.querySelector(".route-diagram .interactive-map-host").getAttribute("aria-hidden")'),'false');
+    assert.equal(await exec('const r=document.querySelector(".route-diagram .interactive-map-host").getBoundingClientRect();return r.width>100&&r.height>100'),true,'Live MapLibre host must fill the map surface');
     await shot('nearby-maplibre-live');
     await click('.route-diagram [data-action="toggle-live-map"]');
-  }else console.log('Public MapLibre service unavailable on runner; usable schematic fallback confirmed.');
+  }else {
+    console.log('Public MapLibre service unavailable on runner; usable schematic fallback confirmed.');
+    let logs=[];try{logs=await wd('/session/'+session+'/log','POST',{type:'browser'});}catch(e){console.log('Browser diagnostics unavailable:',e.message);}
+    for(const log of logs.filter(v=>/MapLibre|maplibre|openfreemap|cdn.jsdelivr.net|unpkg.com|WebGL/i.test(v.message)))console.log('Map diagnostic:',log.message.slice(0,500));
+  }
   assert.equal(await exec('return document.querySelector(".route-diagram .map-surface").classList.contains("map-live")'),false);
   console.log('MapLibre public service result: '+mapState);
   async function chooseDestination(search,id,label){
@@ -187,6 +192,9 @@ try{
     const pickerMapState=await waitMapSettled('.picker-map-wrap .map-provider-status');
     if(pickerMapState.includes('MapLibre / OpenFreeMap')){
       assert.equal(await exec('return document.querySelectorAll(".picker-map-wrap .nearby-map-marker").length'),4);
+      await shot('nearby-maplibre-picker-before-selection');
+      assert.equal(await exec('const r=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>100&&r.height>100'),true,'Picker map must have visible dimensions');
+      await waitFor(()=>exec(`const r=document.querySelector('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]').getBoundingClientRect(), host=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>24&&r.height>24&&r.x>=host.x&&r.right<=host.right&&r.y>=host.y&&r.bottom<=host.bottom`),'Jabi pin visibly within map');
       await click('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]');
       assert.equal(await exec('return document.querySelector("[data-picker-point=abj-jabi]").getAttribute("aria-pressed")'),'true');
       await shot('nearby-maplibre-picker');
