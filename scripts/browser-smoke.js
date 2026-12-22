@@ -125,6 +125,20 @@ try{
   await click('[data-entry="guest"]');
   await assertHeading('Good to see you.');
   await visible('Glass V3 · Demo');
+  // Fail fast on the critical narrow-sheet and header layouts before the
+  // extended workflow pass; restore desktop width for the full suite.
+  await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
+  assert.equal(await exec('return document.documentElement.scrollWidth<=innerWidth'),true,'Compact header fits');
+  await click('#workspace-switch');
+  await shot('nearby-glass-v3-sheet-early');
+  assert.equal(await exec('const d=document.querySelector("#detail-dialog");return d.scrollWidth<=d.clientWidth'),true,'Compact workspace sheet fits');
+  assert.equal(await exec('return document.querySelector(".workspace-switch-actions").getBoundingClientRect().bottom<=document.documentElement.clientHeight'),true,'Compact confirmation visible');
+  await key('\uE00C');await waitFor(()=>active('#workspace-switch'),'Early compact sheet focus restored');
+  await click('[data-field="pickupId"]');
+  await shot('nearby-glass-v3-picker-early');
+  assert.equal(await exec('const d=document.querySelector("#detail-dialog");return d.scrollWidth<=d.clientWidth'),true,'Compact location sheet fits');
+  await key('\uE00C');await waitFor(()=>active('[data-field="pickupId"]'),'Early compact picker focus restored');
+  await wd('/session/'+session+'/window/rect','POST',{width:1440,height:1000});await exec('window.scrollTo({top:0,behavior:"instant"})');
   // The glass dashboard gives booking and the live map one shared workspace.
   assert.equal(await exec('const a=document.querySelector(".route-form-fields").getBoundingClientRect(),b=document.querySelector(".quick-card .route-map-card").getBoundingClientRect();return a.right<=b.left&&Math.abs(a.top-b.top)<3'),true,'Desktop booking controls and map sit side by side');
   assert.equal(await exec('return document.querySelectorAll(".shipment-stat").length'),3);

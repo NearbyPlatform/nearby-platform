@@ -1137,3 +1137,11 @@ body{
   .workspace-switch-actions{grid-template-columns:1fr 1.3fr}
   .workspace-switch-actions>.btn{font-size:12px;min-width:0;padding:10px 8px;white-space:normal}
 }
+@media(max-width:350px){
+  /* Keep the whole brand, release badge and 44px workspace control inside
+     the actual viewport even when desktop emulation reserves a scrollbar. */
+  .topbar .mobile-brand{padding-inline:2px;gap:3px}
+  .topbar .mobile-brand .brand-symbol{width:28px;height:25.79px}
+  .topbar .mobile-brand .brand-wordmark{width:70px;height:19.14px}
+  .header-right{gap:4px}
+}
