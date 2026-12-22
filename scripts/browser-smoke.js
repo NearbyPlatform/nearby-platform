@@ -194,7 +194,9 @@ try{
   // Narrow viewport, including customer booking and partner screens.
   await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
   assert.ok(await exec('return innerWidth<=340'),'Narrow viewport really applied');
-  await assertNoOverflow('320px customer home');await assertTouchTargets();await shot('nearby-compact-home');
+  await assertNoOverflow('320px customer home');await assertTouchTargets();
+  assert.ok(await exec('return Math.abs(document.querySelector(".home-grid .hero").getBoundingClientRect().width-document.querySelector(".home-grid .quick-card").getBoundingClientRect().width)<1'),'Mobile home cards fill equal width');
+  await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'compact home notice dismissed');await shot('nearby-compact-home');
   await click('#mobile-nav [data-view="send"]');await assertNoOverflow('320px booking form');await assertTouchTargets();
   await click('#route-form button[type=submit]');await assertNoOverflow('320px comparison');
   await click('[data-action="select-offer"]');await assertNoOverflow('320px review');

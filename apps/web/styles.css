@@ -400,3 +400,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.r
  .activity-tools .tabs{width:100%;flex-wrap:wrap}
  .activity-tools .tabs button{flex:1 1 auto}
 }
+@media(max-width:740px){
+ .home-grid{align-items:stretch}
+ .home-grid>.hero,.home-grid>.quick-card,.home-grid>.service-section,.home-grid>.activity-section{min-width:0;width:100%}
+}
+@media(max-width:350px){
+ .topbar{padding-inline:10px}
+ .header-right{gap:6px}
+ .preview-pill{font-size:9px;padding:5px 6px}
+}
