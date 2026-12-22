@@ -47,6 +47,8 @@ try{
   session=s.sessionId;
   await wd('/session/'+session+'/url','POST',{url:base});
   await visible('Your world.');
+  const brandLogo=await fetch(base+'/brand-reference.jpg');assert.equal(brandLogo.status,200);assert.match(brandLogo.headers.get('content-type'),/image\/jpeg/);
+  assert.match(await exec('return getComputedStyle(document.querySelector(".entry-brand .brand-symbol")).backgroundImage'),/brand-reference\.jpg/);
   await mkdir('dist',{recursive:true});
   await shot('nearby-welcome-desktop');
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);

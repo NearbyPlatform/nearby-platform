@@ -3,7 +3,7 @@ import { resolve, dirname } from 'node:path';
 const web=new URL('../apps/web/',import.meta.url);
 const read=name=>readFileSync(new URL(name,web),'utf8');
 let css=read('styles.css');
-for (const name of ['courier.jpg','merchant.jpg']) {
+for (const name of ['courier.jpg','merchant.jpg','brand-reference.jpg']) {
   const photo=readFileSync(new URL(name,web)).toString('base64');
   css=css.replaceAll("url('./"+name+"')","url('data:image/jpeg;base64,"+photo+"')");
 }

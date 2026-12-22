@@ -22,7 +22,7 @@ function notify(message,isError=false){
 }
 const entryRoot=$('#entry'), shell=$('.app-shell');
 let entryStage='welcome', demoProfile=false, demoRole='customer', entryMode='register', codeError=false;
-const entryBrand=()=>'<button class="brand entry-brand" data-entry="welcome" aria-label="Nearby welcome"><span class="brand-symbol" aria-hidden="true">n<span>.</span></span><span>nearby<span class="brand-dot">.</span></span></button>';
+const entryBrand=()=>'<button class="brand entry-brand" data-entry="welcome" aria-label="Nearby welcome"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></button>';
 const feature=(glyph,title,description)=>`<div class="entry-feature"><span class="service-icon green">${icon(glyph)}</span><div><strong>${title}</strong><p>${description}</p></div></div>`;
 function entryScreen(){
   const welcome=entryStage==='welcome', intro=entryStage==='intro', verify=entryStage==='verify';
@@ -43,7 +43,7 @@ function entryScreen(){
       </div>
       <footer class="entry-footer"><span>${icon('shield')} No real account, payment or delivery</span><span>Nearby · Nigeria</span></footer>
     </section>
-    <aside class="entry-art ${art}" aria-label="${art==='merchant'?'Illustrative local merchant preparing a parcel':'Illustrative courier holding a parcel'}"><div class="entry-art-shade"></div><div class="entry-art-copy"><div class="entry-art-mark">n<span>.</span></div><h2>${heroTitle}</h2><p>${welcome?'Connecting people, businesses and the places between.':'Simple journeys. Thoughtfully connected.'}</p></div></aside>
+    <aside class="entry-art ${art}" aria-label="${art==='merchant'?'Illustrative local merchant preparing a parcel':'Illustrative courier holding a parcel'}"><div class="entry-art-shade"></div><div class="entry-art-copy"><div class="entry-art-mark" aria-hidden="true"><span class="brand-symbol"></span></div><h2>${heroTitle}</h2><p>${welcome?'Connecting people, businesses and the places between.':'Simple journeys. Thoughtfully connected.'}</p></div></aside>
   </div>`;
 }
 function showEntry(stage){
