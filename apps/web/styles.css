@@ -389,3 +389,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.r
  .btn,.text-btn,.back-btn,.workspace-switch,.dialog-close{border:1px solid ButtonText}
  .preview-pill{border:1px solid ButtonText}
 }
+/* Keep the search field and tab bar within the available card width. */
+.activity-panel,.flow-layout>section{min-width:0}
+.activity-tools,.role-queue-toolbar{min-width:0}
+.search-form{min-width:0}
+.search-form input{width:0;flex:1 1 0;min-width:0}
+@media(max-width:740px){
+ .activity-tools,.role-queue-toolbar{grid-template-columns:minmax(0,1fr)}
+ .activity-tools .search-form,.role-queue-toolbar .search-form{width:100%;max-width:100%}
+ .activity-tools .tabs{width:100%;flex-wrap:wrap}
+ .activity-tools .tabs button{flex:1 1 auto}
+}

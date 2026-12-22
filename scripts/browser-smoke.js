@@ -129,7 +129,10 @@ try{
     ['administrator','Administration workspace','REV-8101','Under review'],
     ['merchant','Merchant workspace','ORD-2041','Preparing']
   ];
-  const assertNoOverflow=async label=>assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,label+' must not overflow');
+  const assertNoOverflow=async label=>{
+    const measurement=await exec(`return {viewport:innerWidth,document:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return e.getClientRects().length&&r.right>innerWidth+1&&getComputedStyle(e).position!=='absolute';}).slice(0,12).map(e=>({tag:e.tagName,classes:e.className?.baseVal||e.className,right:Math.round(e.getBoundingClientRect().right)}))}`);
+    assert.ok(measurement.document<=measurement.viewport,label+' must not overflow: '+JSON.stringify(measurement));
+  };
   const selectRole=async(role,nav='desktop')=>{await click('#'+nav+'-nav [data-view="account"]');await click('label.role-option:has(input[value="'+role+'"])');await click('[data-action="switch-role"]');};
   for(const [role,title,id,next] of rolesToTest){
     if(role!=='rider')await selectRole(role);
