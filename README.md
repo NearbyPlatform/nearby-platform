@@ -31,7 +31,7 @@ Open http://127.0.0.1:3000 in a browser, or use the [public static design previe
 
 ## Status
 
-- All twelve business lines have detailed roadmap-linked service concepts, and eight role-specific dashboards expose capability areas. Logistics is an internal demonstration; eleven are Coming Soon.
+- All twelve business lines have detailed roadmap-linked service concepts, and eight role-specific dashboards expose 49 capability areas, including 42 dedicated sample record screens (84 fictional examples) and seven existing demo queues. Logistics is an internal demonstration; eleven are Coming Soon.
 - Core domain and HTTP tests and syntax checks are runnable without external accounts.
 - Supabase migration and SQL tests are prepared, not applied or executed. Live identity, persistence, tenant writes and integration adapters remain to be implemented.
 - Real payments, money movement, settlements, ledger posting and carrier integrations are not implemented. Financial data structures are draft-only.

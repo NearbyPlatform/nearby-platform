@@ -4,7 +4,7 @@ Source of truth: **Nearby Master Development Roadmap v1.0, 14 December 2026**, s
 
 ## 1. One connected ecosystem, not a delivery-only application
 
-Every module has a named service concept in the public browser preview, a planned capability list, an end-to-end journey, participating workspaces and an activation gate. Every role has its own dashboard with role-specific capability areas. The concepts are navigation and design-review artifacts, not live services or working implementations of every capability.
+Every module has a named service concept in the public browser preview, a planned capability list, an end-to-end journey, participating workspaces and an activation gate. Every role has its own dashboard with role-specific capability areas. The 42 non-queue areas now have dedicated sample-record screens with two distinct fictional records each (84 total), alongside the seven existing sample queues. These review examples are navigation and design-review artifacts, not live services or complete implementations of every capability.
 
 | Roadmap business line | Stage | Prototype / design scope | Production milestones |
 |---|---:|---|---|
@@ -25,7 +25,7 @@ The lifecycle is Planned → Coming Soon → Internal Preview → Pilot → Live
 
 ## 2. Dashboard coverage
 
-Use Account → Switch workspace to review every dashboard. In each row, the existing local workflow remains interactive; the listed future areas are detailed, clearly labelled design concepts. Role-specific concepts are not authorization grants.
+Use Account → Switch workspace to review every dashboard. In each row, the existing local workflow remains interactive; the listed future areas are detailed, clearly labelled design concepts with role-specific sample records. These review screens do not implement complete business workflows or confer authorization.
 
 | Role | Current interactive samples | Individual dashboard expansion |
 |---|---|---|
@@ -86,6 +86,6 @@ The checklist percentage counts only accepted milestones; increasing concept det
 ## 6. Frontend acceptance and regression evidence
 
 - Unit tests assert all twelve records match the backend/frontend module registries, all eight dashboard roles match the role registry, every dashboard capability links to a valid service and permitted concept participant, and all modules remain in the correct preview lifecycle.
-- Chrome smoke tests exercise capability dialogs for every module and dashboard, keyboard focus and Escape restoration, preview-vs-concept states, and an existing sample workflow link. Existing booking, role transitions and responsive/accessibility checks remain required.
+- Chrome smoke tests exercise capability dialogs for every module and dashboard, all 42 sample-record screens, record detail and review confirmation, search/filter, reset, keyboard focus and Escape restoration, preview-vs-concept states, and the existing sample queues. Unit tests check role isolation, one-time example review and reset. No real financial, identity or operational actions are available. Existing booking, role transitions and responsive/accessibility checks remain required.
 - Review every dashboard on mobile and desktop, including conceptual sections, plus real iPhone/Android and VoiceOver/TalkBack sessions per [frontend acceptance](frontend-acceptance.md).
 - For subsequent UI stages, define screen-level user stories, empty/loading/error/permission states, acceptance tests and dependencies for each capability before promoting it from concept to working preview. Only then connect approved real services.

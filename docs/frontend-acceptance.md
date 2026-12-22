@@ -10,7 +10,7 @@ GitHub Foundation CI runs the Node test suite, syntax checks, offline preview ex
 
 These checks are targeted regression tests, not a full accessibility certification, a real screen-reader session or native-app acceptance.
 
-The master-plan coverage checks also verify every service concept, the distinct areas of every role dashboard, lifecycle labels, and their navigation. See [coverage and release gates](master-plan-coverage.md).
+The master-plan coverage checks also verify every service concept, the distinct areas of every role dashboard, lifecycle labels, and their navigation. Each of the 42 non-queue areas has a dedicated sample record list and drill-down, with an explicit review confirmation, sample states, search/filter/empty states and reset. These are fictional review examples, not completed production workflows. See [coverage and release gates](master-plan-coverage.md).
 
 ## Physical-device review (required)
 
@@ -23,7 +23,7 @@ Open the same URL on an iPhone in Safari and an Android phone in Chrome. Do not 
 | Merchant | Order queue, search, filter, detail, status changes, shipments | Pending | Pending |
 | Rider | Jobs, back navigation, sample stage progression, completed history | Pending | Pending |
 | Other roles | Vehicle owner, outlet, carrier, transport partner and administrator queues and details | Pending | Pending |
-| Module and role areas | All 12 service concepts and each role-specific capability area read clearly, open and close correctly, concept labels distinguish planned vs sample workflows | Pending | Pending |
+| Module and role areas | All 12 service concepts and each role-specific capability area read clearly, open and close correctly, concept labels distinguish planned vs sample workflows; record lists, detail and local review work without actual effects | Pending | Pending |
 | Layout | No sideways page scrolling or blocked controls, including at larger text sizes and landscape | Pending | Pending |
 | Assistive technology | VoiceOver/TalkBack names, logical reading order, announcements, focus on current content | Pending | Pending |
 | Visual approval | Teal/orange logo and palette, picture treatments, typography, spacing and navigation | Pending | Pending |
