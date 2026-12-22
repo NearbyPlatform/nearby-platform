@@ -3,8 +3,10 @@ import { resolve, dirname } from 'node:path';
 const web=new URL('../apps/web/',import.meta.url);
 const read=name=>readFileSync(new URL(name,web),'utf8');
 let css=read('styles.css');
-const photo=readFileSync(new URL('courier.jpg',web)).toString('base64');
-css=css.replace("url('./courier.jpg')","url('data:image/jpeg;base64,"+photo+"')");
+for (const name of ['courier.jpg','merchant.jpg']) {
+  const photo=readFileSync(new URL(name,web)).toString('base64');
+  css=css.replaceAll("url('./"+name+"')","url('data:image/jpeg;base64,"+photo+"')");
+}
 const clean=source=>source.replace(/^import\s+[^\n]+\n/gm,'').replace(/^export\s+/gm,'');
 const script=['preview-data.js','icons.js','app.js'].map(name=>clean(read(name))).join('\n');
 const html=read('index.html')

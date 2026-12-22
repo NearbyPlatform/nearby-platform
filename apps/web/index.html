@@ -9,14 +9,15 @@
 <script type="module" src="./app.js"></script>
 </head>
 <body>
-<a class="skip-link" href="#workspace">Skip to content</a>
-<div class="app-shell">
+<a class="skip-link" id="skip-link" href="#entry">Skip to content</a>
+<main id="entry" tabindex="-1" aria-label="Welcome to Nearby"></main>
+<div class="app-shell" hidden>
   <aside class="sidebar" aria-label="Main navigation">
     <button class="brand" data-view="home" aria-label="Nearby home"><span class="brand-symbol" aria-hidden="true">n<span>.</span></span><span>nearby<span class="brand-dot">.</span></span></button>
     <p class="nav-caption">WORKSPACE</p>
     <nav id="desktop-nav"></nav>
     <div class="sidebar-bottom">
-      <button class="nav-link" data-view="account" data-nav="account"><span class="avatar">N</span><span class="nav-copy"><strong>Preview account</strong><small id="sidebar-role">Customer</small></span><span class="nav-end">›</span></button>
+      <button class="nav-link" data-view="account" data-nav="account"><span class="avatar">N</span><span class="nav-copy"><strong><span id="sidebar-profile">Guest preview</span></strong><small id="sidebar-role">Customer</small></span><span class="nav-end">›</span></button>
       <div class="environment"><span class="env-dot"></span> Design preview</div>
     </div>
   </aside>

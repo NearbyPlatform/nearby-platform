@@ -46,6 +46,12 @@ try{
   const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--window-size=1440,1000']}}}});
   session=s.sessionId;
   await wd('/session/'+session+'/url','POST',{url:base});
+  await visible('Everything you need.');
+  await mkdir('dist',{recursive:true});
+  await shot('nearby-welcome-desktop');
+  assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
+  const merchant=await fetch(base+'/merchant.jpg');assert.equal(merchant.status,200);assert.match(merchant.headers.get('content-type'),/image\/jpeg/);
+  await click('[data-entry="guest"]');
   await visible('Good to see you.');
   assert.equal(await exec('return document.querySelectorAll(".service-card").length'),4);
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
@@ -72,7 +78,23 @@ try{
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile viewport must not overflow');
   assert.equal(await exec('return getComputedStyle(document.querySelector("#mobile-nav")).display !== "none"'),true);
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile message dismissed');await shot('nearby-mobile');
-  console.log('Browser smoke passed: desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching and no horizontal overflow.');
+  await click('#mobile-nav [data-view="account"]');
+  await click('[data-entry="exit"]');
+  await visible('Everything you need.');
+  await shot('nearby-welcome-mobile');
+  assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile entry must not overflow');
+  await click('[data-entry="intro"]');await visible('Make Nearby');
+  await click('label.entry-role:has(input[value="merchant"])');
+  await click('[data-entry="register"]');await visible('ada@example.com');
+  await click('[data-entry="verify"]');await visible('246810');
+  const typeCode=async code=>wd('/session/'+session+'/element/'+await element('#demo-code')+'/value','POST',{text:code});
+  await typeCode('123456');await click('#demo-code-form button[type=submit]');await visible('That is not the sample code');
+  await typeCode('246810');await click('#demo-code-form button[type=submit]');
+  await visible('Good to see you, Ada.');
+  assert.equal(await exec('return document.querySelector("#header-role").textContent'),'Merchant');
+  await click('#mobile-nav [data-view="account"]');await visible('Ada · Demo account');await shot('nearby-account-mobile');
+  await click('[data-entry="exit"]');await visible('Everything you need.');
+  console.log('Browser smoke passed: onboarding, sample-code validation, account,  desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching and no horizontal overflow.');
 }finally{
   if(session)await wd('/session/'+session,'DELETE').catch(()=>{});
   driver.kill();

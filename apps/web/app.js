@@ -4,7 +4,8 @@ import { icon } from './icons.js';
 const $=selector=>document.querySelector(selector);
 const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedback');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store=createPreviewStore({id:()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')});
+const makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+let store=createPreviewStore({id:makeId});
 const nav=[['home','Home','home'],['send','Send parcel','package'],['activity','Activity','track'],['explore','Explore','grid'],['account','Account','user']];
 let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=null,filter='all',searchText='',notificationTimer;
 let route={origin:'Lagos',destination:'Abuja',parcelType:'small'};
@@ -19,11 +20,56 @@ function notify(message,isError=false){
   feedback.textContent=message;
   notificationTimer=setTimeout(()=>{feedback.hidden=true;},4200);
 }
+const entryRoot=$('#entry'), shell=$('.app-shell');
+let entryStage='welcome', demoProfile=false, demoRole='customer', entryMode='register', codeError=false;
+const entryBrand=()=>'<button class="brand entry-brand" data-entry="welcome" aria-label="Nearby welcome"><span class="brand-symbol" aria-hidden="true">n<span>.</span></span><span>nearby<span class="brand-dot">.</span></span></button>';
+const feature=(glyph,title,description)=>`<div class="entry-feature"><span class="service-icon green">${icon(glyph)}</span><div><strong>${title}</strong><p>${description}</p></div></div>`;
+function entryScreen(){
+  const welcome=entryStage==='welcome', intro=entryStage==='intro', verify=entryStage==='verify';
+  const signIn=entryMode==='sign-in';
+  const art=welcome||verify?'merchant':'courier';
+  const heroTitle=welcome?'Good things<br>are closer.':intro?'From here<br>to anywhere.':'Your next move<br>starts here.';
+  return `<div class="entry-layout">
+    <section class="entry-content">
+      <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Design preview</span></header>
+      <div class="entry-main">
+        ${welcome?`<div class="entry-welcome"><div class="entry-tag"><span></span> Built for everyday life in Nigeria</div><h1>Everything you need.<br><em>Closer than ever.</em></h1><p class="entry-lead">Send parcels, discover local services and keep your world moving. All from one place.</p>
+          <div class="entry-features">${feature('package','Send with confidence','Compare delivery options in seconds.')}${feature('track','Stay in the know','Follow a parcel from pickup to delivery.')}${feature('grid','Discover more','A growing ecosystem of everyday services.')}</div>
+          <div class="entry-actions">${btn('Get started','data-entry="intro"')}${btn('Explore the demo','data-entry="guest"','arrow','secondary')}</div>
+          <p class="entry-small">Already familiar? <button class="text-btn" data-entry="sign-in">Preview sign-in</button></p></div>`:
+        intro?`<div class="entry-step"><button class="back-btn" data-entry="welcome">${icon('back')} Back</button><div class="entry-progress" aria-label="Step 1 of 3"><span class="filled"></span><span></span><span></span></div><h1>Make Nearby<br><em>your own.</em></h1><p class="entry-lead">Choose how you would like to use Nearby. You can explore any workspace later.</p><fieldset class="entry-roles"><legend>Start as</legend>${[['customer','For myself','Send and track everyday parcels','user'],['merchant','For my business','Manage sample orders and deliveries','business'],['rider','As a delivery partner','Explore the rider workspace','bike']].map(([id,title,desc,glyph])=>`<label class="entry-role"><input name="entry-role" type="radio" value="${id}" ${demoRole===id?'checked':''}><span class="service-icon green">${icon(glyph)}</span><span><strong>${title}</strong><small>${desc}</small></span><span class="role-indicator"></span></label>`).join('')}</fieldset><div class="entry-actions">${btn('Continue','data-entry="register"')}<button class="text-btn" data-entry="guest">Skip and explore the demo</button></div></div>`:
+        verify?`<div class="entry-step"><button class="back-btn" data-entry="auth-back">${icon('back')} Back</button><div class="entry-progress" aria-label="Step 3 of 3"><span class="filled"></span><span class="filled"></span><span class="filled"></span></div><span class="entry-auth-icon">${icon('shield')}</span><h1>Check your<br><em>sample code.</em></h1><p class="entry-lead">This is a local verification preview. No message is sent and no real account is created.</p><form id="demo-code-form"><label for="demo-code">Demo verification code</label><input id="demo-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="000000" aria-describedby="demo-code-hint" ${codeError?'aria-invalid="true"':''} required><p id="demo-code-hint" class="demo-code-hint">Use the sample code <strong>246810</strong>.</p>${codeError?'<p class="entry-error" role="alert">That is not the sample code. Try 246810.</p>':''}${btn('Verify and continue','type="submit"')}</form><button class="text-btn" data-entry="guest">Continue as a guest instead</button></div>`:
+        `<div class="entry-step"><button class="back-btn" data-entry="${signIn?'welcome':'intro'}">${icon('back')} Back</button><div class="entry-progress" aria-label="Step 2 of 3"><span class="filled"></span><span class="filled"></span><span></span></div><h1>${signIn?'Welcome<br><em>back.</em>':'Let’s get<br><em>you started.</em>'}</h1><p class="entry-lead">${signIn?'Preview the sign-in experience.':'Preview creating a Nearby account.'} Use the provided sample identity; no personal details are needed.</p><div class="sample-identity"><span class="avatar large">A</span><div><strong>Ada · demo account</strong><small>ada@example.com</small></div><span class="status-chip">Sample</span></div><div class="entry-actions">${btn('Continue with sample account','data-entry="verify"')}${btn('Explore as a guest','data-entry="guest"','','secondary')}</div><p class="entry-small">${signIn?'New to Nearby?':'Already have an account?'} <button class="text-btn" data-entry="${signIn?'intro':'sign-in'}">${signIn?'Get started':'Preview sign-in'}</button></p></div>`}
+      </div>
+      <footer class="entry-footer"><span>${icon('shield')} No real account, payment or delivery</span><span>Nearby · Nigeria</span></footer>
+    </section>
+    <aside class="entry-art ${art}" aria-label="${art==='merchant'?'Illustrative local merchant preparing a parcel':'Illustrative courier holding a parcel'}"><div class="entry-art-shade"></div><div class="entry-art-copy"><div class="entry-art-mark">n<span>.</span></div><h2>${heroTitle}</h2><p>${welcome?'Connecting people, businesses and the places between.':'Simple journeys. Thoughtfully connected.'}</p></div></aside>
+  </div>`;
+}
+function showEntry(stage){
+  entryStage=stage;codeError=false;render();entryRoot.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});
+}
+function enterWorkspace(profile){
+  demoProfile=profile;
+  store.setRole(profile?demoRole:'customer');
+  entryStage=null;step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;
+  navigate('home');
+}
+function handleEntry(action){
+  if(action==='guest'){enterWorkspace(false);return;}
+  if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('auth');return;}
+  if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;entryMode='register';showEntry('auth');return;}
+  if(action==='auth-back'){showEntry('auth');return;}
+  if(action==='exit'){demoProfile=false;store=createPreviewStore({id:makeId});demoRole='customer';showEntry('welcome');return;}
+  if(['welcome','intro','verify'].includes(action))showEntry(action);
+}
+
 function renderNav(){
   const items=nav.map(([id,label,glyph])=>`<button class="nav-link ${id===view?'active':''}" data-view="${id}" ${id===view?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send parcel':label}</span></button>`).join('');
   $('#desktop-nav').innerHTML=items;
   $('#mobile-nav').innerHTML=nav.map(([id,label,glyph])=>`<button class="mobile-link ${id===view?'active':''}" data-view="${id}" ${id===view?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send':label}</span></button>`).join('');
   $('#header-role').textContent=roleName();
+  $('#sidebar-profile').textContent=demoProfile?'Ada · Demo':'Guest preview';
   $('#sidebar-role').textContent=roleName();
   $('#breadcrumb').textContent=nav.find(n=>n[0]===view)?.[1]||'Overview';
 }
@@ -61,10 +107,10 @@ function serviceCard(m){
 function home(){
   if(!canBook())return partnerHome();
   const list=store.list(),latest=list[0];
-  return `<section class="page-heading"><div><p class="eyebrow"><span class="presence-dot"></span> YOUR NEARBY WORLD</p><h1>Good to see you.</h1><p>Send, discover and connect — all in one place.</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
+  return `<section class="page-heading"><div><h1>Good to see you${demoProfile?', Ada': ''}.</h1><p>Send, discover and connect — all in one place.</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
     <div class="home-grid">
       <div class="home-primary">
-        <section class="hero"><div class="hero-copy"><span class="hero-kicker">NEARBY LOGISTICS</span><h2>Everything.<br>A little closer.</h2><p>Compare delivery options and move your parcels with confidence.</p>${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}</div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
+        <section class="hero"><div class="hero-copy"><span class="hero-kicker">NEARBY LOGISTICS</span><h2>Go further.<br>Stay closer.</h2><p>Compare rates. Send simply. Track every step.</p>${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}</div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
         <section class="service-section">${sectionTitle('Explore Nearby','<button class="text-btn" data-view="explore">View all '+icon('arrow')+'</button>')}<div class="service-grid">${modules.slice(0,4).map(serviceCard).join('')}</div></section>
         <section class="activity-section">${sectionTitle('Recent activity','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>Your deliveries live here</h3><p>Book a sample parcel to see its progress.</p></div><button class="text-btn" data-view="activity">View activity ${icon('arrow')}</button></div>`}</section>
       </div>
@@ -126,9 +172,12 @@ function partnerHome(){
   return `<section class="page-heading"><div><p class="eyebrow">WORKSPACE CONCEPT</p><h1>${esc(p[0])}</h1><p>${esc(p[1])}</p></div><span class="preview-pill"><span></span> Preview only</span></section><div class="partner-hero"><span class="service-icon green">${icon('business')}</span><div><h2>Designed for your role.</h2><p>These panels show the intended workspace structure. Live operations are not enabled.</p></div></div><div class="partner-grid">${p[2].map((name,i)=>`<article class="panel"><span class="service-icon ${['green','blue','sand'][i]}">${icon(['package','track','business'][i])}</span><h3>${esc(name)}</h3><p>Coming soon</p></article>`).join('')}</div>${store.role==='administrator'?`<section class="service-section">${sectionTitle('Module registry')}<div class="explore-grid">${modules.map(serviceCard).join('')}</div></section>`:''}`;
 }
 function account(){
-  return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">N</span><div><h2>Preview account</h2><p>No account is signed in</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${roles.map(([id,label])=>`<label class="role-option"><input type="radio" name="role" value="${id}" ${store.role===id?'checked':''}><span>${esc(label)}</span>${store.role===id?'<span class="status-chip delivered">Current</span>':''}</label>`).join('')}</fieldset><p class="muted">Changing roles resets the current local sample shipments. No information is sent to a server.</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>Private design preview</h2><p>Authentication, profile verification, real settings and partner access will be connected after the interface is approved.</p><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
+  return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">${demoProfile?'A':'N'}</span><div><h2>${demoProfile?'Ada · Demo account':'Guest preview'}</h2><p>${demoProfile?'Sample identity only':'Explore without creating an account'}</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${roles.map(([id,label])=>`<label class="role-option"><input type="radio" name="role" value="${id}" ${store.role===id?'checked':''}><span>${esc(label)}</span>${store.role===id?'<span class="status-chip delivered">Current</span>':''}</label>`).join('')}</fieldset><p class="muted">Changing roles resets the current local sample shipments. No information is sent to a server.</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>${demoProfile?'Your demo account':'Explore account setup'}</h2><p>${demoProfile?'This sample account is not authenticated. Sign out to return to the welcome screen.':'Preview registration and sign-in using a sample identity. No personal details are needed.'}</p>${demoProfile?btn('Sign out of demo','data-entry="exit"','arrow','secondary'):btn('Preview sign-in','data-entry="sign-in"')}<button class="text-btn" data-entry="exit">Return to welcome ${icon('arrow')}</button><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
 }
 function render(){
+  entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
+  $('#skip-link').href=entryStage?'#entry':'#workspace';
+  if(entryStage){entryRoot.innerHTML=entryScreen();return;}
   renderNav();
   const views={home,send:flow,activity,explore,account};
   workspace.innerHTML=views[view]();
@@ -144,7 +193,11 @@ function safeDo(fn){try{fn();}catch(e){notify(e.message||'Something went wrong. 
 function saveRoute(form){if(form)route={...route,...Object.fromEntries(new FormData(form))};}
 document.addEventListener('change',e=>{if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));});
 document.addEventListener('submit',e=>{
-  if(e.target.id==='route-form'){
+  if(e.target.id==='demo-code-form'){
+    e.preventDefault();
+    if(new FormData(e.target).get('code')==='246810')enterWorkspace(true);
+    else{codeError=true;render();$('#demo-code').focus();}
+  }else if(e.target.id==='route-form'){
     e.preventDefault();safeDo(()=>{saveRoute(e.target);quote=store.quote(route);selected=null;bookingKey=null;step=2;navigate('send');});
   }else if(e.target.id==='search-form'){
     e.preventDefault();searchText=new FormData(e.target).get('search')||'';render();
@@ -153,6 +206,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.entry){handleEntry(d.entry);return;}
   if(d.view){navigate(d.view,d.reset==='true');return;}
   if(d.module){openModule(d.module);return;}
   if(d.booking){activeBooking=d.booking;view='activity';render();window.scrollTo({top:0,behavior:'instant'});return;}

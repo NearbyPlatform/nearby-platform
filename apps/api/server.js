@@ -12,7 +12,8 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/preview-data.js', ['preview-data.js', 'text/javascript; charset=utf-8']],
   ['/icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
-  ['/courier.jpg', ['courier.jpg', 'image/jpeg']]
+  ['/courier.jpg', ['courier.jpg', 'image/jpeg']],
+  ['/merchant.jpg', ['merchant.jpg', 'image/jpeg']]
 ]);
 const SESSION_TTL = 8 * 60 * 60 * 1000;
 export function makeServer({ logistics = createLogisticsStore(), secureCookies = false } = {}) {
