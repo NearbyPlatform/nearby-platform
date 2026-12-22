@@ -198,6 +198,7 @@ try{
   console.log('MapLibre default picker result: '+pickerMapState);
   if(pickerMapState==='live'){
     assert.equal(await exec('return document.querySelectorAll(".picker-map-wrap .nearby-map-marker").length'),4);
+    await waitFor(()=>exec(`const host=document.querySelector(".picker-map-wrap .interactive-map-host"), bounds=host.getBoundingClientRect(), controls=[...host.querySelectorAll(".maplibregl-ctrl-group,.maplibregl-ctrl-attrib")].map(e=>e.getBoundingClientRect());return [...host.querySelectorAll(".nearby-map-marker")].every(m=>{const r=m.getBoundingClientRect();return r.left>=bounds.left&&r.right<=bounds.right&&r.top>=bounds.top&&r.bottom<=bounds.bottom&&controls.every(c=>r.right<=c.left||r.left>=c.right||r.bottom<=c.top||r.top>=c.bottom);})`),'All picker pins are clear of map controls and attribution');
     await shot('nearby-maplibre-picker-before-selection');
     await waitFor(()=>exec(`const r=document.querySelector('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]').getBoundingClientRect(), host=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>24&&r.height>24&&r.x>=host.x&&r.right<=host.right&&r.y>=host.y&&r.bottom<=host.bottom`),'Jabi pin visibly within map');
     await click('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]');

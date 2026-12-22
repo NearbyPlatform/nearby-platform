@@ -89,7 +89,7 @@ export function createMapLibreRenderer(library,host,{onReady,onFailure,choosePoi
       else if(scene.length===1)map.jumpTo({center:scene[0].coordinates,zoom:12.5});
       else{
         const xs=scene.map(p=>p.coordinates[0]),ys=scene.map(p=>p.coordinates[1]);
-        map.fitBounds([[Math.min(...xs),Math.min(...ys)],[Math.max(...xs),Math.max(...ys)]],{padding:35,maxZoom:13.5,duration:0});
+        map.fitBounds([[Math.min(...xs),Math.min(...ys)],[Math.max(...xs),Math.max(...ys)]],{padding:{top:48,right:56,bottom:56,left:35},maxZoom:13.5,duration:0});
       }
     }
   }
