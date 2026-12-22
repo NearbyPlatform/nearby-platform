@@ -639,10 +639,10 @@ body{background:radial-gradient(ellipse at 85% 0%,#e5eee6 0,transparent 43%),rad
 .hero h2{font-size:clamp(35px,4vw,53px);font-weight:790;line-height:.97;letter-spacing:-.06em;color:#fff}
 .hero h2 br{display:none}
 .hero p{font-size:15px;max-width:360px;color:#f1f6f1}
-.hero-photo{inset:0 0 0 49%;background-position:60% 42%}
-.hero::after{background:linear-gradient(90deg,#144d47 4%,#144d47 42%,#144d47ee 47%,#144d4760 69%,#144d4700 100%)}
+.hero-photo{inset:0 0 0 61%;background-position:65% 5%}
+.hero::after{background:linear-gradient(90deg,#144d47 4%,#144d47 56%,#144d47ee 61%,#144d4750 75%,#144d4700 100%)}
 .hero-noise{opacity:.17}
-.quick-card{padding:22px;border-radius:27px}
+.quick-card{top:auto;padding:22px;border-radius:27px}
 .quick-head{margin-bottom:16px;align-items:center}
 .quick-head h2{font-size:24px;font-weight:760;letter-spacing:-.035em}
 .quick-head p{font-size:13px;color:#526a62}

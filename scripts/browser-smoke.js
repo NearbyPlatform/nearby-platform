@@ -125,6 +125,8 @@ try{
   // The glass dashboard gives booking and the live map one shared workspace.
   assert.equal(await exec('const a=document.querySelector(".route-form-fields").getBoundingClientRect(),b=document.querySelector(".quick-card .route-map-card").getBoundingClientRect();return a.right<=b.left&&Math.abs(a.top-b.top)<3'),true,'Desktop booking controls and map sit side by side');
   assert.equal(await exec('return document.querySelectorAll(".shipment-stat").length'),3);
+  assert.equal(await exec('const hero=document.querySelector(".home-grid>.hero").getBoundingClientRect(),booking=document.querySelector(".home-grid>.quick-card").getBoundingClientRect(),activity=document.querySelector(".home-grid>.activity-section").getBoundingClientRect();return hero.bottom<booking.top&&booking.bottom<activity.top'),true,'Dashboard cards never overlap');
+
   await click('.shipment-stat[data-id="active"]');await assertHeading('Your activity');
   assert.equal(await exec('return document.querySelector("[data-filter=active]").getAttribute("aria-pressed")'),'true');
   await click('#desktop-nav [data-view="home"]');await assertHeading('Good to see you.');
@@ -186,6 +188,7 @@ try{
   }
   console.log('MapLibre default service result: '+mapState);
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'glass desktop feedback dismissed');
+  await exec('window.scrollTo({top:0,behavior:"instant"})');
   await shot('nearby-glass-home-desktop');
   await shot('nearby-local-route');
   async function chooseDestination(search,id,label){
@@ -193,6 +196,7 @@ try{
     assert.equal(await computedLabel('#detail-dialog'),'Choose delivery address');
     await click('[data-action="picker-clear"]');
     await wd('/session/'+session+'/element/'+await element('#picker-search')+'/value','POST',{text:search});
+    await waitFor(()=>exec('return !!document.querySelector('+JSON.stringify('[data-picker-point="'+id+'"]')+')'),'address result '+id);
     await click('[data-picker-point="'+id+'"]');
     assert.equal(await exec('return document.querySelector("#picker-confirm").disabled'),false);
     await click('#picker-confirm');await visible(label);

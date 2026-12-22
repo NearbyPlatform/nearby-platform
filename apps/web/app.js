@@ -195,13 +195,14 @@ function openLocationPicker(field){
   // Start at the current endpoint's city. Users can clear the search to browse Nigeria.
   pickerQuery=getSamplePoint(pickerSelection).city;
   const label=field==='pickupId'?'pickup':'delivery';
+  dialog.classList.remove('plan-dialog');
   dialog.classList.add('location-dialog');
   $('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close address picker">${icon('close')}</button>
     <header class="picker-heading"><span class="service-icon green">${icon('pin')}</span><h2 id="dialog-title">Choose ${label} address</h2><p id="dialog-description">Type a sample area or city, then choose a result or its numbered map pin. Pins are approximate; exact address lookup is not connected.</p></header>
     <label class="picker-search-label" for="picker-search">Search sample address</label><div class="picker-search">${icon('search')}<input id="picker-search" value="${esc(pickerQuery)}" placeholder="e.g. Wuse 2, Abuja" autocomplete="off" spellcheck="false"><button type="button" class="text-btn" data-action="picker-clear">Clear</button></div>
     <div class="picker-layout"><div class="picker-map-wrap">${mapSurface('picker')}${mapProviderFooter()}</div><div id="picker-results">${pickerResultsHtml()}</div></div>
     <div class="picker-footer"><p id="picker-selected" aria-live="polite">Selected: ${esc(getSamplePoint(pickerSelection).label)}</p><button id="picker-confirm" class="btn primary" data-action="picker-confirm">Use ${label} address ${icon('arrow')}</button></div>`;
-  dialogOpener=document.activeElement;dialog.showModal();dialog.scrollTop=0;drawPickerDiagram();
+  pruneInteractiveMaps();dialogOpener=document.activeElement;dialog.showModal();dialog.scrollTop=0;drawPickerDiagram();
   const search=$('#picker-search');search.focus();search.select();
 }
 function sectionTitle(title,action=''){return `<div class="section-heading"><h2>${esc(title)}</h2>${action}</div>`;}
@@ -371,9 +372,9 @@ function workspaceAreas(){
   return `<section class="workspace-areas" aria-labelledby="areas-heading"><div class="section-heading"><div><h2 id="areas-heading">${heading}</h2><p class="areas-description">Explore sample workflows and planned capabilities for this workspace.</p></div></div><div class="areas-grid">${areas.map(a=>`<button class="area-card" data-area="${esc(a.id)}"><span class="area-top"><span class="service-icon ${a.previewView?'green':'sand'}">${icon(a.icon)}</span><span class="area-state ${a.previewView?'area-sample':''}">${a.previewView?'Sample workflow':'Sample records'}</span></span><strong>${esc(a.title)}</strong><small>${esc(a.summary)}</small><span class="area-link">${a.previewView?'View sample':'Explore sample'} ${icon('arrow')}</span></button>`).join('')}</div></section>`;
 }
 function planDialog(content){
-  dialog.classList.add('plan-dialog');
+  pickerField=null;dialog.classList.remove('location-dialog');dialog.classList.add('plan-dialog');
   $('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button>${content}`;
-  dialogOpener=document.activeElement;dialog.showModal();dialog.scrollTop=0;dialog.querySelector('.dialog-close').focus();
+  pruneInteractiveMaps();dialogOpener=document.activeElement;dialog.showModal();dialog.scrollTop=0;dialog.querySelector('.dialog-close').focus();
 }
 function planList(items,ordered=false){
   const tag=ordered?'ol':'ul';
@@ -562,7 +563,9 @@ document.addEventListener('click',e=>{
   });
 });
 let dialogOpener=null;
-dialog.addEventListener('close',()=>{dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
+// Native close events can be queued until after a fresh sheet has been opened.
+// Never clear the new sheet's picker state or opener on a stale close event.
+dialog.addEventListener('close',()=>{if(dialog.open)return;dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
 $('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});
 render();
