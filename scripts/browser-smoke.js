@@ -122,6 +122,22 @@ try{
   assert.equal(await exec('return document.querySelector("link[href*=maplibre-gl]")===null'),true,'Welcome does not request map assets');
   await click('[data-entry="guest"]');
   await assertHeading('Good to see you.');
+  // The glass dashboard gives booking and the live map one shared workspace.
+  assert.equal(await exec('const a=document.querySelector(".route-form-fields").getBoundingClientRect(),b=document.querySelector(".quick-card .route-map-card").getBoundingClientRect();return a.right<=b.left&&Math.abs(a.top-b.top)<3'),true,'Desktop booking controls and map sit side by side');
+  assert.equal(await exec('return document.querySelectorAll(".shipment-stat").length'),3);
+  assert.equal(await exec('const hero=document.querySelector(".home-grid>.hero").getBoundingClientRect(),booking=document.querySelector(".home-grid>.quick-card").getBoundingClientRect(),activity=document.querySelector(".home-grid>.activity-section").getBoundingClientRect();return hero.bottom<booking.top&&booking.bottom<activity.top'),true,'Dashboard cards never overlap');
+
+  await click('.shipment-stat[data-id="active"]');await assertHeading('Your activity');
+  assert.equal(await exec('return document.querySelector("[data-filter=active]").getAttribute("aria-pressed")'),'true');
+  await click('#desktop-nav [data-view="home"]');await assertHeading('Good to see you.');
+  // Direct workspace switch opens a named dialog and requires an explicit choice.
+  await click('#workspace-switch');assert.equal(await computedLabel('#detail-dialog'),'Switch workspace');
+  assert.equal(await exec('return document.querySelectorAll("input[name=dialog-role]").length'),8);
+  await key('\uE00C');await waitFor(()=>active('#workspace-switch'),'workspace switch cancellation restores focus');
+  await click('#workspace-switch');await click('label.workspace-option:has(input[value="merchant"])');await click('[data-action="apply-workspace"]');await assertHeading('Merchant workspace');
+  await click('.role-metric[data-id="active"]');await assertHeading('Orders');
+  assert.equal(await exec('return document.querySelector("[data-work-filter=active]").getAttribute("aria-pressed")'),'true');
+  await click('#workspace-switch');await click('label.workspace-option:has(input[value="customer"])');await click('[data-action="apply-workspace"]');await assertHeading('Good to see you.');
   await assertContrast(['.nav-caption','#desktop-nav .nav-link.active','.quick-foot','.location-field small']);
   assert.equal(await exec('return document.querySelectorAll(".service-card").length'),4);
   assert.equal(await exec('return document.querySelectorAll(".area-card").length'),dashboardAreas.customer.length);
@@ -171,12 +187,16 @@ try{
     for(const log of logs.filter(v=>/MapLibre|maplibre|openfreemap|cdn.jsdelivr.net|unpkg.com|WebGL/i.test(v.message)))console.log('Map diagnostic:',log.message.slice(0,500));
   }
   console.log('MapLibre default service result: '+mapState);
+  await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'glass desktop feedback dismissed');
+  await exec('window.scrollTo({top:0,behavior:"instant"})');
+  await shot('nearby-glass-home-desktop');
   await shot('nearby-local-route');
   async function chooseDestination(search,id,label){
     await click('[data-field="dropoffId"]');
     assert.equal(await computedLabel('#detail-dialog'),'Choose delivery address');
     await click('[data-action="picker-clear"]');
     await wd('/session/'+session+'/element/'+await element('#picker-search')+'/value','POST',{text:search});
+    await waitFor(()=>exec('return !!document.querySelector('+JSON.stringify('[data-picker-point="'+id+'"]')+')'),'address result '+id);
     await click('[data-picker-point="'+id+'"]');
     assert.equal(await exec('return document.querySelector("#picker-confirm").disabled'),false);
     await click('#picker-confirm');await visible(label);
@@ -267,6 +287,8 @@ try{
     if(role!=='rider')await selectRole(role);
     await visible(title);await assertNoOverflow(title);
     assert.equal(await exec('return document.querySelectorAll(".role-metric").length'),3);
+    assert.equal(await exec('const p=document.querySelector(".work-progress");return p.max>0&&p.value>=0&&p.value<=p.max'),true);
+    assert.equal(await exec('return document.querySelectorAll(".role-metric[data-action=role-metric]").length'),3);
     assert.equal(await exec('return document.querySelectorAll(".area-card").length'),dashboardAreas[role].length);
     for(const a of dashboardAreas[role]){
       await click('[data-area="'+a.id+'"]');await visible(a.title);
@@ -334,6 +356,9 @@ try{
   await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
   assert.ok(await exec('return innerWidth<=340'),'Narrow viewport really applied');
   await assertNoOverflow('320px customer home');await assertTouchTargets();
+  assert.equal(await exec('const a=document.querySelector(".route-form-fields").getBoundingClientRect(),b=document.querySelector(".quick-card .route-map-card").getBoundingClientRect();return a.bottom<=b.top'),true,'Mobile booking controls precede the map');
+  assert.equal(await exec('const r=document.querySelector("#mobile-nav").getBoundingClientRect();return r.left>0&&r.right<innerWidth&&r.bottom<innerHeight'),true,'Mobile navigation floats inside safe viewport');
+  await click('#workspace-switch');await assertNoOverflow('320px workspace switch dialog');await assertTouchTargets();await shot('nearby-glass-workspace-switch');await key('\uE00C');await waitFor(()=>active('#workspace-switch'),'compact workspace switch focus restored');
   assert.ok(await exec('return Math.abs(document.querySelector(".home-grid .hero").getBoundingClientRect().width-document.querySelector(".home-grid .quick-card").getBoundingClientRect().width)<1'),'Mobile home cards fill equal width');
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'compact home notice dismissed');await shot('nearby-compact-home');
   await click('#mobile-nav [data-view="send"]');await assertNoOverflow('320px booking form');await assertTouchTargets();

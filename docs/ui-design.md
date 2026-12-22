@@ -6,6 +6,13 @@ Prioritize user experience and visual acceptance before real service integration
 ## Brand
 See [brand identity](brand-identity.md) for the supplied Nearby teal/orange mark, colour palette and approval requirements. The shared design system provides responsive navigation, visible focus, readable typography, warm neutral surfaces, and Nigerian lifestyle photography (illustrative, not actual staff). Final vector brand assets and native app icons remain future deliverables.
 
+## Nearby Glass visual upgrade
+The original Nearby identity now has a mobile-first frosted-glass visual language: translucent top navigation, a floating inset mobile tab bar, softly rounded sheets, restrained highlights, and solid high-contrast reading surfaces. The shell uses the device system font stack; no imitation of a proprietary interface or new brand asset is introduced. Motion is restrained and respects reduced-motion preferences. The blur is CSS-enhanced, with solid-colour fallback.
+
+The customer home groups the actual MapLibre map alongside address and parcel controls on wide screens, and places the actionable controls first on narrow screens. Shipment counts are computed from local records and open the matching activity filter. Partner home dashboards prioritize clickable status counts, a measured sample completion bar, open work, and the next action; promotional hero banners no longer crowd their operational overview. The header workspace selector opens a keyboard-accessible dialog with all eight roles and an explicit confirmation because switching resets local sample state. Account navigation retains the existing role selection and scope information.
+
+These designs remain responsive web previews, not native iOS builds. Real street search, routing, auth, payment and persistent storage remain disconnected.
+
 ## Principal workspaces
 
 | Role | Sample journey |
