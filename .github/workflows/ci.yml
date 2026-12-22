@@ -26,3 +26,11 @@ jobs:
       - run: npm run verify
       - run: npm run preview:export
       - run: npm run test:browser
+      - name: Retain design review outputs
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: nearby-design-review
+          path: dist/
+          if-no-files-found: warn
+          retention-days: 7

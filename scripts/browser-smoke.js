@@ -33,7 +33,12 @@ async function element(selector){
   const r=await wd('/session/'+session+'/element','POST',{using:'css selector',value:selector});
   return r['element-6066-11e4-a52e-4f735466cecf'];
 }
-const click=async selector=>wd('/session/'+session+'/element/'+await element(selector)+'/click','POST',{});
+const click=async selector=>{
+  // Scroll interactively to the center before native WebDriver click so sticky
+  // headers/bottom navigation cannot intercept a partially visible control.
+  await exec('document.querySelector('+JSON.stringify(selector)+').scrollIntoView({block:"center",inline:"nearest",behavior:"instant"})');
+  return wd('/session/'+session+'/element/'+await element(selector)+'/click','POST',{});
+};
 const visible=text=>waitFor(()=>exec('return document.body.innerText.includes('+JSON.stringify(text)+')'),text);
 const shot=async name=>{const data=await wd('/session/'+session+'/screenshot');await writeFile('dist/'+name+'.png',Buffer.from(data,'base64'));};
 try{
