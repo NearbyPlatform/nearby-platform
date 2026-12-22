@@ -33,7 +33,7 @@ function entryScreen(){
     <section class="entry-content">
       <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Design preview</span></header>
       <div class="entry-main">
-        ${welcome?`<div class="entry-welcome"><div class="entry-tag"><span></span> Built for everyday life in Nigeria</div><h1>Everything you need.<br><em>Closer than ever.</em></h1><p class="entry-lead">Send parcels, discover local services and keep your world moving. All from one place.</p>
+        ${welcome?`<div class="entry-welcome"><div class="entry-tag"><span></span> Built for everyday life in Nigeria</div><h1>Your world.<br><em>Within reach.</em></h1><p class="entry-lead">Send parcels, discover local services and keep your world moving. All from one place.</p>
           <div class="entry-features">${feature('package','Send with confidence','Compare delivery options in seconds.')}${feature('track','Stay in the know','Follow a parcel from pickup to delivery.')}${feature('grid','Discover more','A growing ecosystem of everyday services.')}</div>
           <div class="entry-actions">${btn('Get started','data-entry="intro"')}${btn('Explore the demo','data-entry="guest"','arrow','secondary')}</div>
           <p class="entry-small">Already familiar? <button class="text-btn" data-entry="sign-in">Preview sign-in</button></p></div>`:
@@ -110,7 +110,7 @@ function home(){
   return `<section class="page-heading"><div><h1>Good to see you${demoProfile?', Ada': ''}.</h1><p>Send, discover and connect — all in one place.</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
     <div class="home-grid">
       <div class="home-primary">
-        <section class="hero"><div class="hero-copy"><span class="hero-kicker">NEARBY LOGISTICS</span><h2>Go further.<br>Stay closer.</h2><p>Compare rates. Send simply. Track every step.</p>${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}</div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
+        <section class="hero"><div class="hero-copy"><span class="hero-kicker">NEARBY LOGISTICS</span><h2>Send it.<br>Stay close.</h2><p>Compare rates. Send simply. Track every step.</p>${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}</div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
         <section class="service-section">${sectionTitle('Explore Nearby','<button class="text-btn" data-view="explore">View all '+icon('arrow')+'</button>')}<div class="service-grid">${modules.slice(0,4).map(serviceCard).join('')}</div></section>
         <section class="activity-section">${sectionTitle('Recent activity','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>Your deliveries live here</h3><p>Book a sample parcel to see its progress.</p></div><button class="text-btn" data-view="activity">View activity ${icon('arrow')}</button></div>`}</section>
       </div>

@@ -41,10 +41,10 @@
 .entry-preview>span,.entry-tag>span{width:7px;height:7px;border-radius:100px;background:#8caa69;flex-shrink:0}
 .entry-preview{padding:7px 10px;border:1px solid var(--border);border-radius:20px;white-space:nowrap}
 .entry-main{display:flex;flex:1;align-items:center;padding:36px 0;max-width:510px;width:100%;margin:auto}
-.entry-welcome,.entry-step{display:flex;flex-direction:column;align-items:flex-start;gap:19px;width:100%;animation:entry-in .35s ease-out}
+.entry-welcome,.entry-step{display:flex;flex-direction:column;align-items:flex-start;gap:17px;width:100%;animation:entry-in .25s ease-out}
 .entry-tag{background:#edf3e7;padding:7px 12px;border-radius:20px;width:fit-content}
 .entry-main h1{font-size:clamp(39px,4.2vw,66px);line-height:1.04;letter-spacing:-.064em;color:var(--deep);font-weight:780}
-.entry-main h1 em{font-style:normal;color:#739150}
+.entry-main h1 em{font-style:normal;color:#517542}
 .entry-lead{font-size:16px;color:#5c6e62;line-height:1.65;max-width:420px}
 .entry-features{display:grid;gap:15px;width:100%;margin:3px 0 6px}
 .entry-feature{display:flex;align-items:center;gap:13px}
@@ -61,7 +61,7 @@
 .entry-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:#687b6b;font-weight:550}
 .entry-footer>span:first-child{display:flex;align-items:center;gap:6px}
 .entry-footer .icon{width:15px;height:15px}
-.entry-art{position:relative;isolation:isolate;overflow:hidden;border-radius:25px;background:#315641;background-size:cover;background-position:center;display:flex;align-items:flex-end;min-height:700px}
+.entry-art{position:relative;isolation:isolate;overflow:hidden;border-radius:25px;background:#315641;background-size:cover;background-position:center;display:flex;align-items:flex-end;min-height:650px}
 .entry-art.merchant{background-image:url('./merchant.jpg');background-position:59% center}
 .entry-art.courier{background-image:url('./courier.jpg');background-position:64% center}
 .entry-art-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(12,40,28,.92) 0%,rgba(12,40,28,.56) 24%,transparent 64%)}
@@ -98,7 +98,7 @@
 .hero .light{border-radius:12px}
 .service-card,.shipment-card{transition:background .18s ease,border-color .18s ease,box-shadow .18s ease}
 .service-card:hover,.shipment-card:hover{box-shadow:0 8px 25px #153c2610;border-color:#b9cfb3}
-@keyframes entry-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes entry-in{from{transform:translateY(4px)}to{transform:translateY(0)}}
 @media(max-width:1050px) and (min-width:741px){.entry-layout{grid-template-columns:1.05fr .95fr}.entry-content{padding:24px 26px 18px}.entry-header{flex-wrap:wrap}.entry-main h1{font-size:46px}.entry-art-copy h2{font-size:55px}}
 @media(max-width:740px){
   .entry-layout{display:flex;flex-direction:column;gap:0;padding:0;min-height:100svh}
@@ -126,7 +126,7 @@
   .entry-role .service-icon{width:39px;height:39px}
   .hero{min-height:207px;padding:20px}
   .hero-copy{max-width:61%;gap:9px}
-  .hero h2{font-size:clamp(32px,9vw,44px)}
+  .hero h2{font-size:clamp(30px,8.2vw,41px);white-space:nowrap}
   .hero p{font-size:12px;max-width:184px}
   .hero-photo{inset:0 0 0 33%;background-position:73% center}
   .hero .btn{min-height:41px}

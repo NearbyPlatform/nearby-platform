@@ -40,13 +40,13 @@ const click=async selector=>{
   return wd('/session/'+session+'/element/'+await element(selector)+'/click','POST',{});
 };
 const visible=text=>waitFor(()=>exec('return document.body.innerText.includes('+JSON.stringify(text)+')'),text);
-const shot=async name=>{const data=await wd('/session/'+session+'/screenshot');await writeFile('dist/'+name+'.png',Buffer.from(data,'base64'));};
+const shot=async name=>{await sleep(400);const data=await wd('/session/'+session+'/screenshot');await writeFile('dist/'+name+'.png',Buffer.from(data,'base64'));};
 try{
   await waitFor(async()=>{if(driverError)throw driverError;const r=await wd('/status');return r.ready;},'ChromeDriver ready');
   const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--window-size=1440,1000']}}}});
   session=s.sessionId;
   await wd('/session/'+session+'/url','POST',{url:base});
-  await visible('Everything you need.');
+  await visible('Your world.');
   await mkdir('dist',{recursive:true});
   await shot('nearby-welcome-desktop');
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
@@ -80,7 +80,7 @@ try{
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile message dismissed');await shot('nearby-mobile');
   await click('#mobile-nav [data-view="account"]');
   await click('[data-entry="exit"]');
-  await visible('Everything you need.');
+  await visible('Your world.');
   await shot('nearby-welcome-mobile');
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile entry must not overflow');
   await click('[data-entry="intro"]');await visible('Make Nearby');
@@ -93,8 +93,8 @@ try{
   await visible('Good to see you, Ada.');
   assert.equal(await exec('return document.querySelector("#header-role").textContent'),'Merchant');
   await click('#mobile-nav [data-view="account"]');await visible('Ada · Demo account');await shot('nearby-account-mobile');
-  await click('[data-entry="exit"]');await visible('Everything you need.');
-  console.log('Browser smoke passed: onboarding, sample-code validation, account,  desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching and no horizontal overflow.');
+  await click('[data-entry="exit"]');await visible('Your world.');
+  console.log('Browser smoke passed: onboarding, sample-code validation, account, desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching and no horizontal overflow.');
 }finally{
   if(session)await wd('/session/'+session,'DELETE').catch(()=>{});
   driver.kill();
