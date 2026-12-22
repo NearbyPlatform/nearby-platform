@@ -59,7 +59,7 @@ try{
   await visible('Review your shipment');await visible('Total sample amount');
   await click('[data-action="confirm"]');await visible('Track shipment');
   for(let i=0;i<3;i++)await click('[data-action="advance"]');
-  await visible('Sample delivery complete');await shot('nearby-tracking');
+  await visible('Sample delivery complete');assert.equal(await exec('return document.querySelector(".tracking-estimate").textContent'), 'Delivered');await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'tracking message dismissed');await shot('nearby-tracking');
   await click('#desktop-nav [data-view="explore"]');
   await visible('All services');assert.equal(await exec('return document.querySelectorAll(".service-card").length'),12);
   await click('[data-module="market"]');await visible('This service is not live.');await click('[data-action="close-dialog"]');
@@ -71,7 +71,7 @@ try{
   await visible('Good to see you.');
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile viewport must not overflow');
   assert.equal(await exec('return getComputedStyle(document.querySelector("#mobile-nav")).display !== "none"'),true);
-  await shot('nearby-mobile');
+  await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile message dismissed');await shot('nearby-mobile');
   console.log('Browser smoke passed: desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching and no horizontal overflow.');
 }finally{
   if(session)await wd('/session/'+session,'DELETE').catch(()=>{});
