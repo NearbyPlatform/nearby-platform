@@ -3,8 +3,10 @@
 export const prototypeMapConfig=Object.freeze({
   provider:'maplibre',
   style:'https://tiles.openfreemap.org/styles/liberty',
-  module:'https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.mjs',
-  stylesheet:'https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.css',
+  script:'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js',
+  stylesheet:'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css',
+  alternateScript:'https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js',
+  alternateStylesheet:'https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css',
   attribution:'OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors'
 });
 // Rounded, approximate public area anchors for the synthetic fixture IDs.
@@ -38,19 +40,25 @@ export function mapScene(points,{pickupId=null,dropoffId=null,activeId=null,disa
 let mapLibrePromise;
 export function loadMapLibrePreview(){
   if(!mapLibrePromise){
-    mapLibrePromise=(async()=>{
-      const style=document.createElement('link');
-      style.rel='stylesheet';style.href=prototypeMapConfig.stylesheet;style.referrerPolicy='no-referrer';
-      const css=new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=()=>reject(Error('Map stylesheet unavailable'));});
-      document.head.append(style);
-      try {
-        let timer;
-        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Map library timed out')),12000);});
-        const [library]=await Promise.race([Promise.all([import(prototypeMapConfig.module),css]),timeout]).finally(()=>clearTimeout(timer));
-        if(typeof library.Map!=='function'||typeof library.Marker!=='function')throw Error('Map library unavailable');
+    const loadFrom=async(scriptUrl,cssUrl)=>{
+      const script=document.createElement('script'),style=document.createElement('link');
+      script.src=scriptUrl;script.async=true;script.referrerPolicy='no-referrer';
+      style.rel='stylesheet';style.href=cssUrl;style.referrerPolicy='no-referrer';
+      let timer;
+      const scriptReady=new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('Map browser library did not load'));});
+      const cssReady=new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=()=>reject(Error('Map stylesheet did not load'));});
+      const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Map library request timed out')),6500);});
+      document.head.append(style,script);
+      try{
+        await Promise.race([Promise.all([scriptReady,cssReady]),timeout]);
+        const library=globalThis.maplibregl;
+        if(typeof library?.Map!=='function'||typeof library?.Marker!=='function')throw Error('Map browser library did not initialize');
         return library;
-      }catch(e){style.remove();throw e;}
-    })().catch(e=>{mapLibrePromise=null;throw e;});
+      }catch(e){style.remove();script.remove();throw e;}finally{clearTimeout(timer);}
+    };
+    mapLibrePromise=loadFrom(prototypeMapConfig.script,prototypeMapConfig.stylesheet)
+      .catch(first=>{console.warn('MapLibre primary library unavailable:',first.message);return loadFrom(prototypeMapConfig.alternateScript,prototypeMapConfig.alternateStylesheet);})
+      .catch(e=>{mapLibrePromise=null;throw e;});
   }
   return mapLibrePromise;
 }
@@ -89,7 +97,7 @@ export function createMapLibreRenderer(library,host,{onReady,onFailure,choosePoi
     map=new library.Map({container:host,style:prototypeMapConfig.style,center:[8,9.2],zoom:5,attributionControl:true,scrollZoom:false,dragRotate:false,pitchWithRotate:false,cooperativeGestures:true});
     if(typeof library.NavigationControl==='function')map.addControl(new library.NavigationControl({showCompass:false}),'top-right');
     map.on('load',()=>{if(disposed)return;loaded=true;try{map.resize();update(scene);onReady();}catch(e){onFailure(e);}});
-    map.on('error',()=>{if(!loaded&&!disposed)onFailure(Error('Public map tiles unavailable'));});
+    map.on('error',event=>{if(!loaded&&!disposed)onFailure(event.error||Error('Public map tiles unavailable'));});
   }catch(e){onFailure(e);}
   return {update,resize(){if(loaded&&!disposed)map.resize();},dispose(){if(disposed)return;disposed=true;removeMarkers();map?.remove();}};
 }
@@ -108,11 +116,12 @@ export function mountInteractiveMap(surface,scene,{choosePoint=null}={}){
   mapSessions.set(surface,s);
   toggle.textContent='Close live map';toggle.setAttribute('aria-pressed','true');
   status.textContent='Loading MapLibre map… Sample locations remain selectable.';
-  const fallback=()=>{
+  const fallback=(reason)=>{
     if(!s.active)return;
+    console.warn('MapLibre preview fallback:',reason?.message||'Live map request timed out');
     unmountInteractiveMap(surface,'Map unavailable · sample diagram still works. Try again.');
   };
-  s.timer=setTimeout(fallback,15000);
+  s.timer=setTimeout(fallback,22000);
   loadMapLibrePreview().then(library=>{
     if(!s.active||!surface.isConnected)return;
     s.renderer=createMapLibreRenderer(library,host,{

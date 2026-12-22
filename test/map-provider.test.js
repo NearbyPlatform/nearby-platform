@@ -6,9 +6,9 @@ import {prototypeMapConfig,sampleAnchor,mapScene,createMapLibreRenderer} from '.
 test('Nearby prototype uses independent, pinned keyless OpenFreeMap configuration',()=>{
   assert.equal(prototypeMapConfig.provider,'maplibre');
   assert.equal(prototypeMapConfig.style,'https://tiles.openfreemap.org/styles/liberty');
-  assert.match(prototypeMapConfig.module,/maplibre-gl@6\.22\.0/);
+  assert.match(prototypeMapConfig.script,/maplibre-gl@5\.24\.0/);
   assert.match(prototypeMapConfig.attribution,/OpenStreetMap/);
-  for(const url of [prototypeMapConfig.style,prototypeMapConfig.module,prototypeMapConfig.stylesheet]){
+  for(const url of [prototypeMapConfig.style,prototypeMapConfig.script,prototypeMapConfig.stylesheet,prototypeMapConfig.alternateScript,prototypeMapConfig.alternateStylesheet]){
     assert.equal(new URL(url).searchParams.has('key'),false);
     assert.equal(new URL(url).protocol,'https:');
   }
