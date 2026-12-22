@@ -39,14 +39,39 @@ const click=async selector=>{
   await exec('document.querySelector('+JSON.stringify(selector)+').scrollIntoView({block:"center",inline:"nearest",behavior:"instant"})');
   return wd('/session/'+session+'/element/'+await element(selector)+'/click','POST',{});
 };
+const active=selector=>exec('return document.activeElement.matches('+JSON.stringify(selector)+')');
+const key=async value=>wd('/session/'+session+'/actions','POST',{actions:[{type:'key',id:'keyboard',actions:[{type:'keyDown',value},{type:'keyUp',value}]}]});
+const computedLabel=async selector=>wd('/session/'+session+'/element/'+await element(selector)+'/computedlabel');
+const computedRole=async selector=>wd('/session/'+session+'/element/'+await element(selector)+'/computedrole');
 const visible=text=>waitFor(()=>exec('return document.body.innerText.includes('+JSON.stringify(text)+')'),text);
+const assertHeading=async text=>{await visible(text);assert.equal(await active('h1'),true,'Navigation must focus the new page heading');};
+// Actual computed, opaque solid-colour pairs only; photo contrast needs visual review.
+const contrast=async selector=>exec(`
+  const e=document.querySelector(${JSON.stringify(selector)}),style=getComputedStyle(e);
+  const parse=c=>{const a=c.match(/[0-9.]+/g).map(Number);return a.length===3?[...a,1]:a};
+  const lum=a=>a.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+  let bg=e;while(bg&&parse(getComputedStyle(bg).backgroundColor)[3]===0)bg=bg.parentElement;
+  const fore=parse(style.color),back=bg?parse(getComputedStyle(bg).backgroundColor):[255,255,255,1];
+  if(fore[3]!==1||back[3]!==1)throw Error('Not a solid colour pair');
+  const a=lum(fore),b=lum(back);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+`);
+const assertContrast=async selectors=>{for(const selector of selectors){const ratio=await contrast(selector);assert.ok(ratio>=4.5,`${selector} contrast ${ratio.toFixed(2)}:1`);}};
+const assertTouchTargets=async()=>{
+ const small=await exec(`return [...document.querySelectorAll('button,select,input:not([type=radio])')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').filter(e=>{const r=e.getBoundingClientRect();return r.width<24||r.height<24;}).map(e=>e.outerHTML.slice(0,130));`);
+ assert.deepEqual(small,[],'Visible controls must have at least 24px dimensions');
+};
 const shot=async name=>{await sleep(400);const data=await wd('/session/'+session+'/screenshot');await writeFile('dist/'+name+'.png',Buffer.from(data,'base64'));};
 try{
   await waitFor(async()=>{if(driverError)throw driverError;const r=await wd('/status');return r.ready;},'ChromeDriver ready');
   const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--window-size=1440,1000']}}}});
   session=s.sessionId;
+  // Test-only clock override installed before the app loads; no app test hook.
+  await wd('/session/'+session+'/goog/cdp/execute','POST',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:'const originalNow=Date.now; window.nearbyTestTimeOffset=0; Date.now=()=>originalNow()+window.nearbyTestTimeOffset;'}});
   await wd('/session/'+session+'/url','POST',{url:base});
   await visible('Your world.');
+  await key('\uE004');assert.equal(await active('#skip-link'),true,'First Tab reaches skip link');
+  await key('\uE007');assert.equal(await active('#entry h1'),true,'Skip link focuses welcome heading');
+  await assertContrast(['.entry-lead','.entry-footer','.entry-main h1 em','.entry-actions .primary']);
   const brandLogo=await fetch(base+'/brand-reference.jpg');assert.equal(brandLogo.status,200);assert.match(brandLogo.headers.get('content-type'),/image\/jpeg/);
   assert.match(await exec('return getComputedStyle(document.querySelector(".entry-brand .brand-symbol")).backgroundImage'),/brand-reference\.jpg/);
   await mkdir('dist',{recursive:true});
@@ -54,23 +79,42 @@ try{
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
   const merchant=await fetch(base+'/merchant.jpg');assert.equal(merchant.status,200);assert.match(merchant.headers.get('content-type'),/image\/jpeg/);
   await click('[data-entry="guest"]');
-  await visible('Good to see you.');
+  await assertHeading('Good to see you.');
+  await assertContrast(['.nav-caption','#desktop-nav .nav-link.active','.quick-foot','.field>span']);
   assert.equal(await exec('return document.querySelectorAll(".service-card").length'),4);
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
   const hero=await fetch(base+'/courier.jpg');assert.equal(hero.status,200);assert.match(hero.headers.get('content-type'),/image\/jpeg/);
   await mkdir('dist',{recursive:true});await shot('nearby-desktop');
+  const defaultOrigin=await exec('return document.querySelector("select[name=origin]").value');
+  await click('[data-action="swap"]');assert.equal(await active('[data-action="swap"]'),true);
+  assert.equal(await exec('return document.querySelector("select[name=destination]").value'),defaultOrigin);
+  await click('[data-action="swap"]');
   await click('#route-form button[type=submit]');
-  await visible('Choose your delivery');
+  await assertHeading('Choose your delivery');
+  assert.equal(await exec('return document.querySelectorAll(".steps [aria-current=step]").length'),1);
+  await assertContrast(['.steps li:not(.current):not(.done)','.offer-note','.offer-meta span']);
   assert.equal(await exec('return document.querySelectorAll(".offer-card").length'),3);
   await shot('nearby-comparison');
   await click('[data-action="select-offer"]');
-  await visible('Review your shipment');await visible('Total sample amount');
-  await click('[data-action="confirm"]');await visible('Track shipment');
+  await assertHeading('Review your shipment');await visible('Total sample amount');
+  await exec('window.nearbyTestTimeOffset=16*60*1000');
+  await click('[data-action="confirm"]');await assertHeading('Where are we sending it?');await visible('This sample quote expired');
+  assert.equal(await exec('return document.querySelector("#quote-error").getAttribute("role")'),'alert');
+  await click('#route-form button[type=submit]');await click('[data-action="select-offer"]');
+  await click('[data-action="confirm"]');await assertHeading('Track shipment');
+  await waitFor(()=>exec('return document.querySelector("#live-status").textContent.includes("Sample booking confirmed")'),'booking announced');
+  assert.equal(await exec('return document.querySelectorAll(".timeline [aria-current=step]").length'),1);
   for(let i=0;i<3;i++)await click('[data-action="advance"]');
   await visible('Sample delivery complete');assert.equal(await exec('return document.querySelector(".tracking-estimate").textContent'), 'Delivered');await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'tracking message dismissed');await shot('nearby-tracking');
   await click('#desktop-nav [data-view="explore"]');
   await visible('All services');assert.equal(await exec('return document.querySelectorAll(".service-card").length'),12);
-  await click('[data-module="market"]');await visible('This service is not live.');await click('[data-action="close-dialog"]');
+  await click('[data-module="market"]');await visible('This service is not live.');
+  assert.equal(await computedRole('#detail-dialog'),'dialog');
+  assert.equal(await computedLabel('#detail-dialog'),'Nearby Market');
+  assert.equal(await active('.dialog-close'),true);
+  await key('\uE00C');await waitFor(()=>active('[data-module="market"]'),'dialog Escape restores opener focus');
+  await click('[data-module="market"]');await key('\uE004');assert.equal(await active('#detail-dialog .btn'),true);
+  await click('[data-action="close-dialog"]');await waitFor(()=>active('[data-module="market"]'),'close restores opener focus');
   await click('#desktop-nav [data-view="account"]');await click('label.role-option:has(input[value="rider"])');await click('[data-action="switch-role"]');
   await visible('Rider workspace');
   assert.equal(await exec('return document.querySelectorAll(".role-metric").length'),3);
@@ -93,9 +137,17 @@ try{
     assert.equal(await exec('return document.querySelectorAll(".role-metric").length'),3);
     await click('#desktop-nav [data-view="role-queue"]');
     await click('[data-work-filter="new"]');
+    assert.equal(await active('[data-work-filter="new"]'),true);
+    await waitFor(()=>exec('return document.querySelector("#live-status").textContent.includes("1 sample record")'),'role results announced');
     assert.equal(await exec('return document.querySelectorAll(".role-record").length'),1);
+    await click('[data-work-record="'+id+'"]');await assertHeading('Workflow progress');
+    assert.equal(await exec('return document.querySelectorAll(".role-timeline [aria-current=step]").length'),1);
+    await click('[data-action="role-back"]');
+    assert.equal(await active('[data-work-record="'+id+'"]'),true,'Back restores record focus');
+    assert.equal(await exec(`return document.querySelector('[data-work-filter="new"]').getAttribute('aria-pressed')`),'true');
     await click('[data-work-record="'+id+'"]');await visible('Workflow progress');
     await click('[data-action="role-advance"]');
+    assert.equal(await active('[data-action="role-advance"]'),true);
     assert.equal(await exec('return document.querySelector(".role-heading .role-state").textContent.trim()'),next);
     for(let j=0;j<4&&await exec(`return !!document.querySelector('[data-action="role-advance"]')`);j++)await click('[data-action="role-advance"]');
     await visible('Workflow complete');
@@ -106,6 +158,8 @@ try{
     const search=await element('#role-search-form input');
     await wd('/session/'+session+'/element/'+search+'/value','POST',{text:'no-record-999'});
     await click('#role-search-form button');await visible('No matching sample records');
+    assert.equal(await active('#role-search-form input'),true);
+    await waitFor(()=>exec('return document.querySelector("#live-status").textContent.includes("0 sample records")'),'empty search results announced');
     await click('[data-action="role-clear"]');
     await click('#desktop-nav [data-view="home"]');await visible(title);
     if(role==='administrator'){
@@ -115,6 +169,11 @@ try{
     }
     if(role==='merchant'){await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'merchant notice dismissed');await shot('nearby-merchant-desktop');}
   }
+  // Tablet icon-only rail preserves a computed accessible name.
+  await wd('/session/'+session+'/window/rect','POST',{width:820,height:980});
+  assert.equal(await computedLabel('#desktop-nav [data-view="role-queue"]'),'Orders');
+  assert.match(await computedLabel('.sidebar-bottom [data-nav="account"]'),/Account options/);
+  await assertNoOverflow('Tablet merchant');await shot('nearby-merchant-tablet');
   // Change viewport using the W3C WebDriver window rect endpoint; page is responsive.
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
   await selectRole('rider','mobile');await visible('Rider workspace');await assertNoOverflow('Mobile rider');
@@ -124,7 +183,24 @@ try{
   await selectRole('administrator','mobile');await visible('Administration workspace');await assertNoOverflow('Mobile admin');
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile admin notice dismissed');await shot('nearby-admin-mobile');
   await selectRole('customer','mobile');
-  await visible('Good to see you.');
+  await assertHeading('Good to see you.');
+  assert.match(await computedLabel('#workspace-switch'),/Customer/);
+  assert.equal(await computedLabel('#mobile-nav [data-view="send"]'),'Send parcel');
+  await assertTouchTargets();
+  await assertContrast(['#mobile-nav .mobile-link:not(.active)','#mobile-nav .mobile-link.active','.quick-foot']);
+  // Narrow viewport, including customer booking and partner screens.
+  await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
+  assert.ok(await exec('return innerWidth<=340'),'Narrow viewport really applied');
+  await assertNoOverflow('320px customer home');await assertTouchTargets();await shot('nearby-compact-home');
+  await click('#mobile-nav [data-view="send"]');await assertNoOverflow('320px booking form');await assertTouchTargets();
+  await click('#route-form button[type=submit]');await assertNoOverflow('320px comparison');
+  await click('[data-action="select-offer"]');await assertNoOverflow('320px review');
+  await click('#mobile-nav [data-view="activity"]');await assertNoOverflow('320px activity');
+  await selectRole('administrator','mobile');await assertNoOverflow('320px administration home');
+  await click('#mobile-nav [data-view="role-queue"]');await assertNoOverflow('320px review queue');await assertTouchTargets();await shot('nearby-compact-admin-queue');
+  await click('[data-work-record="REV-8101"]');await assertNoOverflow('320px detail');
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+  await selectRole('customer','mobile');await visible('Good to see you.');
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile viewport must not overflow');
   assert.equal(await exec('return getComputedStyle(document.querySelector("#mobile-nav")).display !== "none"'),true);
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile message dismissed');await shot('nearby-mobile');
@@ -139,6 +215,9 @@ try{
   await click('[data-entry="verify"]');await visible('246810');
   const typeCode=async code=>wd('/session/'+session+'/element/'+await element('#demo-code')+'/value','POST',{text:code});
   await typeCode('123456');await click('#demo-code-form button[type=submit]');await visible('That is not the sample code');
+  assert.equal(await active('#demo-code'),true);
+  assert.equal(await exec('return document.querySelector("#demo-code").getAttribute("aria-invalid")'),'true');
+  assert.match(await exec('return document.querySelector("#demo-code").getAttribute("aria-describedby")'),/demo-code-error/);
   await typeCode('246810');await click('#demo-code-form button[type=submit]');
   await visible('Merchant workspace');
   await assertNoOverflow('Mobile merchant');await shot('nearby-merchant-mobile');
@@ -147,6 +226,7 @@ try{
   assert.equal(await exec('return document.querySelector("#header-role").textContent'),'Merchant');
   await click('#mobile-nav [data-view="account"]');await visible('Ada · Demo account');await shot('nearby-account-mobile');
   await click('[data-entry="exit"]');await visible('Your world.');
+  console.log('Accessibility checks passed: keyboard skip link, focus placement and restoration, dialog computed name and Escape, named tablet and mobile navigation, result and status announcements, opaque contrast spot checks, quote expiry recovery, 320px reflow and touch targets.');
   console.log('Browser smoke passed: onboarding, sample-code validation, account, desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching all role workspaces and simulated transitions, search/empty states, module registry and no horizontal overflow.');
 }finally{
   if(session)await wd('/session/'+session,'DELETE').catch(()=>{});

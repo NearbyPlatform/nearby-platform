@@ -306,3 +306,86 @@
 .admin-finance-grid strong{font-size:15px;line-height:1.3}
 .admin-finance-grid small{font-size:11px;color:var(--muted);line-height:1.4}
 @media(max-width:740px){.admin-finance-grid{grid-template-columns:1fr;gap:8px}}
+
+/* Acceptance refinements: keyboard, reflow, text contrast and touch targets. */
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+html{scroll-padding-top:90px;scroll-padding-bottom:24px}
+:where(h1,main):focus{outline:none}
+:where(h1,main):focus-visible{outline:3px solid #0b8174;outline-offset:5px;border-radius:3px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.role-option:has(input:focus-visible){outline:3px solid #006c5f;outline-offset:3px}
+:where(button,input,select,a){scroll-margin-block:8px}
+.toast{pointer-events:none}
+.nav-caption,.steps li,.step-dot{color:#52665f}
+.tabs button,.mobile-link{color:#4b625a}
+.entry-footer{color:#4a6159}
+.status-chip.picked_up,.status-chip.in_transit{color:#6c5319}
+.role-state{color:#744514}
+.offer-note{color:#21665a}
+.results-count{font-size:12px;color:var(--muted);margin:0 0 10px}
+.inline-error{color:#842d25;background:#fff1ee;border:1px solid #ddb4ae;padding:11px 13px;border-radius:10px;font-size:13px;font-weight:650}
+.workspace-switch{min-height:44px;min-width:44px}
+.dialog{max-height:calc(100dvh - 36px);overflow:auto}
+.dialog-close{width:44px;height:44px}
+.text-btn,.back-btn,.tabs button{min-height:32px}
+.field select{min-height:36px}
+.swap{width:44px;height:44px}
+.role-option{min-height:46px}
+.search-form input{min-height:32px}
+/* Reading and tab order now match the visual sequence, including the quote form. */
+.home-grid{grid-template-rows:auto auto auto;align-items:start}
+.home-grid>.hero{grid-column:1;grid-row:1}
+.home-grid>.quick-card{grid-column:2;grid-row:1 / 4}
+.home-grid>.service-section{grid-column:1;grid-row:2}
+.home-grid>.activity-section{grid-column:1;grid-row:3}
+/* Keep copy over the high-contrast portion of illustrative photos. */
+.hero::after{background:linear-gradient(90deg,#144d47 0%,#144d47 33%,rgba(20,77,71,.98) 45%,rgba(20,77,71,.89) 60%,rgba(20,77,71,.18) 83%,transparent 100%)}
+.role-banner::after{background:linear-gradient(90deg,#144d47 0%,#144d47 34%,rgba(20,77,71,.98) 47%,rgba(20,77,71,.88) 60%,rgba(20,77,71,.12) 83%,transparent 100%)}
+.role-courier .role-banner-visual{background-position:70% 25%}
+.entry-art-shade{background:linear-gradient(0deg,rgba(11,47,42,.98) 0%,rgba(11,47,42,.83) 39%,rgba(11,47,42,.25) 74%,transparent 100%)}
+@media(max-width:940px) and (min-width:741px){
+ .sidebar .brand{min-width:44px;min-height:44px;justify-content:center}
+ .home-grid{display:grid;grid-template-columns:1fr;gap:20px;grid-template-rows:auto}
+ .home-grid>.hero,.home-grid>.quick-card,.home-grid>.service-section,.home-grid>.activity-section{grid-column:1;grid-row:auto;position:static}
+ .home-grid>.hero{position:relative}
+ .service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:740px){
+ html{scroll-padding-top:76px;scroll-padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+ #workspace{padding-bottom:calc(124px + env(safe-area-inset-bottom))}
+ .hero .btn,.role-banner .btn,.text-btn,.back-btn,.tabs button{min-height:44px}
+ .field select{min-height:44px;font-size:16px}
+ .search-form input{min-height:42px;font-size:16px}
+ .hero::after,.role-banner::after{background:linear-gradient(90deg,#144d47 0%,#144d47 23%,rgba(20,77,71,.96) 48%,rgba(20,77,71,.85) 66%,rgba(20,77,71,.12) 94%,transparent 100%)}
+ .hero p,.role-banner-content>p:not(.role-banner-kicker){font-size:13px}
+ .mobile-link{font-size:11px;min-height:48px;overflow-wrap:anywhere}
+ .service-copy small,.role-record-text small{font-size:12px}
+ .role-metric>div>span,.role-record>.role-state{font-size:11px}
+ .size-content strong{font-size:12px}
+ .entry-brand,.mobile-brand{min-height:44px}
+ .entry-small .text-btn{min-height:44px}
+ .role-queue-toolbar .tabs{flex-wrap:wrap}
+ .role-queue-toolbar .tabs button{flex:1 1 auto}
+ .dialog{padding:22px}
+ .dialog .btn{min-height:44px}
+}
+@media(max-width:350px){
+ .entry-small{gap:0 7px}
+ .hero-copy,.role-banner-content{max-width:72%}
+ .hero::after,.role-banner::after{background:linear-gradient(90deg,#144d47 0%,#144d47 30%,rgba(20,77,71,.96) 62%,rgba(20,77,71,.86) 73%,rgba(20,77,71,.18) 100%)}
+ .role-metric>div>span{font-size:11px;overflow-wrap:break-word}
+ .mobile-link{font-size:10px}
+ .offer-card{grid-template-columns:minmax(0,1fr) auto}
+ .role-queue-toolbar .tabs button{font-size:12px}
+ .empty-card{flex-wrap:wrap}
+ .empty-card .text-btn{display:inline-flex;margin-left:auto}
+ .section-heading{flex-wrap:wrap}
+ .entry-progress{max-width:100%}
+ .record-fields dd{overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.service-card:hover{transform:none}}
+@media(forced-colors:active){
+ .size-option input:checked+.size-content,.entry-role:has(input:checked),.role-option:has(input:checked),.tabs .chosen,.nav-link.active,.mobile-link.active{outline:2px solid Highlight;outline-offset:-2px}
+ .role-indicator,.step-dot,.timeline-node{border:1px solid ButtonText}
+ .btn,.text-btn,.back-btn,.workspace-switch,.dialog-close{border:1px solid ButtonText}
+ .preview-pill{border:1px solid ButtonText}
+}
