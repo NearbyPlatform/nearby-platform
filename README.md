@@ -1,6 +1,6 @@
 # Nearby Platform
 
-Nearby's private, company-owned logistics, commerce and mobility ecosystem. This repository is the **Phase One foundation and internal demonstration** based on the Nearby Master Development Roadmap v1.0, dated 14 December 2026. The separate signed Phase One agreement, when supplied, governs acceptance.
+Nearby's company-owned logistics, commerce and mobility ecosystem. This repository is the **Phase One foundation and internal demonstration** based on the Nearby Master Development Roadmap v1.0, dated 14 December 2026. The separate signed Phase One agreement, when supplied, governs acceptance.
 
 ## Run the prototype
 
@@ -31,7 +31,7 @@ Open http://127.0.0.1:3000 in a browser, or use the [public static design previe
 
 ## Status
 
-- All twelve business lines are represented. Logistics is an internal demonstration; eleven are Coming Soon.
+- All twelve business lines have detailed roadmap-linked service concepts, and eight role-specific dashboards expose capability areas. Logistics is an internal demonstration; eleven are Coming Soon.
 - Core domain and HTTP tests and syntax checks are runnable without external accounts.
 - Supabase migration and SQL tests are prepared, not applied or executed. Live identity, persistence, tenant writes and integration adapters remain to be implemented.
 - Real payments, money movement, settlements, ledger posting and carrier integrations are not implemented. Financial data structures are draft-only.
@@ -42,6 +42,7 @@ Open http://127.0.0.1:3000 in a browser, or use the [public static design previe
 
 ## Start here
 
+- [Master plan coverage and release gates](docs/master-plan-coverage.md)
 - [Architecture](docs/architecture.md)
 - [Versioned API](docs/api.md)
 - [Supabase setup](docs/supabase-setup.md)
