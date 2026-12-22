@@ -11,3 +11,8 @@ for (const table of ['profiles', 'organizations', 'memberships', 'modules', 'loc
   if (!migration.includes('alter table public.' + table + ' enable row level security')) throw new Error('Missing RLS baseline: ' + table);
 }
 console.log('JavaScript syntax and migration RLS presence checks passed (not a SQL execution test).');
+
+const canonical = readFileSync(new URL('apps/web/index.html', root), 'utf8');
+const release = readFileSync(new URL('apps/web/glass-v3.html', root), 'utf8');
+if (canonical !== release || !release.includes('glass-ui-v3') || !release.includes('data-design-version="glass-v3"')) throw new Error('Glass V3 entry must match the canonical HTML and assets.');
+if (!readFileSync(new URL('index.html', root), 'utf8').includes('./apps/web/glass-v3.html')) throw new Error('Root preview must open the versioned release.');

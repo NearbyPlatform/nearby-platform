@@ -108,8 +108,10 @@ try{
   session=s.sessionId;
   // Test-only clock override installed before the app loads; no app test hook.
   await wd('/session/'+session+'/goog/cdp/execute','POST',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:'const originalNow=Date.now; window.nearbyTestTimeOffset=0; Date.now=()=>originalNow()+window.nearbyTestTimeOffset;'}});
-  await wd('/session/'+session+'/url','POST',{url:base});
+  await wd('/session/'+session+'/url','POST',{url:base+'/glass-v3.html'});
   await visible('Your world.');
+  assert.equal(await exec('return document.body.dataset.designVersion'),'glass-v3');
+  await visible('Glass V3 · Preview');
   await key('\uE004');assert.equal(await active('#skip-link'),true,'First Tab reaches skip link');
   await key('\uE007');assert.equal(await active('#entry h1'),true,'Skip link focuses welcome heading');
   await assertContrast(['.entry-lead','.entry-footer','.entry-main h1 em','.entry-actions .primary']);
@@ -122,6 +124,7 @@ try{
   assert.equal(await exec('return document.querySelector("link[href*=maplibre-gl]")===null'),true,'Welcome does not request map assets');
   await click('[data-entry="guest"]');
   await assertHeading('Good to see you.');
+  await visible('Glass V3 · Demo');
   // The glass dashboard gives booking and the live map one shared workspace.
   assert.equal(await exec('const a=document.querySelector(".route-form-fields").getBoundingClientRect(),b=document.querySelector(".quick-card .route-map-card").getBoundingClientRect();return a.right<=b.left&&Math.abs(a.top-b.top)<3'),true,'Desktop booking controls and map sit side by side');
   assert.equal(await exec('return document.querySelectorAll(".shipment-stat").length'),3);
@@ -356,9 +359,11 @@ try{
   await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
   assert.ok(await exec('return innerWidth<=340'),'Narrow viewport really applied');
   await assertNoOverflow('320px customer home');await assertTouchTargets();
+  assert.equal(await exec('const n=document.querySelector("#mobile-nav"),s=getComputedStyle(n);return parseFloat(s.borderRadius)>=25&&s.backdropFilter.includes("blur")'),true,'Supported Chrome renders frosted mobile dock');
+  assert.ok(await exec('return [...document.querySelectorAll("#mobile-nav button")].every(b=>b.getBoundingClientRect().height>=44)'), 'Mobile navigation has 44px+ tap height');
   assert.equal(await exec('const a=document.querySelector(".route-form-fields").getBoundingClientRect(),b=document.querySelector(".quick-card .route-map-card").getBoundingClientRect();return a.bottom<=b.top'),true,'Mobile booking controls precede the map');
   assert.equal(await exec('const r=document.querySelector("#mobile-nav").getBoundingClientRect();return r.left>0&&r.right<innerWidth&&r.bottom<innerHeight'),true,'Mobile navigation floats inside safe viewport');
-  await click('#workspace-switch');await assertNoOverflow('320px workspace switch dialog');await assertTouchTargets();await shot('nearby-glass-workspace-switch');await key('\uE00C');await waitFor(()=>active('#workspace-switch'),'compact workspace switch focus restored');
+  await click('#workspace-switch');await assertNoOverflow('320px workspace switch dialog');await assertTouchTargets();assert.equal(await exec('const d=document.querySelector("#detail-dialog").getBoundingClientRect();return Math.abs(d.bottom-innerHeight)<=2&&d.width>=innerWidth-2'),true,'Mobile modal is a full-width bottom sheet');await shot('nearby-glass-workspace-switch');await key('\uE00C');await waitFor(()=>active('#workspace-switch'),'compact workspace switch focus restored');
   assert.ok(await exec('return Math.abs(document.querySelector(".home-grid .hero").getBoundingClientRect().width-document.querySelector(".home-grid .quick-card").getBoundingClientRect().width)<1'),'Mobile home cards fill equal width');
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'compact home notice dismissed');await shot('nearby-compact-home');
   await click('#mobile-nav [data-view="send"]');await assertNoOverflow('320px booking form');await assertTouchTargets();
@@ -385,6 +390,7 @@ try{
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile viewport must not overflow');
   assert.equal(await exec('return getComputedStyle(document.querySelector("#mobile-nav")).display !== "none"'),true);
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile message dismissed');await shot('nearby-mobile');
+  await exec('document.querySelector(".quick-card").scrollIntoView({block:"start",behavior:"instant"})');await shot('nearby-glass-v3-mobile-booking');
   await click('#mobile-nav [data-view="account"]');
   await click('[data-entry="exit"]');
   await visible('Your world.');
@@ -407,6 +413,16 @@ try{
   assert.equal(await exec('return document.querySelector("#header-role").textContent'),'Merchant');
   await click('#mobile-nav [data-view="account"]');await visible('Ada · Demo account');await shot('nearby-account-mobile');
   await click('[data-entry="exit"]');await visible('Your world.');
+  await click('[data-entry="guest"]');
+  await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
+  // Validate all seven operational role home screens at compact phone width.
+  for(const [role,title] of rolesToTest){
+    await selectRole(role,'mobile');await visible(title);await assertNoOverflow('Glass V3 phone '+role);await assertTouchTargets();
+    assert.equal(await exec('return document.querySelectorAll(".role-metric").length'),3);
+    assert.ok(await exec('return [...document.querySelectorAll(".role-metric")].every(b=>b.getBoundingClientRect().height>=44)'));
+    await click('#mobile-nav [data-view="role-queue"]');await assertNoOverflow('Glass V3 phone queue '+role);
+  }
+  console.log('Glass V3 checks passed: unique versioned entry, frosted mobile dock, full-width bottom sheets, all eight roles at compact phone size.');
   console.log('Capability sample checks passed: all 42 dedicated sample workspaces, record drill-down, sample review, local state, search, empty state, reset, cancellation and compact reflow.');
   console.log('Roadmap coverage checks passed: all twelve service concepts and all eight role-specific capability groups, including sample workflow links and planned-state labels.');
   console.log('Accessibility checks passed: keyboard skip link, focus placement and restoration, dialog computed name and Escape, named tablet and mobile navigation, result and status announcements, opaque contrast spot checks, quote expiry recovery, 320px reflow and touch targets.');

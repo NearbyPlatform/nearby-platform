@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#144d47">
+<title>Nearby | Your world. Within reach.</title>
+<link rel="stylesheet" href="./styles.css?v=glass-ui-v3">
+<script type="module" src="./app.js?v=glass-ui-v3"></script>
+</head>
+<body data-design-version="glass-v3">
+<a class="skip-link" id="skip-link" href="#entry">Skip to content</a>
+<main id="entry" tabindex="-1" aria-label="Welcome to Nearby"></main>
+<div class="app-shell" hidden>
+  <aside class="sidebar" aria-label="Nearby sidebar">
+    <button class="brand" data-view="home" aria-label="Nearby home"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></button>
+    <p class="nav-caption">WORKSPACE</p>
+    <nav id="desktop-nav" aria-label="Workspace navigation"></nav>
+    <div class="sidebar-bottom">
+      <button class="nav-link" data-view="account" data-nav="account" aria-label="Account options"><span class="avatar">N</span><span class="nav-copy"><strong><span id="sidebar-profile">Guest preview</span></strong><small id="sidebar-role">Customer</small></span><span class="nav-end">›</span></button>
+      <div class="environment"><span class="env-dot"></span> Glass V3 · Design preview</div>
+    </div>
+  </aside>
+  <div class="main-shell">
+    <header class="topbar">
+      <button class="brand mobile-brand" data-view="home" aria-label="Nearby home"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></button>
+      <div class="breadcrumb" id="breadcrumb">Overview</div>
+      <div class="header-right">
+        <span class="preview-pill"><span></span> Glass V3 · Demo</span>
+        <button id="workspace-switch" data-action="workspace-picker" aria-haspopup="dialog" class="workspace-switch" aria-label="Change preview workspace, Customer"><span class="avatar small">N</span><span id="header-role">Customer</span><span aria-hidden="true">⌄</span></button>
+      </div>
+    </header>
+    <main id="workspace" tabindex="-1" aria-label="Nearby workspace"></main>
+  </div>
+  <nav id="mobile-nav" class="mobile-nav" aria-label="Workspace navigation"></nav>
+</div>
+<div id="feedback" class="toast" aria-hidden="true" hidden></div>
+<div id="live-status" class="sr-only" role="status" aria-atomic="true"></div>
+<div id="live-error" class="sr-only" role="alert" aria-atomic="true"></div>
+<dialog id="detail-dialog" class="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description"><div id="dialog-content"></div></dialog>
+<noscript>Enable JavaScript to try the local Nearby design preview.</noscript>
+</body>
+</html>

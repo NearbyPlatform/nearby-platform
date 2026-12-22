@@ -37,3 +37,8 @@ Report the device/browser, screen, exact steps and what happened. Retain no pers
 - Check booking form/map adjacency on desktop and stacked, action-first order on mobile. Verify MapLibre marker selection and loading/retry behavior.
 - Inspect each workspace’s actionable metrics, sample completion progress and direct role-switch dialog, including cancellation/focus restoration and explicit state-reset confirmation.
 - Native device appearance and stakeholder acceptance remain pending; design changes do not alter readiness or activate any service.
+
+### Glass V3 release checks
+- Open the versioned HTML entry and confirm the visible version label and versioned asset URLs. Check that canonical and release shells match.
+- Verify the mobile floating dock, tap height, compact booking, bottom-sheet geometry, role selector focus restoration and 320px dashboard/queue reflow for all eight roles. Review retained desktop, welcome, booking, partner, admin, location-picker and record screenshots.
+- Check iPhone Safari and Android Chrome on actual phones as a separate acceptance gate, including glass rendering, scrolling, enlarged text, VoiceOver/TalkBack and safe areas. The browser smoke runs in Chrome; a native iOS design or performance certification is not claimed.

@@ -57,9 +57,9 @@ function entryScreen(){
   const signIn=entryMode==='sign-in';
   const art=welcome||verify?'merchant':'courier';
   const heroTitle=welcome?'Good things<br>are closer.':intro?'From here<br>to anywhere.':'Your next move<br>starts here.';
-  return `<div class="entry-layout">
+  return `<div class="entry-layout ${welcome?'entry-layout-welcome':'entry-layout-step'}">
     <section class="entry-content">
-      <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Design preview</span></header>
+      <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Glass V3 · Preview</span></header>
       <div class="entry-main">
         ${welcome?`<div class="entry-welcome"><div class="entry-tag"><span></span> Built for everyday life in Nigeria</div><h1>Your world.<br><em>Within reach.</em></h1><p class="entry-lead">Send parcels, discover local services and keep your world moving. All from one place.</p>
           <div class="entry-features">${feature('package','Send with confidence','Compare delivery options in seconds.')}${feature('track','Stay in the know','Follow a parcel from pickup to delivery.')}${feature('grid','Discover more','A growing ecosystem of everyday services.')}</div>
@@ -141,7 +141,7 @@ function routeForm(compact=false){
   const r=selectedRoute();
   const controls=`
     ${quoteProblem?`<p id="quote-error" class="inline-error" role="alert">${esc(quoteProblem)}</p>`:''}
-    <div class="location-fields"><div class="location-selectors">${locationButton('pickupId',r.pickup,'Pickup address')}${locationButton('dropoffId',r.dropoff,'Delivery address')}</div>
+    <div class="location-fields route-address-glass"><div class="location-selectors">${locationButton('pickupId',r.pickup,'Pickup address')}${locationButton('dropoffId',r.dropoff,'Delivery address')}</div>
       <button class="swap" type="button" data-action="swap" aria-label="Swap pickup and destination">${icon('swap')}</button></div>
     <input type="hidden" name="pickupId" value="${esc(route.pickupId)}"><input type="hidden" name="dropoffId" value="${esc(route.dropoffId)}">
     <fieldset class="size-options"><legend>Parcel size</legend><div class="size-grid">${sizes.map(s=>`<label class="size-option"><input type="radio" name="parcelType" value="${s.id}" ${s.id===route.parcelType?'checked':''}><span class="size-content">${icon(s.id==='documents'?'box':'package')}<strong>${esc(s.name)}</strong>${compact?'':`<small>${esc(s.detail)}</small>`}</span></label>`).join('')}</div></fieldset>
