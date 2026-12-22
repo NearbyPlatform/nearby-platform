@@ -10,8 +10,8 @@ for (const name of ['courier.jpg','merchant.jpg','brand-reference.jpg']) {
 const clean=source=>source.replace(/^import\s+[^\n]+\n/gm,'').replace(/^export\s+/gm,'');
 const script=['location-preview.js','map-provider.js','preview-data.js','role-workspaces.js','ecosystem-plan.js','capability-samples.js','icons.js','app.js'].map(name=>clean(read(name))).join('\n');
 const html=read('index.html')
-  .replace('<link rel="stylesheet" href="./styles.css">','<style>'+css+'</style>')
-  .replace('<script type="module" src="./app.js"></script>','<script type="module">'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
+  .replace(/<link rel="stylesheet" href="\.\/styles\.css(?:\?[^"]*)?">/,'<style>'+css+'</style>')
+  .replace(/<script type="module" src="\.\/app\.js(?:\?[^"]*)?"><\/script>/,'<script type="module">'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
 const out=resolve(process.argv[2]||'dist/Nearby_UI_Preview.html');
 mkdirSync(dirname(out),{recursive:true});writeFileSync(out,html);
 console.log('Offline design review written to '+out);
