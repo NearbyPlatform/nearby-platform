@@ -37,6 +37,7 @@ Open http://127.0.0.1:3000 in a browser, or use the [public static design previe
 - Real payments, money movement, settlements, ledger posting and carrier integrations are not implemented. Financial data structures are draft-only.
 - Production deployment and native mobile apps are not yet built; a static responsive design preview is hosted on GitHub Pages. Flutter, Next.js and NestJS are the proposed long-term stack; the independent Node/browser preview avoids external package requirements and preserves portable domain boundaries.
 - Browser smoke automation is configured for GitHub-hosted Ubuntu Chrome/ChromeDriver; the local runner has no browser executable. Check the current CI run before claiming browser acceptance.
+- Browser accessibility and reflow regression checks are included. [Physical-device and UI acceptance checklist](docs/frontend-acceptance.md) remains open until iPhone/Android and stakeholder review.
 - UI design review is the immediate priority; real Auth, persistence, integrations and production mobile builds are deferred until the UX is approved.
 
 ## Start here

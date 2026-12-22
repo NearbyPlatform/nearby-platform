@@ -1,0 +1,30 @@
+# Frontend design acceptance
+
+The public review is a responsive **browser-only preview**. No personal information, account credentials, payment, real booking or backend access is required.
+
+[Open Nearby](https://nearbyplatform.github.io/nearby-platform/apps/web/). Start with **Explore the demo**.
+
+## Automated verification
+
+GitHub Foundation CI runs the Node test suite, syntax checks, offline preview export and real Chrome browser smoke checks. The browser checks cover the customer journey, seven partner/admin workspaces, a sample verification error, quote expiration and recovery, keyboard skip navigation, focus restoration, labeled dialogs, Escape dismissal, named icon-only navigation, live status and result text, contrast spot checks on solid surfaces, narrow viewport reflow and control dimensions. The `nearby-design-review` Actions artifact contains screenshots and the offline preview.
+
+These checks are targeted regression tests, not a full accessibility certification, a real screen-reader session or native-app acceptance.
+
+## Physical-device review (required)
+
+Open the same URL on an iPhone in Safari and an Android phone in Chrome. Do not sign in with personal details. Use the sample identity and displayed sample verification code if desired.
+
+| Journey | Acceptance criteria | iPhone | Android |
+| --- | --- | --- | --- |
+| Welcome and account | Logo clear, readable copy, controls reachable, sample code error understandable | Pending | Pending |
+| Customer booking | Route selection, swap, comparison, price review, sample confirmation and timeline work | Pending | Pending |
+| Merchant | Order queue, search, filter, detail, status changes, shipments | Pending | Pending |
+| Rider | Jobs, back navigation, sample stage progression, completed history | Pending | Pending |
+| Other roles | Vehicle owner, outlet, carrier, transport partner and administrator queues and details | Pending | Pending |
+| Layout | No sideways page scrolling or blocked controls, including at larger text sizes and landscape | Pending | Pending |
+| Assistive technology | VoiceOver/TalkBack names, logical reading order, announcements, focus on current content | Pending | Pending |
+| Visual approval | Teal/orange logo and palette, picture treatments, typography, spacing and navigation | Pending | Pending |
+
+Keyboard review on desktop: press Tab to reveal Skip to content, Enter, then Tab/Shift+Tab to traverse controls. Select a service dialog, use Escape, confirm focus returns to its opener. Use arrow keys on radio groups. Check focus during filters, searches, tracking and role actions.
+
+Report the device/browser, screen, exact steps and what happened. Retain no personal data or credentials in screenshots. Mark physical acceptance only when reviewed on the actual devices. Design owner approval is a separate gate. Production services and native builds remain deferred.

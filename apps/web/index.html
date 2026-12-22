@@ -12,12 +12,12 @@
 <a class="skip-link" id="skip-link" href="#entry">Skip to content</a>
 <main id="entry" tabindex="-1" aria-label="Welcome to Nearby"></main>
 <div class="app-shell" hidden>
-  <aside class="sidebar" aria-label="Main navigation">
+  <aside class="sidebar" aria-label="Nearby sidebar">
     <button class="brand" data-view="home" aria-label="Nearby home"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></button>
     <p class="nav-caption">WORKSPACE</p>
-    <nav id="desktop-nav"></nav>
+    <nav id="desktop-nav" aria-label="Workspace navigation"></nav>
     <div class="sidebar-bottom">
-      <button class="nav-link" data-view="account" data-nav="account"><span class="avatar">N</span><span class="nav-copy"><strong><span id="sidebar-profile">Guest preview</span></strong><small id="sidebar-role">Customer</small></span><span class="nav-end">›</span></button>
+      <button class="nav-link" data-view="account" data-nav="account" aria-label="Account options"><span class="avatar">N</span><span class="nav-copy"><strong><span id="sidebar-profile">Guest preview</span></strong><small id="sidebar-role">Customer</small></span><span class="nav-end">›</span></button>
       <div class="environment"><span class="env-dot"></span> Design preview</div>
     </div>
   </aside>
@@ -27,15 +27,17 @@
       <div class="breadcrumb" id="breadcrumb">Overview</div>
       <div class="header-right">
         <span class="preview-pill"><span></span> DEMO ONLY</span>
-        <button id="workspace-switch" data-view="account" class="workspace-switch" title="Change preview workspace"><span class="avatar small">N</span><span id="header-role">Customer</span><span aria-hidden="true">⌄</span></button>
+        <button id="workspace-switch" data-view="account" class="workspace-switch" aria-label="Change preview workspace, Customer"><span class="avatar small">N</span><span id="header-role">Customer</span><span aria-hidden="true">⌄</span></button>
       </div>
     </header>
     <main id="workspace" tabindex="-1" aria-label="Nearby workspace"></main>
   </div>
-  <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation"></nav>
+  <nav id="mobile-nav" class="mobile-nav" aria-label="Workspace navigation"></nav>
 </div>
-<div id="feedback" class="toast" role="status" aria-live="polite" hidden></div>
-<dialog id="detail-dialog" class="dialog"><div id="dialog-content"></div></dialog>
+<div id="feedback" class="toast" aria-hidden="true" hidden></div>
+<div id="live-status" class="sr-only" role="status" aria-atomic="true"></div>
+<div id="live-error" class="sr-only" role="alert" aria-atomic="true"></div>
+<dialog id="detail-dialog" class="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description"><div id="dialog-content"></div></dialog>
 <noscript>Enable JavaScript to try the local Nearby design preview.</noscript>
 </body>
 </html>

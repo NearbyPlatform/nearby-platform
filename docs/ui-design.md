@@ -27,6 +27,7 @@ The module lifecycle is unchanged: Logistics is the interactive customer preview
 - Switch workspace in Account and inspect the role-specific home, queue, record details, action, and history.
 - Verify mobile and desktop responsive layouts, search/filter behavior, status/metric updates and completion.
 - Inspect visual clarity, keyboard focus, physical phone testing, contrast and stakeholder approval before connecting live services.
+- Follow the [frontend acceptance checklist](frontend-acceptance.md), including assistive-technology and physical-phone review.
 - Use GitHub Pages or the offline export. Check current GitHub Actions results for actual browser evidence, not just source code.
 
 ## Integration gate

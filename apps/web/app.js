@@ -9,13 +9,33 @@ const makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toSt
 let store=createPreviewStore({id:makeId});
 const customerNav=[['home','Home','home'],['send','Send parcel','package'],['activity','Activity','track'],['explore','Explore','grid'],['account','Account','user']];
 let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=null,filter='all',searchText='',notificationTimer;
+let quoteProblem='', announcementTimer;
 let roleWorkspaceStore=createRoleWorkspaceStore('customer'),roleQueueFilter='all',roleSearch='',roleRecordId=null,roleReturnView='role-queue';
 let route={origin:'Lagos',destination:'Abuja',parcelType:'small'};
 const canBook=()=>['customer','merchant'].includes(store.role);
 const roleName=()=>roles.find(r=>r[0]===store.role)?.[1]||'Customer';
 const labelForSize=id=>sizes.find(s=>s.id===id)?.name||'Parcel';
 const shortId=id=>id.replace('DEMO-','').slice(0,8);
+// Use persistent live regions instead of showing a live region and text in the same DOM update.
+function announce(message,isError=false){
+  clearTimeout(announcementTimer);
+  const polite=$('#live-status'),urgent=$('#live-error');
+  polite.textContent='';urgent.textContent='';
+  announcementTimer=setTimeout(()=>{(isError?urgent:polite).textContent=message;},30);
+}
+function focusPage(root=workspace){
+  const heading=root.querySelector('h1')||root;
+  heading.tabIndex=-1;
+  heading.focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:'instant'});
+}
+function focusControl(selector,fallback=workspace){
+  const target=$(selector);
+  if(target&&!target.disabled){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});}
+  else focusPage(fallback);
+}
 function notify(message,isError=false){
+  announce(message,isError);
   clearTimeout(notificationTimer);
   feedback.hidden=false;
   feedback.className='toast'+(isError?' toast-error':'');
@@ -40,7 +60,7 @@ function entryScreen(){
           <div class="entry-actions">${btn('Get started','data-entry="intro"')}${btn('Explore the demo','data-entry="guest"','arrow','secondary')}</div>
           <p class="entry-small">Already familiar? <button class="text-btn" data-entry="sign-in">Preview sign-in</button></p></div>`:
         intro?`<div class="entry-step"><button class="back-btn" data-entry="welcome">${icon('back')} Back</button><div class="entry-progress" aria-label="Step 1 of 3"><span class="filled"></span><span></span><span></span></div><h1>Make Nearby<br><em>your own.</em></h1><p class="entry-lead">Choose how you would like to use Nearby. You can explore any workspace later.</p><fieldset class="entry-roles"><legend>Start as</legend>${[['customer','For myself','Send and track everyday parcels','user'],['merchant','For my business','Manage sample orders and deliveries','business'],['rider','As a delivery partner','Explore the rider workspace','bike']].map(([id,title,desc,glyph])=>`<label class="entry-role"><input name="entry-role" type="radio" value="${id}" ${demoRole===id?'checked':''}><span class="service-icon green">${icon(glyph)}</span><span><strong>${title}</strong><small>${desc}</small></span><span class="role-indicator"></span></label>`).join('')}</fieldset><div class="entry-actions">${btn('Continue','data-entry="register"')}<button class="text-btn" data-entry="guest">Skip and explore the demo</button></div></div>`:
-        verify?`<div class="entry-step"><button class="back-btn" data-entry="auth-back">${icon('back')} Back</button><div class="entry-progress" aria-label="Step 3 of 3"><span class="filled"></span><span class="filled"></span><span class="filled"></span></div><span class="entry-auth-icon">${icon('shield')}</span><h1>Check your<br><em>sample code.</em></h1><p class="entry-lead">This is a local verification preview. No message is sent and no real account is created.</p><form id="demo-code-form"><label for="demo-code">Demo verification code</label><input id="demo-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="000000" aria-describedby="demo-code-hint" ${codeError?'aria-invalid="true"':''} required><p id="demo-code-hint" class="demo-code-hint">Use the sample code <strong>246810</strong>.</p>${codeError?'<p class="entry-error" role="alert">That is not the sample code. Try 246810.</p>':''}${btn('Verify and continue','type="submit"')}</form><button class="text-btn" data-entry="guest">Continue as a guest instead</button></div>`:
+        verify?`<div class="entry-step"><button class="back-btn" data-entry="auth-back">${icon('back')} Back</button><div class="entry-progress" aria-label="Step 3 of 3"><span class="filled"></span><span class="filled"></span><span class="filled"></span></div><span class="entry-auth-icon">${icon('shield')}</span><h1>Check your<br><em>sample code.</em></h1><p class="entry-lead">This is a local verification preview. No message is sent and no real account is created.</p><form id="demo-code-form"><label for="demo-code">Demo verification code</label><input id="demo-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="000000" aria-describedby="demo-code-hint${codeError?' demo-code-error':''}" ${codeError?'aria-invalid="true"':''} required><p id="demo-code-hint" class="demo-code-hint">Use the sample code <strong>246810</strong>.</p>${codeError?'<p id="demo-code-error" class="entry-error" role="alert">That is not the sample code. Try 246810.</p>':''}${btn('Verify and continue','type="submit"')}</form><button class="text-btn" data-entry="guest">Continue as a guest instead</button></div>`:
         `<div class="entry-step"><button class="back-btn" data-entry="${signIn?'welcome':'intro'}">${icon('back')} Back</button><div class="entry-progress" aria-label="Step 2 of 3"><span class="filled"></span><span class="filled"></span><span></span></div><h1>${signIn?'Welcome<br><em>back.</em>':'Let’s get<br><em>you started.</em>'}</h1><p class="entry-lead">${signIn?'Preview the sign-in experience.':'Preview creating a Nearby account.'} Use the provided sample identity; no personal details are needed.</p><div class="sample-identity"><span class="avatar large">A</span><div><strong>Ada · demo account</strong><small>ada@example.com</small></div><span class="status-chip">Sample</span></div><div class="entry-actions">${btn('Continue with sample account','data-entry="verify"')}${btn('Explore as a guest','data-entry="guest"','','secondary')}</div><p class="entry-small">${signIn?'New to Nearby?':'Already have an account?'} <button class="text-btn" data-entry="${signIn?'intro':'sign-in'}">${signIn?'Get started':'Preview sign-in'}</button></p></div>`}
       </div>
       <footer class="entry-footer"><span>${icon('shield')} No real account, payment or delivery</span><span>Nearby · Nigeria</span></footer>
@@ -49,12 +69,12 @@ function entryScreen(){
   </div>`;
 }
 function showEntry(stage){
-  entryStage=stage;codeError=false;render();entryRoot.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});
+  entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
 function enterWorkspace(profile){
   demoProfile=profile;
   store.setRole(profile?demoRole:'customer');resetRoleWorkspace();
-  entryStage=null;step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;
+  entryStage=null;step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
   navigate('home');
 }
 function handleEntry(action){
@@ -62,7 +82,7 @@ function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('auth');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;entryMode='register';showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){demoProfile=false;store=createPreviewStore({id:makeId});resetRoleWorkspace();demoRole='customer';showEntry('welcome');return;}
+  if(action==='exit'){demoProfile=false;store=createPreviewStore({id:makeId});resetRoleWorkspace();demoRole='customer';route={origin:'Lagos',destination:'Abuja',parcelType:'small'};quoteProblem='';showEntry('welcome');return;}
   if(['welcome','intro','verify'].includes(action))showEntry(action);
 }
 
@@ -70,24 +90,25 @@ function renderNav(){
   const nav=activeNav();let active=view==='role-detail'?roleReturnView:view;
   if(store.role==='merchant'&&active==='role-history')active='role-queue';
   if(store.role==='merchant'&&active==='explore')active='home';
-  const items=nav.map(([id,label,glyph])=>`<button class="nav-link ${id===active?'active':''}" data-view="${id}" ${id===active?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send parcel':label}</span></button>`).join('');
+  const items=nav.map(([id,label,glyph])=>`<button class="nav-link ${id===active?'active':''}" data-view="${id}" aria-label="${esc(label)}" ${id===active?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send parcel':label}</span></button>`).join('');
   $('#desktop-nav').innerHTML=items;
-  $('#mobile-nav').innerHTML=nav.map(([id,label,glyph])=>`<button class="mobile-link ${id===active?'active':''}" data-view="${id}" ${id===active?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send':label}</span></button>`).join('');
+  $('#mobile-nav').innerHTML=nav.map(([id,label,glyph])=>`<button class="mobile-link ${id===active?'active':''}" data-view="${id}" aria-label="${esc(label)}" ${id===active?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send':label}</span></button>`).join('');
   $('#header-role').textContent=roleName();
+  $('#workspace-switch').setAttribute('aria-label','Change preview workspace, '+roleName());
+  $('.sidebar-bottom [data-nav=account]').setAttribute('aria-label','Account options, '+(demoProfile?'Ada, demo account':'Guest preview')+', '+roleName());
   $('#sidebar-profile').textContent=demoProfile?'Ada · Demo':'Guest preview';
   $('#sidebar-role').textContent=roleName();
   $('#breadcrumb').textContent=nav.find(n=>n[0]===view)?.[1]||'Overview';
 }
-function navigate(next,reset=false){
+function navigate(next,reset=false,preserveFilters=false){
   const nav=activeNav();
   if(!nav.some(n=>n[0]===next)&&!(store.role==='merchant'&&['explore','role-history'].includes(next))&&next!=='send')return;
   if(next==='send'&&!canBook()){notify('Choose the customer or merchant workspace to send a sample parcel.',true);next='account';}
-  if(['role-queue','role-history'].includes(next)){roleQueueFilter='all';roleSearch='';}
-  if(reset&&next==='send'){step=1;quote=null;selected=null;bookingKey=null;}
+  if(!preserveFilters&&['role-queue','role-history'].includes(next)){roleQueueFilter='all';roleSearch='';}
+  if(reset&&next==='send'){step=1;quote=null;selected=null;bookingKey=null;quoteProblem='';}
   if(next==='activity'){activeBooking=null;filter='all';searchText='';}
   view=next;render();
-  workspace.focus({preventScroll:true});
-  window.scrollTo({top:0,behavior:'instant'});
+  focusPage();
 }
 function btn(label,attrs='',glyph='arrow',variant='primary'){
   return `<button class="btn ${variant}" ${attrs}>${esc(label)}${glyph?icon(glyph):''}</button>`;
@@ -95,6 +116,7 @@ function btn(label,attrs='',glyph='arrow',variant='primary'){
 const cityOptions=selectedCity=>cities.map(c=>`<option value="${esc(c)}" ${c===selectedCity?'selected':''}>${esc(c)}</option>`).join('');
 function routeForm(compact=false){
   return `<form id="route-form" class="route-form ${compact?'compact':''}">
+    ${quoteProblem?`<p id="quote-error" class="inline-error" role="alert">${esc(quoteProblem)}</p>`:''}
     <div class="route-fields">
       <div class="route-line" aria-hidden="true"><span></span><i></i><span></span></div>
       <div class="route-selects">
@@ -116,12 +138,10 @@ function home(){
   const list=store.list(),latest=list[0];
   return `<section class="page-heading"><div><h1>Good to see you${demoProfile?', Ada': ''}.</h1><p>Send, discover and connect — all in one place.</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
     <div class="home-grid">
-      <div class="home-primary">
-        <section class="hero"><div class="hero-copy"><span class="hero-kicker">NEARBY LOGISTICS</span><h2>Send it.<br>Stay close.</h2><p>Compare rates. Send simply. Track every step.</p>${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}</div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
-        <section class="service-section">${sectionTitle('Explore Nearby','<button class="text-btn" data-view="explore">View all '+icon('arrow')+'</button>')}<div class="service-grid">${modules.slice(0,4).map(serviceCard).join('')}</div></section>
-        <section class="activity-section">${sectionTitle('Recent activity','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>Your deliveries live here</h3><p>Book a sample parcel to see its progress.</p></div><button class="text-btn" data-view="activity">View activity ${icon('arrow')}</button></div>`}</section>
-      </div>
+      <section class="hero"><div class="hero-copy"><span class="hero-kicker">NEARBY LOGISTICS</span><h2>Send it.<br>Stay close.</h2><p>Compare rates. Send simply. Track every step.</p>${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}</div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
       <section class="quick-card"><div class="quick-head"><span class="service-icon green">${icon('package')}</span><div><h2>Send a parcel</h2><p>Get a sample delivery quote</p></div></div>${routeForm(true)}<div class="quick-foot">${icon('info')} <span>Sample prices only. No payment will be collected.</span></div></section>
+      <section class="service-section">${sectionTitle('Explore Nearby','<button class="text-btn" data-view="explore">View all '+icon('arrow')+'</button>')}<div class="service-grid">${modules.slice(0,4).map(serviceCard).join('')}</div></section>
+        <section class="activity-section">${sectionTitle('Recent activity','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>Your deliveries live here</h3><p>Book a sample parcel to see its progress.</p></div><button class="text-btn" data-view="activity">View activity ${icon('arrow')}</button></div>`}</section>
     </div>`;
 }
 function steps(){
@@ -154,13 +174,13 @@ function activity(){
   if(activeBooking)return tracking(activeBooking);
   const all=store.list();
   const filtered=all.filter(b=>(filter==='all'||(filter==='active'&&b.status!=='delivered')||(filter==='delivered'&&b.status==='delivered'))&&[b.tracking,b.route.origin,b.route.destination,b.offer.provider].some(v=>v.toLowerCase().includes(searchText.trim().toLowerCase())));
-  return `<section class="page-heading"><div><h1>Your activity</h1><p>Manage your sample shipments and track their progress.</p></div>${btn('Send a parcel','data-view="send" data-reset="true"','arrow')}</section><section class="panel activity-panel"><div class="activity-tools"><div class="tabs" aria-label="Filter shipments">${[['all','All'],['active','In progress'],['delivered','Delivered']].map(([id,label])=>`<button class="${filter===id?'chosen':''}" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</div><form class="search-form" id="search-form">${icon('search')}<input name="search" value="${esc(searchText)}" placeholder="Search by tracking ID or city" aria-label="Search shipments"><button type="submit" class="text-btn">Search</button></form></div><div class="shipments">${filtered.length?filtered.map(shipmentCard).join(''):`<div class="large-empty"><span class="service-icon green">${icon('track')}</span><h2>${all.length?'No matching shipments':'No shipments yet'}</h2><p>${all.length?'Try another filter or tracking reference.':'Book your first sample delivery and follow its journey here.'}</p>${all.length?btn('Clear filters','data-action="clear-filter"','', 'secondary'):btn('Try a sample shipment','data-action="seed-booking"','arrow')}</div>`}</div></section>`;
+  return `<section class="page-heading"><div><h1>Your activity</h1><p>Manage your sample shipments and track their progress.</p></div>${btn('Send a parcel','data-view="send" data-reset="true"','arrow')}</section><section class="panel activity-panel"><div class="activity-tools"><div class="tabs" role="group" aria-label="Filter shipments">${[['all','All'],['active','In progress'],['delivered','Delivered']].map(([id,label])=>`<button class="${filter===id?'chosen':''}" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</div><form class="search-form" id="search-form">${icon('search')}<input name="search" value="${esc(searchText)}" placeholder="Search by tracking ID or city" aria-label="Search shipments"><button type="submit" class="text-btn">Search</button></form></div><p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'shipment':'shipments'}</p><div class="shipments">${filtered.length?filtered.map(shipmentCard).join(''):`<div class="large-empty"><span class="service-icon green">${icon('track')}</span><h2>${all.length?'No matching shipments':'No shipments yet'}</h2><p>${all.length?'Try another filter or tracking reference.':'Book your first sample delivery and follow its journey here.'}</p>${all.length?btn('Clear filters','data-action="clear-filter"','', 'secondary'):btn('Try a sample shipment','data-action="seed-booking"','arrow')}</div>`}</div></section>`;
 }
 function tracking(id){
   const b=store.get(id);
   if(!b){activeBooking=null;return activity();}
   const current=statuses.findIndex(s=>s[0]===b.status);
-  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}"><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>`;
+  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>`;
 }
 function routeSummaryFor(r){return `<div class="route-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.origin)}</strong></div>${icon('arrow')}<div><span class="summary-label">Destination</span><strong>${esc(r.destination)}</strong></div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>`;}
 function explore(){
@@ -221,8 +241,8 @@ function roleQueue(history=false){
   const filtered=all.filter(r=>(!history||r.complete)&&(history||roleQueueFilter==='all'||r.category===roleQueueFilter)&&[r.title,r.id,r.subtitle,r.status].some(t=>t.toLowerCase().includes(roleSearch.trim().toLowerCase())));
   const tabs=[['all','All'],['new','New'],['active','In progress'],['complete','Completed']];
   return `<section class="page-heading role-heading"><div><h1>${esc(history?p.history:p.queue)}</h1><p>${history?'Completed sample workflows.':'Review and advance your sample '+p.queue.toLowerCase()+'.'}</p></div>${btn('Dashboard','data-view="home"','home','secondary')}</section>
-    <section class="role-panel role-queue-panel"><div class="role-queue-toolbar">${history?'':`<div class="tabs" aria-label="Filter work records">${tabs.map(([id,label])=>`<button data-work-filter="${id}" class="${roleQueueFilter===id?'chosen':''}" aria-pressed="${roleQueueFilter===id}">${label}</button>`).join('')}</div>`}<form class="search-form role-search" id="role-search-form">${icon('search')}<input name="search" value="${esc(roleSearch)}" placeholder="Search reference or title" aria-label="Search sample work records"><button type="submit" class="text-btn">Search</button></form></div>
-    <div class="role-results"><p>${filtered.length} sample ${filtered.length===1?'record':'records'}</p>${filtered.length?filtered.map(roleRecordCard).join(''):`<div class="role-empty"><span class="service-icon green">${icon('search')}</span><h3>No matching sample records</h3><p>Try another search or clear the filter.</p>${btn('Clear filters','data-action="role-clear"','','secondary')}</div>`}</div></section>`;
+    <section class="role-panel role-queue-panel"><div class="role-queue-toolbar">${history?'':`<div class="tabs" role="group" aria-label="Filter work records">${tabs.map(([id,label])=>`<button data-work-filter="${id}" class="${roleQueueFilter===id?'chosen':''}" aria-pressed="${roleQueueFilter===id}">${label}</button>`).join('')}</div>`}<form class="search-form role-search" id="role-search-form">${icon('search')}<input name="search" value="${esc(roleSearch)}" placeholder="Search reference or title" aria-label="Search sample work records"><button type="submit" class="text-btn">Search</button></form></div>
+    <div class="role-results"><p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'record':'records'}</p>${filtered.length?filtered.map(roleRecordCard).join(''):`<div class="role-empty"><span class="service-icon green">${icon('search')}</span><h3>No matching sample records</h3><p>Try another search or clear the filter.</p>${btn('Clear filters','data-action="role-clear"','','secondary')}</div>`}</div></section>`;
 }
 function roleDetail(){
   const p=roleDefinition(store.role);
@@ -231,7 +251,7 @@ function roleDetail(){
   return `<button class="back-btn" data-action="role-back">${icon('back')} ${esc(roleReturnView==='home'?'Dashboard':roleReturnView==='role-history'?p.history:p.queue)}</button>
     <section class="page-heading role-heading"><div><h1>${esc(r.title)}</h1><p>${esc(r.id)} · Sample ${esc(p.singular)}</p></div>${roleStatus(r)}</section>
     <div class="role-columns role-detail-columns"><section class="role-panel"><div class="role-panel-heading"><div><h2>Record details</h2><p>Illustrative information</p></div><span class="service-icon green">${icon(r.glyph)}</span></div><dl class="record-fields">${r.fields.map(([label,val])=>`<div><dt>${esc(label)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
-    <h2 class="record-progress-title">Workflow progress</h2><ol class="timeline role-timeline">${p.flow.map((s,i)=>`<li class="${i<=r.stage?'complete':''} ${i===r.stage?'now':''}"><span class="timeline-node">${i<=r.stage?icon('check'):''}</span><div><strong>${esc(s.label)}</strong><small>${i<r.stage?'Sample stage completed':i===r.stage?'Current sample stage':'Not yet reached'}</small></div></li>`).join('')}</ol></section>
+    <h2 class="record-progress-title">Workflow progress</h2><ol class="timeline role-timeline">${p.flow.map((s,i)=>`<li class="${i<=r.stage?'complete':''} ${i===r.stage?'now':''}" ${i===r.stage?'aria-current="step"':''}><span class="timeline-node">${i<=r.stage?icon('check'):''}</span><div><strong>${esc(s.label)}</strong><small>${i<r.stage?'Sample stage completed':i===r.stage?'Current sample stage':'Not yet reached'}</small></div></li>`).join('')}</ol></section>
     <aside class="role-panel role-next"><div class="role-panel-heading"><div><h2>${r.complete?'Workflow complete':'Next action'}</h2><p>Preview only</p></div><span class="service-icon green">${icon(r.complete?'check':'track')}</span></div><div class="role-next-content"><h3>${esc(r.complete?r.status:r.nextAction)}</h3><p>${esc(r.nextNote)}</p>${r.complete?btn('Return to '+p.queue.toLowerCase(),'data-view="role-queue"','arrow','secondary'):btn(r.nextAction,'data-action="role-advance" data-id="'+esc(r.id)+'" data-stage="'+r.stage+'"')}<p class="role-action-note">${icon('shield')} This only changes example data in this browser session.</p></div></aside></div>`;
 }
 
@@ -250,9 +270,11 @@ function openModule(id){
   const m=modules.find(x=>x.id===id);
   if(!m)return;
   if(m.id==='logistics'&&canBook()){navigate('send',true);return;}
-  $('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon ${m.tone}">${icon(m.icon)}</span><span class="status-chip">${m.status==='coming_soon'?'Coming soon':'Preview available in customer workspace'}</span><h2>Nearby ${esc(m.name)}</h2><p>${esc(m.description)}. This service is not live.</p>${btn('Back to Nearby','data-action="close-dialog"','', 'primary')}`;
-  dialog.showModal();
+  $('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon ${m.tone}">${icon(m.icon)}</span><span class="status-chip">${m.status==='coming_soon'?'Coming soon':'Preview available in customer workspace'}</span><h2 id="dialog-title">Nearby ${esc(m.name)}</h2><p id="dialog-description">${esc(m.description)}. This service is not live.</p>${btn('Back to Nearby','data-action="close-dialog"','', 'primary')}`;
+  dialogOpener=document.activeElement;dialog.showModal();dialog.querySelector('.dialog-close').focus();
 }
+function announceResults(){announce($('#result-count')?.textContent||'Results updated.');}
+function renderResults(nextFocus){render();focusControl(nextFocus);announceResults();}
 function safeDo(fn){try{fn();}catch(e){notify(e.message||'Something went wrong. Try again.',true);}}
 function saveRoute(form){if(form)route={...route,...Object.fromEntries(new FormData(form))};}
 document.addEventListener('change',e=>{if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));});
@@ -262,11 +284,11 @@ document.addEventListener('submit',e=>{
     if(new FormData(e.target).get('code')==='246810')enterWorkspace(true);
     else{codeError=true;render();$('#demo-code').focus();}
   }else if(e.target.id==='route-form'){
-    e.preventDefault();safeDo(()=>{saveRoute(e.target);quote=store.quote(route);selected=null;bookingKey=null;step=2;navigate('send');});
+    e.preventDefault();safeDo(()=>{saveRoute(e.target);quote=store.quote(route);quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
   }else if(e.target.id==='role-search-form'){
-    e.preventDefault();roleSearch=String(new FormData(e.target).get('search')||'');render();
+    e.preventDefault();roleSearch=String(new FormData(e.target).get('search')||'');renderResults('#role-search-form input');
   }else if(e.target.id==='search-form'){
-    e.preventDefault();searchText=new FormData(e.target).get('search')||'';render();
+    e.preventDefault();searchText=new FormData(e.target).get('search')||'';renderResults('#search-form input');
   }
 });
 document.addEventListener('click',e=>{
@@ -275,38 +297,39 @@ document.addEventListener('click',e=>{
   if(d.entry){handleEntry(d.entry);return;}
   if(d.view){navigate(d.view,d.reset==='true');return;}
   if(d.module){openModule(d.module);return;}
-  if(d.workRecord){safeDo(()=>{if(!roleWorkspaceStore.get(store.role,d.workRecord))throw new Error('Sample record not found.');roleReturnView=view==='role-detail'?'role-queue':view;roleRecordId=d.workRecord;view='role-detail';render();workspace.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});return;}
-  if(d.workFilter){roleQueueFilter=d.workFilter;render();return;}
-  if(d.booking){activeBooking=d.booking;view='activity';render();window.scrollTo({top:0,behavior:'instant'});return;}
-  if(d.filter){filter=d.filter;render();return;}
+  if(d.workRecord){safeDo(()=>{if(!roleWorkspaceStore.get(store.role,d.workRecord))throw new Error('Sample record not found.');roleReturnView=view==='role-detail'?'role-queue':view;roleRecordId=d.workRecord;view='role-detail';render();focusPage();});return;}
+  if(d.workFilter){roleQueueFilter=d.workFilter;renderResults('[data-work-filter="'+CSS.escape(d.workFilter)+'"]');return;}
+  if(d.booking){activeBooking=d.booking;view='activity';render();focusPage();return;}
+  if(d.filter){filter=d.filter;renderResults('[data-filter="'+CSS.escape(d.filter)+'"]');return;}
   if(!d.action)return;
   safeDo(()=>{
     switch(d.action){
-      case 'role-clear':roleQueueFilter='all';roleSearch='';render();break;
-      case 'role-back':navigate(roleReturnView);break;
-      case 'role-advance':{const r=roleWorkspaceStore.advance(store.role,d.id,Number(d.stage));render();notify('Sample status: '+r.status+'. No real action occurred.');break;}
-      case 'swap':saveRoute($('#route-form'));[route.origin,route.destination]=[route.destination,route.origin];render();break;
-      case 'back':if(step===1)navigate('home');else{step--;render();workspace.focus();}break;
-      case 'edit-route':step=1;render();workspace.focus();break;
-      case 'edit-offer':step=2;render();workspace.focus();break;
-      case 'select-offer':selected=d.id;bookingKey='review-'+quote.id+'-'+selected;step=3;render();window.scrollTo({top:0,behavior:'instant'});workspace.focus();break;
+      case 'role-clear':roleQueueFilter='all';roleSearch='';renderResults('#role-search-form input');break;
+      case 'role-back':{const id=roleRecordId;const previous=roleReturnView;navigate(previous,false,true);if($('[data-work-record="'+CSS.escape(id)+'"]'))focusControl('[data-work-record="'+CSS.escape(id)+'"]');break;}
+      case 'role-advance':{const r=roleWorkspaceStore.advance(store.role,d.id,Number(d.stage));render();focusControl('[data-action=role-advance]');notify('Sample status: '+r.status+'. No real action occurred.');break;}
+      case 'swap':saveRoute($('#route-form'));[route.origin,route.destination]=[route.destination,route.origin];render();focusControl('[data-action=swap]');announce('Pickup '+route.origin+', destination '+route.destination+'.');break;
+      case 'back':if(step===1)navigate('home');else{step--;render();focusPage();}break;
+      case 'edit-route':step=1;render();focusPage();break;
+      case 'edit-offer':step=2;render();focusPage();break;
+      case 'select-offer':selected=d.id;bookingKey='review-'+quote.id+'-'+selected;step=3;render();focusPage();break;
       case 'confirm':{
-        const result=store.book(quote,selected,bookingKey);activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();window.scrollTo({top:0,behavior:'instant'});notify('Sample booking confirmed. No payment collected.');break;
+        let result;try{result=store.book(quote,selected,bookingKey);}catch(error){if(!String(error.message).includes('expired'))throw error;quoteProblem='This sample quote expired. Compare delivery options again for a fresh quote.';step=1;quote=null;selected=null;bookingKey=null;render();focusPage();announce(quoteProblem,true);break;}activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();focusPage();notify('Sample booking confirmed. No payment collected.');break;
       }
-      case 'advance':store.advance(activeBooking);render();notify('Updated sample tracking event.');break;
-      case 'activity-back':activeBooking=null;render();break;
+      case 'advance':{const updated=store.advance(activeBooking);render();focusControl('[data-action=advance]');notify('Sample tracking: '+statusText(updated.status)+'.');break;}
+      case 'activity-back':{const id=activeBooking;activeBooking=null;render();focusPage();if($('[data-booking="'+CSS.escape(id)+'"]'))focusControl('[data-booking="'+CSS.escape(id)+'"]');break;}
       case 'seed-booking':{
         const q=store.quote({origin:'Lagos',destination:'Abuja',parcelType:'small'});
-        const result=store.book(q,q.offers[1].providerId,'seed-'+q.id);store.advance(result.id);store.advance(result.id);activeBooking=result.id;render();notify('Sample shipment added.');break;
+        const result=store.book(q,q.offers[1].providerId,'seed-'+q.id);store.advance(result.id);store.advance(result.id);activeBooking=result.id;render();focusPage();notify('Sample shipment added.');break;
       }
-      case 'clear-filter':filter='all';searchText='';render();break;
+      case 'clear-filter':filter='all';searchText='';renderResults('#search-form input');break;
       case 'switch-role':{
         const desired=$('input[name="role"]:checked')?.value;
         if(!desired)return;
-        store.setRole(desired);resetRoleWorkspace();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;navigate('home');notify('Viewing the '+roleName()+' workspace.');break;
+        if(desired===store.role){navigate('home');return;}
+        store.setRole(desired);resetRoleWorkspace();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';navigate('home');notify('Viewing the '+roleName()+' workspace.');break;
       }
       case 'close-dialog':dialog.close();break;
-      case 'about':$('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon green">${icon('info')}</span><h2>Nearby design preview</h2><p>All prices, providers and shipments are synthetic. This interface is deliberately independent of Supabase while we review the look and user journeys. Browser refresh clears sample state.</p>${btn('Close','data-action="close-dialog"','')}`;dialog.showModal();break;
+      case 'about':$('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon green">${icon('info')}</span><h2 id="dialog-title">Nearby design preview</h2><p id="dialog-description">All prices, providers and shipments are synthetic. This interface is deliberately independent of Supabase while we review the look and user journeys. Browser refresh clears sample state.</p>${btn('Close','data-action="close-dialog"','')}`;dialogOpener=document.activeElement;dialog.showModal();dialog.querySelector('.dialog-close').focus();break;
       case 'copy-tracking':{
         const tracking=store.get(activeBooking)?.tracking;
         if(navigator.clipboard?.writeText)navigator.clipboard.writeText(tracking).then(()=>notify('Reference copied.')).catch(()=>notify(tracking));
@@ -316,5 +339,8 @@ document.addEventListener('click',e=>{
     }
   });
 });
+let dialogOpener=null;
+dialog.addEventListener('close',()=>{if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+$('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});
 render();
