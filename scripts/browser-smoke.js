@@ -121,7 +121,7 @@ try{
   const merchant=await fetch(base+'/merchant.jpg');assert.equal(merchant.status,200);assert.match(merchant.headers.get('content-type'),/image\/jpeg/);
   await click('[data-entry="guest"]');
   await assertHeading('Good to see you.');
-  await assertContrast(['.nav-caption','#desktop-nav .nav-link.active','.quick-foot','.field>span']);
+  await assertContrast(['.nav-caption','#desktop-nav .nav-link.active','.quick-foot','.location-field small']);
   assert.equal(await exec('return document.querySelectorAll(".service-card").length'),4);
   assert.equal(await exec('return document.querySelectorAll(".area-card").length'),dashboardAreas.customer.length);
   for(const a of dashboardAreas.customer){
@@ -134,10 +134,40 @@ try{
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
   const hero=await fetch(base+'/courier.jpg');assert.equal(hero.status,200);assert.match(hero.headers.get('content-type'),/image\/jpeg/);
   await mkdir('dist',{recursive:true});await shot('nearby-desktop');
-  const defaultOrigin=await exec('return document.querySelector("select[name=origin]").value');
+  const defaultOrigin=await exec('return document.querySelector("input[name=pickupId]").value');
   await click('[data-action="swap"]');assert.equal(await active('[data-action="swap"]'),true);
-  assert.equal(await exec('return document.querySelector("select[name=destination]").value'),defaultOrigin);
+  assert.equal(await exec('return document.querySelector("input[name=dropoffId]").value'),defaultOrigin);
   await click('[data-action="swap"]');
+  await visible('Within city');
+  assert.equal(await exec('return document.querySelector(".route-canvas").dataset.pickup'),'abj-wuse');
+  assert.match(await exec('return new URL(document.querySelector(".map-link").href).searchParams.get("destination")'),/Garki Area 11/);
+  await shot('nearby-local-route');
+  async function chooseDestination(search,id,label){
+    await click('[data-field="dropoffId"]');
+    assert.equal(await computedLabel('#detail-dialog'),'Choose delivery address');
+    await click('[data-action="picker-clear"]');
+    await wd('/session/'+session+'/element/'+await element('#picker-search')+'/value','POST',{text:search});
+    await click('[data-picker-point="'+id+'"]');
+    assert.equal(await exec('return document.querySelector("#picker-confirm").disabled'),false);
+    await click('#picker-confirm');await visible(label);
+    assert.equal(await active('[data-field="dropoffId"]'),true);
+    assert.equal(await exec('return document.querySelector("input[name=dropoffId]").value'),id);
+  }
+  await chooseDestination('Gwagwalada','fct-gwagwalada','Within state / FCT');
+  await chooseDestination('Ikeja','lag-ikeja','Interstate delivery');
+  await shot('nearby-interstate-route');
+  assert.match(await exec('return new URL(document.querySelector(".map-link").href).searchParams.get("destination")'),/Ikeja/);
+  await click('[data-field="dropoffId"]');await click('[data-action="picker-clear"]');
+  await wd('/session/'+session+'/element/'+await element('#picker-search')+'/value','POST',{text:'not-a-real-sample'});
+  await visible('No matching sample address');assert.equal(await exec('return document.querySelector("#picker-confirm").disabled'),true);
+  await click('[data-action="picker-clear"]');
+  await wd('/session/'+session+'/element/'+await element('#picker-search')+'/value','POST',{text:'Abuja'});
+  assert.equal(await exec('return document.querySelector("[data-picker-point=abj-wuse]").disabled'),true);
+  await shot('nearby-location-picker');
+  await click('[data-picker-point="abj-jabi"]');
+  await key('\uE00C');await waitFor(()=>active('[data-field="dropoffId"]'),'location picker cancelled and focus restored');
+  assert.equal(await exec('return document.querySelector("input[name=dropoffId]").value'),'lag-ikeja');
+  await chooseDestination('Garki','abj-garki','Within city');
   await click('#route-form button[type=submit]');
   await assertHeading('Choose your delivery');
   assert.equal(await exec('return document.querySelectorAll(".steps [aria-current=step]").length'),1);
@@ -150,7 +180,7 @@ try{
   await click('[data-action="confirm"]');await assertHeading('Where are we sending it?');await visible('This sample quote expired');
   assert.equal(await exec('return document.querySelector("#quote-error").getAttribute("role")'),'alert');
   await click('#route-form button[type=submit]');await click('[data-action="select-offer"]');
-  await click('[data-action="confirm"]');await assertHeading('Track shipment');
+  await click('[data-action="confirm"]');await assertHeading('Track shipment');await visible('Wuse 2, Abuja');await visible('Garki Area 11, Abuja');
   await waitFor(()=>exec('return document.querySelector("#live-status").textContent.includes("Sample booking confirmed")'),'booking announced');
   assert.equal(await exec('return document.querySelectorAll(".timeline [aria-current=step]").length'),1);
   for(let i=0;i<3;i++)await click('[data-action="advance"]');
@@ -266,6 +296,7 @@ try{
   assert.ok(await exec('return Math.abs(document.querySelector(".home-grid .hero").getBoundingClientRect().width-document.querySelector(".home-grid .quick-card").getBoundingClientRect().width)<1'),'Mobile home cards fill equal width');
   await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'compact home notice dismissed');await shot('nearby-compact-home');
   await click('#mobile-nav [data-view="send"]');await assertNoOverflow('320px booking form');await assertTouchTargets();
+  await click('[data-field="pickupId"]');await assertNoOverflow('320px location picker');await shot('nearby-compact-location-picker');await key('\uE00C');await waitFor(()=>active('[data-field="pickupId"]'),'mobile picker focus restored');
   await click('#route-form button[type=submit]');await assertNoOverflow('320px comparison');
   await click('[data-action="select-offer"]');await assertNoOverflow('320px review');
   await click('#mobile-nav [data-view="activity"]');await assertNoOverflow('320px activity');

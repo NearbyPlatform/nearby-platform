@@ -1,5 +1,6 @@
 // Browser-only review fixtures. No authentication, real delivery, payments or APIs.
-export const cities = Object.freeze(['Lagos','Abuja','Ibadan','Port Harcourt','Enugu','Benin City']);
+import {buildSampleRoute} from "./location-preview.js";
+export const cities = Object.freeze(['Lagos','Abuja','Ibadan','Port Harcourt','Enugu','Benin City','Kano','Kaduna','Ikorodu','Gwagwalada','Ogbomoso']);
 export const sizes = Object.freeze([
   {id:'documents',name:'Document',detail:'Envelope or papers'},
   {id:'small',name:'Small parcel',detail:'A small package'},
@@ -42,12 +43,20 @@ export function createPreviewStore({now=Date.now,id=()=>globalThis.crypto.random
   const requireCustomer=()=>{if(!['customer','merchant'].includes(role))throw new Error('Use the customer or merchant workspace to book.');};
   function quote(form){
     requireCustomer();
-    if(!form || !cities.includes(form.origin)||!cities.includes(form.destination)||!sizes.some(s=>s.id===form.parcelType))throw new Error('Select a pickup city, destination and parcel size.');
-    const route={origin:form.origin,destination:form.destination,parcelType:form.parcelType};
-    const routeFee=route.origin===route.destination?0:200000;
+    if(!form||!sizes.some(s=>s.id===form.parcelType))throw new Error('Select pickup, destination and parcel size.');
+    let route;
+    if(form.pickupId!==undefined||form.dropoffId!==undefined){
+      const resolved=buildSampleRoute(form.pickupId,form.dropoffId);
+      route={origin:resolved.pickup.city,destination:resolved.dropoff.city,parcelType:form.parcelType,pickup:resolved.pickup,dropoff:resolved.dropoff,type:resolved.type,label:resolved.label};
+    }else{
+      if(!cities.includes(form.origin)||!cities.includes(form.destination))throw new Error('Select sample cities.');
+      const type=form.origin===form.destination?'local':'interstate';
+      route={origin:form.origin,destination:form.destination,parcelType:form.parcelType,type,label:type==='local'?'Within city':'Interstate delivery'};
+    }
+    const routeFee=route.type==='local'?0:route.type==='intrastate'?90000:200000;
     const sizeFee={documents:0,small:60000,medium:120000}[route.parcelType];
     const q={id:id(),route,mode:'demo',expiresAt:now()+15*60*1000,offers:providers.map(p=>({
-      providerId:p.id,provider:p.name,service:p.service,estimate:p.estimate,icon:p.icon,
+      providerId:p.id,provider:p.name,service:p.service,estimate:route.type==='local'?['1–3 hours','1–2 hours','Within 1 hour'][providers.indexOf(p)]:route.type==='intrastate'?['Same day–next day','Same day','2–6 hours'][providers.indexOf(p)]:p.estimate,icon:p.icon,
       amount:{minor:p.base+routeFee+sizeFee,currency:'NGN'},breakdown:{base:p.base,route:routeFee,parcel:sizeFee},source:'demo'
     }))};
     quotes.set(q.id,q);return structuredClone(q);

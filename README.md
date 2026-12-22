@@ -49,3 +49,7 @@ Open http://127.0.0.1:3000 in a browser, or use the [public static design previe
 - [GitHub and security setup](docs/github-setup.md)
 - [Phase One backlog and release gates](docs/phase-one.md)
 - [Security policy](SECURITY.md)
+
+### Door-to-door route preview
+
+Logistics supports independent pickup and delivery area selection within the same city, within the same state/FCT or across states. Sample point diagrams and Google Maps directions links preserve selected endpoints through quotes and tracking. Live address autocomplete, map pins and road routing require Nearby-owned Google Maps Platform configuration; see [the integration plan](docs/google-maps-integration.md).
