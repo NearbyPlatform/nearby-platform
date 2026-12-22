@@ -56,7 +56,7 @@ function entryScreen(){
   const welcome=entryStage==='welcome', intro=entryStage==='intro', verify=entryStage==='verify';
   const signIn=entryMode==='sign-in';
   const art=welcome||verify?'merchant':'courier';
-  const heroTitle=welcome?'Good things<br>are closer.':intro?'From here<br>to anywhere.':'Your next move<br>starts here.';
+  const heroTitle=welcome?'Good things<br> are closer.':intro?'From here<br>to anywhere.':'Your next move<br>starts here.';
   return `<div class="entry-layout ${welcome?'entry-layout-welcome':'entry-layout-step'}">
     <section class="entry-content">
       <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Glass V3 · Preview</span></header>
@@ -345,7 +345,7 @@ function workspaceOptions(name){
   return roles.map(([id,label])=>`<label class="role-option workspace-option"><input type="radio" name="${name}" value="${id}" ${store.role===id?'checked':''}><span class="service-icon green">${icon(id==='customer'?'user':roleDefinition(id)?.icon||'grid')}</span><span class="workspace-option-name"><strong>${esc(label)}</strong><small>${id==='customer'?'Send and track parcels':esc(roleDefinition(id)?.queue||'Workspace')}</small></span>${store.role===id?'<span class="status-chip delivered">Current</span>':''}</label>`).join('');
 }
 function openWorkspaceSwitcher(){
-  planDialog(`<header class="plan-heading switch-heading"><h2 id="dialog-title">Switch workspace</h2><p id="dialog-description">Explore a different Nearby dashboard. Switching resets your local sample records.</p></header><fieldset class="roles workspace-options"><legend>Choose a workspace</legend>${workspaceOptions('dialog-role')}</fieldset><div class="workspace-switch-actions">${btn('Cancel','data-action="close-dialog"','','secondary')}${btn('Open workspace','data-action="apply-workspace"')}</div>`);
+  planDialog(`<header class="plan-heading switch-heading"><h2 id="dialog-title">Switch workspace</h2><p id="dialog-description">Explore a different Nearby dashboard. Switching resets your local sample records.</p></header><div class="workspace-options-scroll"><fieldset class="roles workspace-options"><legend>Choose a workspace</legend>${workspaceOptions('dialog-role')}</fieldset></div><div class="workspace-switch-actions">${btn('Cancel','data-action="close-dialog"','','secondary')}${btn('Open workspace','data-action="apply-workspace"')}</div>`);
 }
 function switchWorkspace(desired){
   if(!roles.some(([id])=>id===desired))return;

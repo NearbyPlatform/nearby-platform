@@ -1112,3 +1112,28 @@ body{
 /* Blend the supplied white-background master as a single brand lockup. */
 .topbar .brand,.entry-header .brand,.sidebar .brand{mix-blend-mode:multiply}
 .topbar .brand-symbol,.topbar .brand-wordmark,.entry-header .brand-symbol,.entry-header .brand-wordmark,.sidebar .brand-symbol,.sidebar .brand-wordmark{mix-blend-mode:normal}
+
+/* Final phone sheet polish: prevent min-content tracks from introducing
+   sideways scrolling and keep the workspace confirmation within reach. */
+.dialog #dialog-content{min-width:0;width:100%;grid-template-columns:minmax(0,1fr)}
+.dialog #dialog-content>*{min-width:0;max-width:100%}
+.workspace-options-scroll{min-width:0}
+.workspace-options{min-inline-size:0}
+@media(max-width:740px){
+  .dialog,.dialog.location-dialog,.dialog.plan-dialog{overflow-x:hidden;overflow-y:auto}
+  .topbar .mobile-brand{mix-blend-mode:normal;background:#fff;border-radius:16px;padding:3px 5px;box-shadow:inset 0 1px 1px #fff,0 2px 6px #144d4714}
+  .topbar .brand-symbol,.topbar .brand-wordmark{mix-blend-mode:multiply}
+  .dialog #dialog-content{gap:10px}
+  .dialog .picker-layout{grid-template-columns:minmax(0,1fr)}
+  .dialog .picker-heading{padding-right:44px}
+}
+@media(max-width:740px) and (min-height:500px){
+  .dialog:has(.workspace-switch-actions) #dialog-content{display:flex;flex-direction:column;max-height:calc(100dvh - 65px - env(safe-area-inset-bottom));gap:10px}
+  .workspace-options-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:3px;scrollbar-width:thin}
+  .workspace-switch-actions{flex:none;margin-top:0}
+}
+@media(max-width:350px){
+  .topbar .mobile-brand{padding-inline:3px}
+  .workspace-switch-actions{grid-template-columns:1fr 1.3fr}
+  .workspace-switch-actions>.btn{font-size:12px;min-width:0;padding:10px 8px;white-space:normal}
+}
