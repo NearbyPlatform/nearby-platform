@@ -559,7 +559,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.r
 
 /* Live public MapLibre basemap — the fallback remains visible until loaded. */
 .map-surface{position:relative;min-width:0;overflow:hidden}
-.interactive-map-host{position:absolute;inset:0;visibility:hidden;pointer-events:none;overflow:hidden;background:#edf2e9}
+.map-surface>.interactive-map-host{position:absolute;inset:0;width:100%;height:100%;z-index:1;visibility:hidden;pointer-events:none;overflow:hidden;background:#edf2e9}
 .map-surface.map-live>.interactive-map-host{visibility:visible;pointer-events:auto}
 .map-surface.map-live>canvas{visibility:hidden}
 .map-provider-controls{background:#fff;padding:8px 12px 10px;display:grid;gap:3px}

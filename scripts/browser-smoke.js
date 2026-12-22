@@ -155,11 +155,12 @@ try{
   if(liveMapReady){
     assert.equal(await exec('return document.querySelectorAll(".route-diagram .nearby-map-marker").length'),2);
     assert.equal(await exec('return document.querySelector(".route-diagram .interactive-map-host").getAttribute("aria-hidden")'),'false');
+    assert.equal(await exec('const r=document.querySelector(".route-diagram .interactive-map-host").getBoundingClientRect();return r.width>100&&r.height>100'),true,'Live MapLibre host must fill the map surface');
     await shot('nearby-maplibre-live');
     await click('.route-diagram [data-action="toggle-live-map"]');
   }else {
     console.log('Public MapLibre service unavailable on runner; usable schematic fallback confirmed.');
-    const logs=await wd('/session/'+session+'/log','POST',{type:'browser'});
+    let logs=[];try{logs=await wd('/session/'+session+'/log','POST',{type:'browser'});}catch(e){console.log('Browser diagnostics unavailable:',e.message);}
     for(const log of logs.filter(v=>/MapLibre|maplibre|openfreemap|cdn.jsdelivr.net|unpkg.com|WebGL/i.test(v.message)))console.log('Map diagnostic:',log.message.slice(0,500));
   }
   assert.equal(await exec('return document.querySelector(".route-diagram .map-surface").classList.contains("map-live")'),false);
@@ -191,6 +192,9 @@ try{
     const pickerMapState=await waitMapSettled('.picker-map-wrap .map-provider-status');
     if(pickerMapState.includes('MapLibre / OpenFreeMap')){
       assert.equal(await exec('return document.querySelectorAll(".picker-map-wrap .nearby-map-marker").length'),4);
+      await shot('nearby-maplibre-picker-before-selection');
+      assert.equal(await exec('const r=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>100&&r.height>100'),true,'Picker map must have visible dimensions');
+      await waitFor(()=>exec(`const r=document.querySelector('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]').getBoundingClientRect(), host=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>24&&r.height>24&&r.x>=host.x&&r.right<=host.right&&r.y>=host.y&&r.bottom<=host.bottom`),'Jabi pin visibly within map');
       await click('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]');
       assert.equal(await exec('return document.querySelector("[data-picker-point=abj-jabi]").getAttribute("aria-pressed")'),'true');
       await shot('nearby-maplibre-picker');
