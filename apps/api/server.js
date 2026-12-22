@@ -15,6 +15,7 @@ const assets = new Map([
   ['/ecosystem-plan.js', ['ecosystem-plan.js', 'text/javascript; charset=utf-8']],
   ['/capability-samples.js', ['capability-samples.js', 'text/javascript; charset=utf-8']],
   ['/location-preview.js', ['location-preview.js', 'text/javascript; charset=utf-8']],
+  ['/map-provider.js', ['map-provider.js', 'text/javascript; charset=utf-8']],
   ['/icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
   ['/courier.jpg', ['courier.jpg', 'image/jpeg']],
   ['/merchant.jpg', ['merchant.jpg', 'image/jpeg']],
@@ -60,7 +61,7 @@ export function makeServer({ logistics = createLogisticsStore(), secureCookies =
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' https://unpkg.com; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://unpkg.com https://tiles.openfreemap.org; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     try {
       const { pathname } = new URL(req.url, 'http://localhost');
       const method = req.method;

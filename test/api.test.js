@@ -21,6 +21,9 @@ test('health and public registry are explicitly demo; static shell has CSP',()=>
   assert.match(await page.text(),/DEMO ONLY/);
   assert.match(page.headers.get('content-security-policy'),/script-src 'self'/);
   assert.equal((await fetch(base+'/app.js')).status,200);
+  assert.equal((await fetch(base+'/map-provider.js')).status,200);
+  assert.match(page.headers.get('content-security-policy'),/worker-src 'self' blob:/);
+  assert.match(page.headers.get('content-security-policy'),/https:\/\/tiles\.openfreemap\.org/);
 }));
 test('demo session, quote, booking, retry, tracking, tenant denial and logout',()=>withServer(async(call)=>{
   assert.equal((await call(path+'/quotes',{body:input})).status,401);

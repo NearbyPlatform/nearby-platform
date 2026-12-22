@@ -104,7 +104,7 @@ async function exerciseCapability(role,a){
 
 try{
   await waitFor(async()=>{if(driverError)throw driverError;const r=await wd('/status');return r.ready;},'ChromeDriver ready');
-  const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--window-size=1440,1000']}}}});
+  const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--window-size=1440,1000']}}}});
   session=s.sessionId;
   // Test-only clock override installed before the app loads; no app test hook.
   await wd('/session/'+session+'/goog/cdp/execute','POST',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:'const originalNow=Date.now; window.nearbyTestTimeOffset=0; Date.now=()=>originalNow()+window.nearbyTestTimeOffset;'}});
@@ -142,6 +142,24 @@ try{
   assert.equal(await exec('return document.querySelector(".route-canvas").dataset.pickup'),'abj-wuse');
   assert.match(await exec('return new URL(document.querySelector(".map-link").href).searchParams.get("destination")'),/Garki Area 11/);
   await shot('nearby-local-route');
+  assert.equal(await exec('return document.querySelector("link[href*=maplibre-gl]")===null'),true,'Public map resources load only on explicit request');
+  // This is a live, public service check, not a requirement for core booking to work.
+  // A network-disabled runner must show the honest fallback and still book.
+  const waitMapSettled=async selector=>{
+    for(let i=0;i<100;i++){const state=await exec('return document.querySelector('+JSON.stringify(selector)+').textContent');if(/MapLibre \/ OpenFreeMap|Map unavailable/.test(state))return state;await sleep(200);}
+    throw Error('Live map did not resolve or fall back');
+  };
+  await click('.route-diagram [data-action="toggle-live-map"]');
+  const mapState=await waitMapSettled('.route-diagram .map-provider-status');
+  const liveMapReady=mapState.includes('MapLibre / OpenFreeMap');
+  if(liveMapReady){
+    assert.equal(await exec('return document.querySelectorAll(".route-diagram .nearby-map-marker").length'),2);
+    assert.equal(await exec('return document.querySelector(".route-diagram .interactive-map-host").getAttribute("aria-hidden")'),'false');
+    await shot('nearby-maplibre-live');
+    await click('.route-diagram [data-action="toggle-live-map"]');
+  }else console.log('Public MapLibre service unavailable on runner; usable schematic fallback confirmed.');
+  assert.equal(await exec('return document.querySelector(".route-diagram .map-surface").classList.contains("map-live")'),false);
+  console.log('MapLibre public service result: '+mapState);
   async function chooseDestination(search,id,label){
     await click('[data-field="dropoffId"]');
     assert.equal(await computedLabel('#detail-dialog'),'Choose delivery address');
@@ -164,6 +182,16 @@ try{
   await wd('/session/'+session+'/element/'+await element('#picker-search')+'/value','POST',{text:'Abuja'});
   assert.equal(await exec('return document.querySelector("[data-picker-point=abj-wuse]").disabled'),true);
   await shot('nearby-location-picker');
+  if(liveMapReady){
+    await click('.picker-map-wrap [data-action="toggle-live-map"]');
+    const pickerMapState=await waitMapSettled('.picker-map-wrap .map-provider-status');
+    if(pickerMapState.includes('MapLibre / OpenFreeMap')){
+      assert.equal(await exec('return document.querySelectorAll(".picker-map-wrap .nearby-map-marker").length'),4);
+      await click('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]');
+      assert.equal(await exec('return document.querySelector("[data-picker-point=abj-jabi]").getAttribute("aria-pressed")'),'true');
+      await shot('nearby-maplibre-picker');
+    }else console.log('Picker live map unavailable; retained the numbered-results fallback.');
+  }
   await click('[data-picker-point="abj-jabi"]');
   await key('\uE00C');await waitFor(()=>active('[data-field="dropoffId"]'),'location picker cancelled and focus restored');
   assert.equal(await exec('return document.querySelector("input[name=dropoffId]").value'),'lag-ikeja');
