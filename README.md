@@ -12,7 +12,7 @@ npm run verify
 npm start
 ```
 
-Open http://127.0.0.1:3000 in a browser. Choose a role in the header. Compare synthetic delivery quotes, book without payment and advance the simulated tracking timeline. Admin shows aggregate demo activity; other partner roles show concepts only. Session switching abandons the previous demo session. Restarting the server clears all sample state.
+Open http://127.0.0.1:3000 in a browser. The UI-first design review uses local synthetic fixtures independent of the HTTP API and Supabase. Explore the home, route, comparison, review, confirmation, tracking, service and account screens. Choose one of eight workspace concepts in Account. Changing roles or refreshing clears local sample data. Existing API/domain tests remain in place for the next integration milestone. Run npm run preview:export to create a self-contained offline HTML review in dist/.
 
 **Demo only:** no real providers, users, payments, personal addresses, routes or delivery operations. This is not a public commercial product or secure authentication system. A non-loopback bind requires explicit ALLOW_PUBLIC_DEMO=true; HTTPS behind a correctly configured proxy requires SECURE_COOKIES=true. Do not deploy publicly until hosting restrictions and abuse controls are reviewed.
 
@@ -36,7 +36,8 @@ Open http://127.0.0.1:3000 in a browser. Choose a role in the header. Compare sy
 - Supabase migration and SQL tests are prepared, not applied or executed. Live identity, persistence, tenant writes and integration adapters remain to be implemented.
 - Real payments, money movement, settlements, ledger posting and carrier integrations are not implemented. Financial data structures are draft-only.
 - Production deployment, mobile apps, and hosted demo are not yet built. Flutter, Next.js and NestJS are the proposed long-term stack; the independent Node/browser preview avoids external package requirements and preserves portable domain boundaries.
-- Browser automation is documented separately; local runner lacked its browser binary.
+- Browser smoke automation is configured for GitHub-hosted Ubuntu Chrome/ChromeDriver; the local runner has no browser executable. Check the current CI run before claiming browser acceptance.
+- UI design review is the immediate priority; real Auth, persistence, integrations and production mobile builds are deferred until the UX is approved.
 
 ## Start here
 

@@ -9,7 +9,10 @@ const web = new URL('../web/', import.meta.url);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
-  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]
+  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
+  ['/preview-data.js', ['preview-data.js', 'text/javascript; charset=utf-8']],
+  ['/icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
+  ['/courier.jpg', ['courier.jpg', 'image/jpeg']]
 ]);
 const SESSION_TTL = 8 * 60 * 60 * 1000;
 export function makeServer({ logistics = createLogisticsStore(), secureCookies = false } = {}) {

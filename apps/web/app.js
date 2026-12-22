@@ -1,99 +1,195 @@
-const $ = selector => document.querySelector(selector);
-const workspace = $('#workspace'), roleInput = $('#role'), status = $('#status');
-const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const fmt = minor => new Intl.NumberFormat('en-NG', { style:'currency', currency:'NGN', maximumFractionDigits: 2 }).format(minor / 100);
-const titleCase = value => String(value).replaceAll('_',' ').replace(/^./, c => c.toUpperCase());
-const cities = ['Lagos','Abuja','Ibadan','Port Harcourt','Enugu','Benin City'];
-let currentRole, currentQuote, busy = false, keys = new Map();
-function feedback(message = '', error = false) {
-  status.className = message ? (error ? 'error' : 'success') : '';
-  status.textContent = message;
+import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js';
+import { icon } from './icons.js';
+
+const $=selector=>document.querySelector(selector);
+const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedback');
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store=createPreviewStore({id:()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')});
+const nav=[['home','Home','home'],['send','Send parcel','package'],['activity','Activity','track'],['explore','Explore','grid'],['account','Account','user']];
+let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=null,filter='all',searchText='',notificationTimer;
+let route={origin:'Lagos',destination:'Abuja',parcelType:'small'};
+const canBook=()=>['customer','merchant'].includes(store.role);
+const roleName=()=>roles.find(r=>r[0]===store.role)?.[1]||'Customer';
+const labelForSize=id=>sizes.find(s=>s.id===id)?.name||'Parcel';
+const shortId=id=>id.replace('DEMO-','').slice(0,8);
+function notify(message,isError=false){
+  clearTimeout(notificationTimer);
+  feedback.hidden=false;
+  feedback.className='toast'+(isError?' toast-error':'');
+  feedback.textContent=message;
+  notificationTimer=setTimeout(()=>{feedback.hidden=true;},4200);
 }
-async function api(path, { method = 'GET', body, headers = {} } = {}) {
-  const response = await fetch('/api/v1' + path, { method, headers: { ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...headers }, ...(body === undefined ? {} : {body: JSON.stringify(body)}) });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || 'Request failed.');
-  return data;
+function renderNav(){
+  const items=nav.map(([id,label,glyph])=>`<button class="nav-link ${id===view?'active':''}" data-view="${id}" ${id===view?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send parcel':label}</span></button>`).join('');
+  $('#desktop-nav').innerHTML=items;
+  $('#mobile-nav').innerHTML=nav.map(([id,label,glyph])=>`<button class="mobile-link ${id===view?'active':''}" data-view="${id}" ${id===view?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send':label}</span></button>`).join('');
+  $('#header-role').textContent=roleName();
+  $('#sidebar-role').textContent=roleName();
+  $('#breadcrumb').textContent=nav.find(n=>n[0]===view)?.[1]||'Overview';
 }
-async function run(task) {
-  if (busy) return;
-  busy = true;
-  roleInput.disabled = true;
-  workspace.querySelectorAll('button').forEach(b => b.disabled = true);
-  feedback();
-  try { await task(); } catch (error) { feedback(error.message || 'Something went wrong.', true); }
-  finally { busy = false; roleInput.disabled = false; workspace.querySelectorAll('button').forEach(b => b.disabled = false); }
+function navigate(next,reset=false){
+  if(!nav.some(n=>n[0]===next))return;
+  if(next==='send'&&!canBook()){notify('Choose the customer or merchant workspace to send a sample parcel.',true);next='account';}
+  if(reset&&next==='send'){step=1;quote=null;selected=null;bookingKey=null;}
+  if(next==='activity'){activeBooking=null;filter='all';searchText='';}
+  view=next;render();
+  workspace.focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:'instant'});
 }
-function options(selected) { return cities.map(c => `<option ${c===selected?'selected':''}>${esc(c)}</option>`).join(''); }
-async function renderModules() {
-  const modules = await api('/modules');
-  $('#modules').innerHTML = modules.map(m => `<article class="module"><div class="module-symbol" aria-hidden="true">${esc(m.name.slice(0,2).toUpperCase())}</div><h3>${esc(m.name)}</h3><p>${esc(m.description)}</p><span class="tag ${m.status==='internal_preview'?'active':''}">${m.status==='internal_preview'?'Demo available':'Coming soon'}</span></article>`).join('');
+function btn(label,attrs='',glyph='arrow',variant='primary'){
+  return `<button class="btn ${variant}" ${attrs}>${esc(label)}${glyph?icon(glyph):''}</button>`;
 }
-function renderCustomer() {
-  workspace.innerHTML = `<div class="hero"><div><div class="hero-label">NEARBY LOGISTICS · SAMPLE JOURNEY</div><h1>Send it. Track it. Stay nearby.</h1><p>Compare example delivery options and follow a simulated parcel from booking to delivery.</p></div>
-    <form class="quote-form" id="quote-form"><h2>Get a sample quote</h2><div class="route-row"><label>From<select name="origin">${options('Lagos')}</select></label><label>To<select name="destination">${options('Abuja')}</select></label></div>
-    <label>Parcel size<select name="parcelType"><option value="documents">Documents</option><option value="small" selected>Small parcel</option><option value="medium">Medium parcel</option></select></label><button class="primary">Compare sample providers</button></form></div>
-    <div id="offers" aria-live="polite"></div><div class="section-head"><h2>My demo shipments</h2><p>View simulated tracking events. No real shipments are created.</p></div><div id="bookings" class="booking-list"><p class="empty">Loading shipments…</p></div>`;
-  $('#quote-form').addEventListener('submit', e => {
-    e.preventDefault(); const body = Object.fromEntries(new FormData(e.currentTarget));
-    run(async () => {
-      currentQuote = await api('/quotes', {method:'POST',body});
-      keys = new Map(); renderOffers();
-    });
-  });
+const cityOptions=selectedCity=>cities.map(c=>`<option value="${esc(c)}" ${c===selectedCity?'selected':''}>${esc(c)}</option>`).join('');
+function routeForm(compact=false){
+  return `<form id="route-form" class="route-form ${compact?'compact':''}">
+    <div class="route-fields">
+      <div class="route-line" aria-hidden="true"><span></span><i></i><span></span></div>
+      <div class="route-selects">
+        <label class="field"><span>Pickup city</span><select name="origin" aria-label="Pickup city">${cityOptions(route.origin)}</select></label>
+        <label class="field"><span>Destination city</span><select name="destination" aria-label="Destination city">${cityOptions(route.destination)}</select></label>
+      </div>
+      <button class="swap" type="button" data-action="swap" aria-label="Swap pickup and destination">${icon('swap')}</button>
+    </div>
+    <fieldset class="size-options"><legend>Parcel size</legend><div class="size-grid">${sizes.map(s=>`<label class="size-option"><input type="radio" name="parcelType" value="${s.id}" ${s.id===route.parcelType?'checked':''}><span class="size-content">${icon(s.id==='documents'?'box':'package')}<strong>${esc(s.name)}</strong>${compact?'':`<small>${esc(s.detail)}</small>`}</span></label>`).join('')}</div></fieldset>
+    ${btn('Compare delivery options','type="submit"')}
+  </form>`;
 }
-function renderOffers() {
-  const quote = currentQuote;
-  $('#offers').innerHTML = `<div class="section-head"><h2>Compare sample providers</h2><p>${esc(quote.route.origin)} to ${esc(quote.route.destination)} · Expires ${esc(new Date(quote.expiresAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</p></div><div class="grid">${quote.offers.map(o => `<article class="card offer"><span class="tag">Simulated rate</span><h3>${esc(o.provider)}</h3><span class="muted">${esc(o.service)} · ${esc(o.estimate)}</span><div class="price">${esc(fmt(o.amount.minor))}</div><div class="muted">Base ${esc(fmt(o.breakdown.base))} · Route ${esc(fmt(o.breakdown.route))} · Parcel ${esc(fmt(o.breakdown.parcel))}</div><button class="primary" data-provider="${esc(o.providerId)}">Book sample delivery</button></article>`).join('')}</div>`;
-  $('#offers').querySelectorAll('button').forEach(button => button.addEventListener('click', () => run(async () => {
-    const providerId = button.dataset.provider;
-    if (!keys.has(providerId)) {
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      keys.set(providerId, Array.from(bytes, n => n.toString(16).padStart(2,'0')).join(''));
-    }
-    await api('/bookings', {method:'POST',body:{quoteId:quote.id,providerId},headers:{'Idempotency-Key':keys.get(providerId)}});
-    await renderBookings(); feedback('Sample booking created. No payment collected.');
-  })));
+function sectionTitle(title,action=''){return `<div class="section-heading"><h2>${esc(title)}</h2>${action}</div>`;}
+function serviceCard(m){
+  return `<button class="service-card" data-module="${m.id}"><span class="service-icon ${m.tone}">${icon(m.icon)}</span><span class="service-copy"><strong>${esc(m.name)}</strong><small>${esc(m.description)}</small></span>${m.status==='coming_soon'?'<span class="coming-dot" title="Coming soon" aria-label="Coming soon">Soon</span>':icon('chevron','chevron')}</button>`;
 }
-async function renderBookings() {
-  const bookings = await api('/bookings');
-  $('#bookings').innerHTML = bookings.length ? bookings.map(b => `<article class="card booking"><div><span class="tag active">${esc(titleCase(b.status))}</span><h3>${esc(b.route.origin)} → ${esc(b.route.destination)}</h3><div class="muted">${esc(b.tracking)} · ${esc(b.offer.provider)}</div><div class="price">${esc(fmt(b.offer.amount.minor))}</div><div class="muted">Sample amount • Not collected</div></div><div><strong>Tracking timeline</strong><ul class="events">${b.events.map(e => `<li><span class="event-dot"></span>${esc(titleCase(e.status))} <span class="muted">${esc(new Date(e.at).toLocaleString())}</span></li>`).join('')}</ul>${b.status!=='delivered'?`<button class="secondary" data-advance="${esc(b.id)}">Simulate next tracking event</button>`:'<span class="status-text">Sample delivery complete</span>'}</div></article>`).join('') : '<p class="empty">No demo shipments yet. Get a sample quote to start.</p>';
-  $('#bookings').querySelectorAll('button').forEach(button => button.addEventListener('click', () => run(async () => {
-    await api('/demo/bookings/'+encodeURIComponent(button.dataset.advance)+'/advance',{method:'POST',body:{}});
-    await renderBookings();
-  })));
+function home(){
+  if(!canBook())return partnerHome();
+  const list=store.list(),latest=list[0];
+  return `<section class="page-heading"><div><p class="eyebrow"><span class="presence-dot"></span> YOUR NEARBY WORLD</p><h1>Good to see you.</h1><p>Send, discover and connect — all in one place.</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
+    <div class="home-grid">
+      <div class="home-primary">
+        <section class="hero"><div class="hero-copy"><span class="hero-kicker">NEARBY LOGISTICS</span><h2>Everything.<br>A little closer.</h2><p>Compare delivery options and move your parcels with confidence.</p>${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}</div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
+        <section class="service-section">${sectionTitle('Explore Nearby','<button class="text-btn" data-view="explore">View all '+icon('arrow')+'</button>')}<div class="service-grid">${modules.slice(0,4).map(serviceCard).join('')}</div></section>
+        <section class="activity-section">${sectionTitle('Recent activity','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>Your deliveries live here</h3><p>Book a sample parcel to see its progress.</p></div><button class="text-btn" data-view="activity">View activity ${icon('arrow')}</button></div>`}</section>
+      </div>
+      <section class="quick-card"><div class="quick-head"><span class="service-icon green">${icon('package')}</span><div><h2>Send a parcel</h2><p>Get a sample delivery quote</p></div></div>${routeForm(true)}<div class="quick-foot">${icon('info')} <span>Sample prices only. No payment will be collected.</span></div></section>
+    </div>`;
 }
-const partnerViews = {
-  rider:['Dispatch overview','Future assigned deliveries, collection scans and proof of delivery.'],
-  owner:['Vehicle owner overview','Future motorcycle registration, inspections, agreements and handovers.'],
-  outlet:['Outlet overview','Future parcel intake, storage, secure release and returns.'],
-  carrier:['Carrier overview','Future service coverage, rates, dispatch and delivery events.'],
-  transport_partner:['Transport partner overview','Future routes, manifests, custody transfers and capacity.']
+function steps(){
+  return `<ol class="steps" aria-label="Booking progress">${['Route & parcel','Compare','Review'].map((s,i)=>`<li class="${i+1===step?'current':i+1<step?'done':''}" ${i+1===step?'aria-current="step"':''}><span class="step-dot">${i+1<step?icon('check'):i+1}</span><span>${s}</span></li>`).join('')}</ol>`;
+}
+function routeSummary(){
+  return `<div class="route-summary"><div><span class="summary-label">Pickup</span><strong>${esc(route.origin)}</strong></div>${icon('arrow')}<div><span class="summary-label">Destination</span><strong>${esc(route.destination)}</strong></div><span class="summary-parcel">${icon('package')}${esc(labelForSize(route.parcelType))}</span></div>`;
+}
+function flow(){
+  if(!canBook())return partnerHome();
+  const headings={1:['Where are we sending it?','Choose the cities and parcel type.'],2:['Choose your delivery','Compare sample prices, options and estimated delivery times.'],3:['Review your shipment','Check the details before confirming your sample booking.']};
+  const [heading,sub]=headings[step];
+  return `<div class="flow-container"><div class="flow-top"><button class="back-btn" data-action="back">${icon('back')} ${step===1?'Home':'Back'}</button>${steps()}</div><section class="page-heading"><div><h1>${heading}</h1><p>${sub}</p></div></section>
+  ${step===1?`<div class="flow-layout"><section class="panel"><h2>Parcel details</h2>${routeForm()}</section><aside class="flow-aside"><span class="service-icon green">${icon('package')}</span><h2>Made for everyday sending.</h2><p>Compare multiple delivery options in one place, then follow the parcel’s sample journey.</p><div class="aside-tip">${icon('shield')}<span>Nothing is sent and no payment is collected in this preview.</span></div></aside></div>`:step===2?compare():review()}</div>`;
+}
+function compare(){
+  if(!quote)return '<p>No quote. Return to parcel details.</p>';
+  return `<div class="flow-layout"><section>${routeSummary()}<div class="offer-list">${quote.offers.map((o,i)=>`<article class="offer-card ${selected===o.providerId?'selected':''}"><div class="offer-leading"><span class="service-icon ${i===0?'green':i===1?'blue':'sand'}">${icon(o.icon)}</span><div><h3>${esc(o.provider)}</h3><p>${esc(o.service)} · Sample provider</p></div></div><div class="offer-meta"><span>${icon('clock')}${esc(o.estimate)}</span><strong>${money(o.amount.minor)}</strong></div>${i===0?'<span class="offer-note">Lowest sample price</span>':''}<button class="btn ${selected===o.providerId?'primary':'secondary'}" data-action="select-offer" data-id="${esc(o.providerId)}">Choose ${esc(o.service)} ${icon('arrow')}</button></article>`).join('')}</div></section><aside class="flow-aside"><span class="service-icon sand">${icon('info')}</span><h2>Compare at a glance</h2><p>Each example includes base, route and parcel charges. All options and arrival estimates are illustrative.</p><button class="text-btn" data-action="edit-route">Edit parcel details ${icon('arrow')}</button></aside></div>`;
+}
+function review(){
+  const offer=quote?.offers.find(o=>o.providerId===selected);
+  if(!offer)return '<p>Choose a delivery option first.</p>';
+  return `<div class="flow-layout"><section class="panel"><h2>Shipment details</h2>${routeSummary()}<div class="review-provider"><span class="service-icon green">${icon(offer.icon)}</span><div><h3>${esc(offer.provider)}</h3><p>${esc(offer.service)} · ${esc(offer.estimate)} · Sample</p></div><button class="text-btn" data-action="edit-offer">Change</button></div><div class="price-breakdown"><h3>Price breakdown</h3>${[['Base delivery',offer.breakdown.base],['Route charge',offer.breakdown.route],['Parcel charge',offer.breakdown.parcel]].map(([label,amount])=>`<div><span>${label}</span><strong>${money(amount)}</strong></div>`).join('')}<div class="total"><span>Total sample amount</span><strong>${money(offer.amount.minor)}</strong></div></div></section><aside class="flow-aside review-aside"><span class="service-icon green">${icon('shield')}</span><h2>Ready to book?</h2><p>This confirms a sample shipment in your current browser session. No payment or real pickup will occur.</p>${btn('Confirm sample booking','data-action="confirm"')}<button class="text-btn" data-action="edit-offer">Choose a different option</button></aside></div>`;
+}
+function shipmentCard(b){
+  return `<button class="shipment-card" data-booking="${esc(b.id)}"><span class="service-icon ${b.status==='delivered'?'blue':'green'}">${icon(b.status==='delivered'?'check':'package')}</span><span class="shipment-info"><strong>${esc(b.route.origin)} → ${esc(b.route.destination)}</strong><small>${esc(b.offer.provider)} · ${esc(shortId(b.tracking))}</small></span><span class="shipment-status"><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span><small>${money(b.offer.amount.minor)}</small></span>${icon('chevron','chevron')}</button>`;
+}
+function activity(){
+  if(!canBook())return partnerHome();
+  if(activeBooking)return tracking(activeBooking);
+  const all=store.list();
+  const filtered=all.filter(b=>(filter==='all'||(filter==='active'&&b.status!=='delivered')||(filter==='delivered'&&b.status==='delivered'))&&[b.tracking,b.route.origin,b.route.destination,b.offer.provider].some(v=>v.toLowerCase().includes(searchText.trim().toLowerCase())));
+  return `<section class="page-heading"><div><h1>Your activity</h1><p>Manage your sample shipments and track their progress.</p></div>${btn('Send a parcel','data-view="send" data-reset="true"','arrow')}</section><section class="panel activity-panel"><div class="activity-tools"><div class="tabs" aria-label="Filter shipments">${[['all','All'],['active','In progress'],['delivered','Delivered']].map(([id,label])=>`<button class="${filter===id?'chosen':''}" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</div><form class="search-form" id="search-form">${icon('search')}<input name="search" value="${esc(searchText)}" placeholder="Search by tracking ID or city" aria-label="Search shipments"><button type="submit" class="text-btn">Search</button></form></div><div class="shipments">${filtered.length?filtered.map(shipmentCard).join(''):`<div class="large-empty"><span class="service-icon green">${icon('track')}</span><h2>${all.length?'No matching shipments':'No shipments yet'}</h2><p>${all.length?'Try another filter or tracking reference.':'Book your first sample delivery and follow its journey here.'}</p>${all.length?btn('Clear filters','data-action="clear-filter"','', 'secondary'):btn('Try a sample shipment','data-action="seed-booking"','arrow')}</div>`}</div></section>`;
+}
+function tracking(id){
+  const b=store.get(id);
+  if(!b){activeBooking=null;return activity();}
+  const current=statuses.findIndex(s=>s[0]===b.status);
+  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">Estimated delivery</span><div class="tracking-estimate">${esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}"><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>Advance the sample parcel through each delivery stage. This does not represent a real courier location.</p>${b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>`;
+}
+function routeSummaryFor(r){return `<div class="route-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.origin)}</strong></div>${icon('arrow')}<div><span class="summary-label">Destination</span><strong>${esc(r.destination)}</strong></div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>`;}
+function explore(){
+  return `<section class="page-heading"><div><h1>More ways to move.</h1><p>Discover the services that will make up the Nearby ecosystem.</p></div></section><div class="explore-feature"><div class="service-icon green">${icon('package')}</div><div><span class="status-chip delivered">Interactive preview</span><h2>Nearby Logistics</h2><p>Compare sample rates, book a parcel and track its journey.</p></div>${btn('Explore Logistics','data-view="send" data-reset="true"')}</div><section class="service-section">${sectionTitle('All services')}<div class="explore-grid">${modules.map(serviceCard).join('')}</div></section>`;
+}
+const partnerConcepts={
+  rider:['Rider workspace','Assignments, collection and delivery proof',['Assigned deliveries','Pickup & handover','Delivery proof']],
+  owner:['Vehicle owner workspace','Motorcycle registrations, inspections and agreements',['My vehicles','Inspections','Agreements']],
+  outlet:['Space partner workspace','Parcel collection, safe storage and release',['Parcel intake','Storage inventory','Customer collection']],
+  carrier:['Carrier workspace','Service coverage, rates and dispatch',['Service coverage','Rate cards','Dispatch assignments']],
+  transport_partner:['Transport partner workspace','Routes, manifests and custody handovers',['Routes & schedules','Manifests','Custody transfers']],
+  administrator:['Administration workspace','Review the module and partner structure',['Module management','Partner registry','Operations overview']]
 };
-async function renderWorkspace() {
-  if (['customer','merchant'].includes(currentRole)) {
-    if (currentRole === 'merchant') await api('/partner/overview');
-    renderCustomer(); await renderBookings();
-  } else if (currentRole === 'administrator') {
-    const a = await api('/admin/summary');
-    workspace.innerHTML = `<div class="section-head"><h2>Administration preview</h2><p>Illustrative operations metrics across current demo sessions. No real financial activity.</p></div><div class="grid">${[['Sample quotes',a.quotes],['Sample bookings',a.bookings],['Sample delivered',a.delivered],['Payments collected',fmt(a.paymentsCollectedMinor)],['Modules',a.modules.length],['Sample providers',a.providers.length]].map(([label,value])=>`<article class="card"><div class="muted">${esc(label)}</div><div class="metric">${esc(value)}</div></article>`).join('')}</div><div class="section-head"><h2>Provider registry</h2></div><div class="grid">${a.providers.map(p=>`<article class="card"><h3>${esc(p.name)}</h3><p class="muted">${esc(p.service)}</p><span class="tag">Sample only</span></article>`).join('')}</div>`;
-  } else {
-    const p = await api('/partner/overview');
-    const [heading,description] = partnerViews[p.role] || ['Partner overview','Future partner tools.'];
-    workspace.innerHTML = `<div class="section-head"><h2>${esc(heading)}</h2><p>${esc(description)}</p></div><article class="card"><span class="tag">Coming soon</span><h3>No active assignments</h3><p class="muted">This workspace represents the future role. Onboarding, verification, operational permissions and live assignments are not implemented.</p></article>`;
+function partnerHome(){
+  const p=partnerConcepts[store.role]||partnerConcepts.administrator;
+  return `<section class="page-heading"><div><p class="eyebrow">WORKSPACE CONCEPT</p><h1>${esc(p[0])}</h1><p>${esc(p[1])}</p></div><span class="preview-pill"><span></span> Preview only</span></section><div class="partner-hero"><span class="service-icon green">${icon('business')}</span><div><h2>Designed for your role.</h2><p>These panels show the intended workspace structure. Live operations are not enabled.</p></div></div><div class="partner-grid">${p[2].map((name,i)=>`<article class="panel"><span class="service-icon ${['green','blue','sand'][i]}">${icon(['package','track','business'][i])}</span><h3>${esc(name)}</h3><p>Coming soon</p></article>`).join('')}</div>${store.role==='administrator'?`<section class="service-section">${sectionTitle('Module registry')}<div class="explore-grid">${modules.map(serviceCard).join('')}</div></section>`:''}`;
+}
+function account(){
+  return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">N</span><div><h2>Preview account</h2><p>No account is signed in</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${roles.map(([id,label])=>`<label class="role-option"><input type="radio" name="role" value="${id}" ${store.role===id?'checked':''}><span>${esc(label)}</span>${store.role===id?'<span class="status-chip delivered">Current</span>':''}</label>`).join('')}</fieldset><p class="muted">Changing roles resets the current local sample shipments. No information is sent to a server.</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>Private design preview</h2><p>Authentication, profile verification, real settings and partner access will be connected after the interface is approved.</p><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
+}
+function render(){
+  renderNav();
+  const views={home,send:flow,activity,explore,account};
+  workspace.innerHTML=views[view]();
+}
+function openModule(id){
+  const m=modules.find(x=>x.id===id);
+  if(!m)return;
+  if(m.id==='logistics'&&canBook()){navigate('send',true);return;}
+  $('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon ${m.tone}">${icon(m.icon)}</span><span class="status-chip">${m.status==='coming_soon'?'Coming soon':'Preview available in customer workspace'}</span><h2>Nearby ${esc(m.name)}</h2><p>${esc(m.description)}. This service is not live.</p>${btn('Back to Nearby','data-action="close-dialog"','', 'primary')}`;
+  dialog.showModal();
+}
+function safeDo(fn){try{fn();}catch(e){notify(e.message||'Something went wrong. Try again.',true);}}
+function saveRoute(form){if(form)route={...route,...Object.fromEntries(new FormData(form))};}
+document.addEventListener('change',e=>{if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));});
+document.addEventListener('submit',e=>{
+  if(e.target.id==='route-form'){
+    e.preventDefault();safeDo(()=>{saveRoute(e.target);quote=store.quote(route);selected=null;bookingKey=null;step=2;navigate('send');});
+  }else if(e.target.id==='search-form'){
+    e.preventDefault();searchText=new FormData(e.target).get('search')||'';render();
   }
-}
-async function switchRole(role) {
-  await api('/demo/session',{method:'POST',body:{role}});
-  currentRole=role; currentQuote=null; keys=new Map(); await renderWorkspace();
-}
-roleInput.addEventListener('change', () => run(async () => {
-  const desired = roleInput.value;
-  try { await switchRole(desired); } catch (e) { if (currentRole) roleInput.value=currentRole; throw e; }
-}));
-run(async () => {
-  const existing=await api('/demo/session');
-  if (existing.role) { currentRole=existing.role; roleInput.value=currentRole; await renderWorkspace(); }
-  else await switchRole(roleInput.value);
-  await renderModules();
 });
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset;
+  if(d.view){navigate(d.view,d.reset==='true');return;}
+  if(d.module){openModule(d.module);return;}
+  if(d.booking){activeBooking=d.booking;view='activity';render();window.scrollTo({top:0,behavior:'instant'});return;}
+  if(d.filter){filter=d.filter;render();return;}
+  if(!d.action)return;
+  safeDo(()=>{
+    switch(d.action){
+      case 'swap':saveRoute($('#route-form'));[route.origin,route.destination]=[route.destination,route.origin];render();break;
+      case 'back':if(step===1)navigate('home');else{step--;render();workspace.focus();}break;
+      case 'edit-route':step=1;render();workspace.focus();break;
+      case 'edit-offer':step=2;render();workspace.focus();break;
+      case 'select-offer':selected=d.id;bookingKey='review-'+quote.id+'-'+selected;step=3;render();window.scrollTo({top:0,behavior:'instant'});workspace.focus();break;
+      case 'confirm':{
+        const result=store.book(quote,selected,bookingKey);activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();window.scrollTo({top:0,behavior:'instant'});notify('Sample booking confirmed. No payment collected.');break;
+      }
+      case 'advance':store.advance(activeBooking);render();notify('Updated sample tracking event.');break;
+      case 'activity-back':activeBooking=null;render();break;
+      case 'seed-booking':{
+        const q=store.quote({origin:'Lagos',destination:'Abuja',parcelType:'small'});
+        const result=store.book(q,q.offers[1].providerId,'seed-'+q.id);store.advance(result.id);store.advance(result.id);activeBooking=result.id;render();notify('Sample shipment added.');break;
+      }
+      case 'clear-filter':filter='all';searchText='';render();break;
+      case 'switch-role':{
+        const desired=$('input[name="role"]:checked')?.value;
+        if(!desired)return;
+        store.setRole(desired);step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;navigate('home');notify('Viewing the '+roleName()+' workspace.');break;
+      }
+      case 'close-dialog':dialog.close();break;
+      case 'about':$('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon green">${icon('info')}</span><h2>Nearby design preview</h2><p>All prices, providers and shipments are synthetic. This interface is deliberately independent of Supabase while we review the look and user journeys. Browser refresh clears sample state.</p>${btn('Close','data-action="close-dialog"','')}`;dialog.showModal();break;
+      case 'copy-tracking':{
+        const tracking=store.get(activeBooking)?.tracking;
+        if(navigator.clipboard?.writeText)navigator.clipboard.writeText(tracking).then(()=>notify('Reference copied.')).catch(()=>notify(tracking));
+        else notify(tracking);
+        break;
+      }
+    }
+  });
+});
+dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+render();

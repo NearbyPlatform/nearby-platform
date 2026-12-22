@@ -1,0 +1,32 @@
+// Small original line-icon glyphs for consistent navigation and accessibility.
+const paths={
+home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+package:'<path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9M7.5 5l9 4.5"/>',
+track:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/>',
+grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/>',
+pin:'<path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+market:'<path d="M4 7h16l1 14H3zM8 8V6a4 4 0 0 1 8 0v2"/>',
+truck:'<path d="M2 5h12v12H2zM14 9h4l4 4v4h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+bike:'<circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="m5 17 6-9 4 9h-10m10 0 4-9h-4M9 8h4"/>',
+box:'<path d="M4 6h16v12H4zM2 6l2-3h16l2 3M9 10h6"/>',
+warehouse:'<path d="m3 8 9-5 9 5v13H3zM7 21V11h10v10M7 15h10M7 18h10"/>',
+returns:'<path d="M4 7h12a5 5 0 0 1 0 10H8M8 3 4 7l4 4M12 13l-4 4 4 4"/>',
+business:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6V3h8v3M3 12h18M10 12v3h4v-3"/>',
+shield:'<path d="M12 3 4 6v5c0 6 8 10 8 10s8-4 8-10V6zM8 12l3 3 5-6"/>',
+tool:'<path d="m14 6 4-4 4 4-4 4-3-1-8 8 1 3-3 2-3-3 2-3 3 1 8-8z"/>',
+chart:'<path d="M3 3v18h18M7 16l4-5 4 2 5-7M16 6h4v4"/>',
+arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+chevron:'<path d="m9 18 6-6-6-6"/>',
+back:'<path d="M20 12H5m6-6-6 6 6 6"/>',
+check:'<path d="m4 12 5 5L20 6"/>',
+clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+bolt:'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+swap:'<path d="M8 3v16m-4-4 4 4 4-4M16 21V5m-4 4 4-4 4 4"/>',
+close:'<path d="m5 5 14 14M19 5 5 19"/>',
+search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
+info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7v1"/>',
+help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2m0 3v.1"/>',
+settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>'
+};
+export const icon=(name,extra='')=>'<svg class="icon '+extra+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.package)+'</svg>';

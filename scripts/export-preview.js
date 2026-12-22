@@ -1,0 +1,15 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+const web=new URL('../apps/web/',import.meta.url);
+const read=name=>readFileSync(new URL(name,web),'utf8');
+let css=read('styles.css');
+const photo=readFileSync(new URL('courier.jpg',web)).toString('base64');
+css=css.replace("url('./courier.jpg')","url('data:image/jpeg;base64,"+photo+"')");
+const clean=source=>source.replace(/^import\s+[^\n]+\n/gm,'').replace(/^export\s+/gm,'');
+const script=['preview-data.js','icons.js','app.js'].map(name=>clean(read(name))).join('\n');
+const html=read('index.html')
+  .replace('<link rel="stylesheet" href="./styles.css">','<style>'+css+'</style>')
+  .replace('<script type="module" src="./app.js"></script>','<script type="module">'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
+const out=resolve(process.argv[2]||'dist/Nearby_UI_Preview.html');
+mkdirSync(dirname(out),{recursive:true});writeFileSync(out,html);
+console.log('Offline design review written to '+out);

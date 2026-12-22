@@ -1,0 +1,75 @@
+// Runs on the GitHub-hosted Ubuntu runner's installed Chrome and ChromeDriver.
+// No third-party npm browser dependency. Only the local synthetic preview is used.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {makeServer} from '../apps/api/server.js';
+const driverBin=process.env.CHROMEWEBDRIVER?join(process.env.CHROMEWEBDRIVER,'chromedriver'):'chromedriver';
+const driver=spawn(driverBin,['--port=9515','--allowed-ips=127.0.0.1'],{stdio:['ignore','ignore','inherit']});
+let driverError;driver.on('error',e=>{driverError=e;});
+const driverBase='http://127.0.0.1:9515';
+const server=makeServer();server.listen(0,'127.0.0.1');
+const base=await once(server,'listening').then(()=> 'http://127.0.0.1:'+server.address().port);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let session;
+async function wd(path,method='GET',body){
+  const response=await fetch(driverBase+path,{method,headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const result=await response.json();
+  if(!response.ok||result.value?.error)throw new Error(result.value?.message||'WebDriver error '+response.status);
+  return result.value;
+}
+async function waitFor(fn,label){
+  let last;
+  for(let i=0;i<60;i++){
+    try{const result=await fn();if(result)return result;}catch(e){last=e;}
+    await sleep(150);
+  }
+  throw new Error('Timed out: '+label+(last?' '+last.message:''));
+}
+const exec=script=>wd('/session/'+session+'/execute/sync','POST',{script,args:[]});
+async function element(selector){
+  const r=await wd('/session/'+session+'/element','POST',{using:'css selector',value:selector});
+  return r['element-6066-11e4-a52e-4f735466cecf'];
+}
+const click=async selector=>wd('/session/'+session+'/element/'+await element(selector)+'/click','POST',{});
+const visible=text=>waitFor(()=>exec('return document.body.innerText.includes('+JSON.stringify(text)+')'),text);
+const shot=async name=>{const data=await wd('/session/'+session+'/screenshot');await writeFile('dist/'+name+'.png',Buffer.from(data,'base64'));};
+try{
+  await waitFor(async()=>{if(driverError)throw driverError;const r=await wd('/status');return r.ready;},'ChromeDriver ready');
+  const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--window-size=1440,1000']}}}});
+  session=s.sessionId;
+  await wd('/session/'+session+'/url','POST',{url:base});
+  await visible('Good to see you.');
+  assert.equal(await exec('return document.querySelectorAll(".service-card").length'),4);
+  assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
+  const hero=await fetch(base+'/courier.jpg');assert.equal(hero.status,200);assert.match(hero.headers.get('content-type'),/image\/jpeg/);
+  await mkdir('dist',{recursive:true});await shot('nearby-desktop');
+  await click('#route-form button[type=submit]');
+  await visible('Choose your delivery');
+  assert.equal(await exec('return document.querySelectorAll(".offer-card").length'),3);
+  await shot('nearby-comparison');
+  await click('[data-action="select-offer"]');
+  await visible('Review your shipment');await visible('Total sample amount');
+  await click('[data-action="confirm"]');await visible('Track shipment');
+  for(let i=0;i<3;i++)await click('[data-action="advance"]');
+  await visible('Sample delivery complete');await shot('nearby-tracking');
+  await click('#desktop-nav [data-view="explore"]');
+  await visible('All services');assert.equal(await exec('return document.querySelectorAll(".service-card").length'),12);
+  await click('[data-module="market"]');await visible('This service is not live.');await click('[data-action="close-dialog"]');
+  await click('#desktop-nav [data-view="account"]');await click('label.role-option:has(input[value="rider"])');await click('[data-action="switch-role"]');
+  await visible('Rider workspace');
+  // Change viewport using the W3C WebDriver window rect endpoint; page is responsive.
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+  await click('#mobile-nav [data-view="account"]');await click('label.role-option:has(input[value="customer"])');await click('[data-action="switch-role"]');
+  await visible('Good to see you.');
+  assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile viewport must not overflow');
+  assert.equal(await exec('return getComputedStyle(document.querySelector("#mobile-nav")).display !== "none"'),true);
+  await shot('nearby-mobile');
+  console.log('Browser smoke passed: desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching and no horizontal overflow.');
+}finally{
+  if(session)await wd('/session/'+session,'DELETE').catch(()=>{});
+  driver.kill();
+  server.close();
+}
