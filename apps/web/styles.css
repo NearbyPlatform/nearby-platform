@@ -510,8 +510,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.r
 .route-map-heading p{font-size:12px;margin-top:4px}
 .map-demo-label{background:#edf4ef;color:#355c50;padding:4px 8px;font-size:11px;border-radius:8px;font-weight:700}
 .route-diagram{border-radius:11px;overflow:hidden;border:1px solid #dbe5db;background:#edf2e9}
-.route-canvas{width:100%;height:192px;display:block}
-.map-compact .route-canvas{height:136px}
 .map-legend{display:flex;gap:16px;padding:8px 12px;background:#fff;flex-wrap:wrap}
 .map-legend span{display:flex;align-items:center;gap:5px;font-size:12px;color:#435f54}
 .map-legend i{width:20px;height:20px;font-size:10px}
@@ -531,7 +529,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.r
 .picker-search>.text-btn{min-height:44px}
 .picker-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:16px}
 .picker-map-wrap{border:1px solid #dbe5db;background:#edf2e9;border-radius:12px;overflow:hidden;min-width:0}
-#picker-map{width:100%;height:267px;display:block;cursor:pointer}
 .picker-map-wrap p{padding:8px 12px;font-size:11px;background:#fff;text-align:center}
 .picker-count{font-size:12px;margin-bottom:7px}
 .picker-results{display:grid;gap:6px;max-height:280px;overflow:auto;scrollbar-width:thin;padding:4px}
@@ -551,31 +548,38 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.r
   .route-map-card{padding:12px}
   .dialog.location-dialog{padding:18px}
   .picker-layout{grid-template-columns:minmax(0,1fr);gap:8px}
-  #picker-map{height:155px}
   .picker-results{max-height:180px}
   .picker-footer{align-items:stretch;flex-direction:column}
   .picker-footer .btn{width:100%}
 }
 
-/* Live public MapLibre basemap — the fallback remains visible until loaded. */
-.map-surface{position:relative;min-width:0;overflow:hidden}
+/* MapLibre is the default; loading and failure surfaces never draw mock geography. */
+.map-surface{position:relative;min-width:0;overflow:hidden;background:#edf2e9}
+.route-map-surface{height:235px}
+.map-compact .route-map-surface{height:220px}
+.picker-map-surface{height:300px}
+.map-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;background:#edf2e9;color:var(--teal);font-size:13px;text-align:center}
+.map-live>.map-placeholder{display:none}
+.map-loading-spinner{width:24px;height:24px;border:2px solid #c9dbd2;border-top-color:var(--teal);border-radius:50%;animation:map-spin .8s linear infinite}
+@keyframes map-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.map-loading-spinner{animation:none}}
+.map-surface[data-map-state="fallback"] .map-loading-spinner{display:none}
 .map-surface>.interactive-map-host{position:absolute;inset:0;width:100%;height:100%;z-index:1;visibility:hidden;pointer-events:none;overflow:hidden;background:#edf2e9}
 .map-surface.map-live>.interactive-map-host{visibility:visible;pointer-events:auto}
-.map-surface.map-live>canvas{visibility:hidden}
 .map-provider-controls{background:#fff;padding:8px 12px 10px;display:grid;gap:3px}
-.map-provider-controls .map-toggle{justify-self:start;font-size:13px;min-height:34px;color:#144d47;text-decoration:underline;text-underline-offset:3px}
+.map-provider-controls .map-retry{justify-self:start;font-size:13px;min-height:34px;color:#144d47;text-decoration:underline;text-underline-offset:3px}
 .map-provider-status{font-size:11px;color:#52685e;line-height:1.4}
 .nearby-map-marker{display:grid!important;place-items:center;width:32px;height:32px;border:2px solid white;border-radius:50%;padding:0;box-shadow:0 2px 6px #19332f55;background:#fff;color:#144d47;font-size:13px;font-weight:800;line-height:1}
 .nearby-map-marker.neutral{border-color:#246958}
 .nearby-map-marker.selected{background:#144d47;color:#fff}
 .nearby-map-marker.delivery{background:#a4470b;color:#fff}
 .nearby-map-marker:disabled{opacity:.6}
-.map-live>.route-canvas{height:235px}
-.map-live>#picker-map{height:300px}
 .interactive-map-host .maplibregl-ctrl-attrib{font-size:10px;max-width:100%}
 .interactive-map-host .maplibregl-ctrl-attrib a{color:#173d35}
+.interactive-map-host .maplibregl-ctrl-attrib-button{min-width:24px;min-height:24px}
 @media(max-width:600px){
-  .map-live>.route-canvas,.map-live>#picker-map{height:225px}
+  .route-map-surface,.picker-map-surface{height:225px}
+  .map-compact .route-map-surface{height:210px}
   .map-provider-controls{padding:6px 9px 9px}
-  .map-provider-controls .map-toggle{min-height:44px}
+  .map-provider-controls .map-retry{min-height:44px}
 }

@@ -119,6 +119,7 @@ try{
   await shot('nearby-welcome-desktop');
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
   const merchant=await fetch(base+'/merchant.jpg');assert.equal(merchant.status,200);assert.match(merchant.headers.get('content-type'),/image\/jpeg/);
+  assert.equal(await exec('return document.querySelector("link[href*=maplibre-gl]")===null'),true,'Welcome does not request map assets');
   await click('[data-entry="guest"]');
   await assertHeading('Good to see you.');
   await assertContrast(['.nav-caption','#desktop-nav .nav-link.active','.quick-foot','.location-field small']);
@@ -139,32 +140,38 @@ try{
   assert.equal(await exec('return document.querySelector("input[name=dropoffId]").value'),defaultOrigin);
   await click('[data-action="swap"]');
   await visible('Within city');
-  assert.equal(await exec('return document.querySelector(".route-canvas").dataset.pickup'),'abj-wuse');
+  assert.equal(await exec('return document.querySelector(".route-map-surface").dataset.pickup'),'abj-wuse');
   assert.match(await exec('return new URL(document.querySelector(".map-link").href).searchParams.get("destination")'),/Garki Area 11/);
-  await shot('nearby-local-route');
-  assert.equal(await exec('return document.querySelector("link[href*=maplibre-gl]")===null'),true,'Public map resources load only on explicit request');
-  // This is a live, public service check, not a requirement for core booking to work.
-  // A network-disabled runner must show the honest fallback and still book.
+  // The map loads on entry without an opt-in or a schematic placeholder.
   const waitMapSettled=async selector=>{
-    for(let i=0;i<130;i++){const state=await exec('return document.querySelector('+JSON.stringify(selector)+').textContent');if(/MapLibre \/ OpenFreeMap|Map unavailable/.test(state))return state;await sleep(200);}
-    throw Error('Live map did not resolve or fall back');
+    for(let i=0;i<130;i++){
+      const state=await exec('return document.querySelector('+JSON.stringify(selector)+').dataset.mapState');
+      if(['live','fallback'].includes(state))return state;
+      await sleep(200);
+    }
+    throw Error('Default map did not resolve or fall back');
   };
-  await click('.route-diagram [data-action="toggle-live-map"]');
-  const mapState=await waitMapSettled('.route-diagram .map-provider-status');
-  const liveMapReady=mapState.includes('MapLibre / OpenFreeMap');
-  if(liveMapReady){
+  const assertMapState=async selector=>{
+    const state=await waitMapSettled(selector);
+    assert.equal(await exec('return document.querySelectorAll(".route-canvas,#picker-map,[data-action=toggle-live-map]").length'),0,'No schematic or opt-in toggle');
+    const info=await exec('const s=document.querySelector('+JSON.stringify(selector)+'),host=s.querySelector(".interactive-map-host"),r=host.getBoundingClientRect();return {visible:getComputedStyle(host).visibility==="visible",sized:r.width>100&&r.height>100,hidden:host.getAttribute("aria-hidden"),retry:s.parentElement.querySelector(".map-retry").hidden,placeholder:s.querySelector(".map-placeholder").innerText}');
+    assert.equal(info.sized,true);
+    assert.equal(info.visible,state==='live');
+    assert.equal(info.hidden,String(state!=='live'));
+    assert.equal(info.retry,state==='live');
+    if(state==='fallback')assert.match(info.placeholder,/Map temporarily unavailable/);
+    return state;
+  };
+  const mapState=await assertMapState('.route-map-surface');
+  if(mapState==='live'){
     assert.equal(await exec('return document.querySelectorAll(".route-diagram .nearby-map-marker").length'),2);
-    assert.equal(await exec('return document.querySelector(".route-diagram .interactive-map-host").getAttribute("aria-hidden")'),'false');
-    assert.equal(await exec('const r=document.querySelector(".route-diagram .interactive-map-host").getBoundingClientRect();return r.width>100&&r.height>100'),true,'Live MapLibre host must fill the map surface');
-    await shot('nearby-maplibre-live');
-    await click('.route-diagram [data-action="toggle-live-map"]');
-  }else {
-    console.log('Public MapLibre service unavailable on runner; usable schematic fallback confirmed.');
+    await shot('nearby-maplibre-default');
+  }else{
     let logs=[];try{logs=await wd('/session/'+session+'/log','POST',{type:'browser'});}catch(e){console.log('Browser diagnostics unavailable:',e.message);}
     for(const log of logs.filter(v=>/MapLibre|maplibre|openfreemap|cdn.jsdelivr.net|unpkg.com|WebGL/i.test(v.message)))console.log('Map diagnostic:',log.message.slice(0,500));
   }
-  assert.equal(await exec('return document.querySelector(".route-diagram .map-surface").classList.contains("map-live")'),false);
-  console.log('MapLibre public service result: '+mapState);
+  console.log('MapLibre default service result: '+mapState);
+  await shot('nearby-local-route');
   async function chooseDestination(search,id,label){
     await click('[data-field="dropoffId"]');
     assert.equal(await computedLabel('#detail-dialog'),'Choose delivery address');
@@ -187,18 +194,15 @@ try{
   await wd('/session/'+session+'/element/'+await element('#picker-search')+'/value','POST',{text:'Abuja'});
   assert.equal(await exec('return document.querySelector("[data-picker-point=abj-wuse]").disabled'),true);
   await shot('nearby-location-picker');
-  if(liveMapReady){
-    await click('.picker-map-wrap [data-action="toggle-live-map"]');
-    const pickerMapState=await waitMapSettled('.picker-map-wrap .map-provider-status');
-    if(pickerMapState.includes('MapLibre / OpenFreeMap')){
-      assert.equal(await exec('return document.querySelectorAll(".picker-map-wrap .nearby-map-marker").length'),4);
-      await shot('nearby-maplibre-picker-before-selection');
-      assert.equal(await exec('const r=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>100&&r.height>100'),true,'Picker map must have visible dimensions');
-      await waitFor(()=>exec(`const r=document.querySelector('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]').getBoundingClientRect(), host=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>24&&r.height>24&&r.x>=host.x&&r.right<=host.right&&r.y>=host.y&&r.bottom<=host.bottom`),'Jabi pin visibly within map');
-      await click('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]');
-      assert.equal(await exec('return document.querySelector("[data-picker-point=abj-jabi]").getAttribute("aria-pressed")'),'true');
-      await shot('nearby-maplibre-picker');
-    }else console.log('Picker live map unavailable; retained the numbered-results fallback.');
+  const pickerMapState=await assertMapState('.picker-map-surface');
+  console.log('MapLibre default picker result: '+pickerMapState);
+  if(pickerMapState==='live'){
+    assert.equal(await exec('return document.querySelectorAll(".picker-map-wrap .nearby-map-marker").length'),4);
+    await shot('nearby-maplibre-picker-before-selection');
+    await waitFor(()=>exec(`const r=document.querySelector('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]').getBoundingClientRect(), host=document.querySelector(".picker-map-wrap .interactive-map-host").getBoundingClientRect();return r.width>24&&r.height>24&&r.x>=host.x&&r.right<=host.right&&r.y>=host.y&&r.bottom<=host.bottom`),'Jabi pin visibly within map');
+    await click('.picker-map-wrap .nearby-map-marker[aria-label^="Jabi,"]');
+    assert.equal(await exec('return document.querySelector("[data-picker-point=abj-jabi]").getAttribute("aria-pressed")'),'true');
+    await shot('nearby-maplibre-default-picker');
   }
   await click('[data-picker-point="abj-jabi"]');
   await key('\uE00C');await waitFor(()=>active('[data-field="dropoffId"]'),'location picker cancelled and focus restored');

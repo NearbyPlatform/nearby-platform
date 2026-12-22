@@ -35,8 +35,8 @@ export function mapScene(points,{pickupId=null,dropoffId=null,activeId=null,disa
     tone:p.id===dropoffId?'delivery':p.id===pickupId||p.id===activeId?'selected':'neutral',disabled:p.id===disabledId
   })).filter(p=>p.coordinates);
 }
-// Only load the pinned public library and stylesheet after an explicit user
-// opt-in. No search strings, account identifiers, or private data are sent.
+// Load the pinned public library and stylesheet when a map screen is displayed.
+// No search strings, account identifiers, or private data are sent.
 let mapLibrePromise;
 export function loadMapLibrePreview(){
   if(!mapLibrePromise){
@@ -102,24 +102,45 @@ export function createMapLibreRenderer(library,host,{onReady,onFailure,choosePoi
   return {update,resize(){if(loaded&&!disposed)map.resize();},dispose(){if(disposed)return;disposed=true;removeMarkers();map?.remove();}};
 }
 const mapSessions=new Map();
-// Caller controls presentation; the schematic remains usable until live tiles
-// load (or if the network/renderer is unavailable). The .map-surface wrapper
-// gives the same local offline diagram throughout the UI.
+const states=Object.freeze({
+  pending:['Loading map…','Loading MapLibre map…'],
+  loading:['Loading map…','Loading MapLibre map… Locations remain selectable.'],
+  live:['','MapLibre / OpenFreeMap · approximate sample pins only; no road route.'],
+  fallback:['Map temporarily unavailable','Choose a location using the address fields, or retry the map.']
+});
+function setMapState(surface,state){
+  const parent=surface.parentElement,placeholder=surface.querySelector('.map-placeholder strong');
+  const host=surface.querySelector('.interactive-map-host'),status=parent?.querySelector('.map-provider-status');
+  const retry=parent?.querySelector('[data-action="retry-live-map"]');
+  surface.dataset.mapState=state;
+  surface.classList.toggle('map-live',state==='live');
+  surface.setAttribute('aria-busy',String(state==='loading'||state==='pending'));
+  if(placeholder)placeholder.textContent=states[state][0];
+  if(status)status.textContent=states[state][1];
+  if(retry)retry.hidden=state!=='fallback';
+  if(host){
+    if(state==='live'){host.removeAttribute('inert');host.setAttribute('aria-hidden','false');}
+    else{host.setAttribute('inert','');host.setAttribute('aria-hidden','true');}
+  }
+}
+// A displayed map always loads MapLibre by default. Only a failed map receives
+// an error/retry state; no schematic or fabricated basemap is ever presented.
+export function ensureInteractiveMap(surface,scene,opts={}){
+  const existing=mapSessions.get(surface);
+  if(existing){existing.scene=scene;existing.renderer?.update(scene);existing.renderer?.resize();return;}
+  if(surface.dataset.mapState!=='fallback')mountInteractiveMap(surface,scene,opts);
+}
 export function mountInteractiveMap(surface,scene,{choosePoint=null}={}){
   const existing=mapSessions.get(surface);
   if(existing){existing.scene=scene;existing.renderer?.update(scene);return;}
   const host=surface.querySelector('.interactive-map-host');
-  const status=surface.parentElement.querySelector('.map-provider-status');
-  const toggle=surface.parentElement.querySelector('[data-action="toggle-live-map"]');
-  if(!host||!status||!toggle)return;
+  if(!host)return;
   const s={scene,renderer:null,timer:null,active:true};
-  mapSessions.set(surface,s);
-  toggle.textContent='Close live map';toggle.setAttribute('aria-pressed','true');
-  status.textContent='Loading MapLibre map… Sample locations remain selectable.';
+  mapSessions.set(surface,s);setMapState(surface,'loading');
   const fallback=(reason)=>{
     if(!s.active)return;
     console.warn('MapLibre preview fallback:',reason?.message||'Live map request timed out');
-    unmountInteractiveMap(surface,'Map unavailable · sample diagram still works. Try again.');
+    unmountInteractiveMap(surface,'fallback');
   };
   s.timer=setTimeout(fallback,22000);
   loadMapLibrePreview().then(library=>{
@@ -127,29 +148,19 @@ export function mountInteractiveMap(surface,scene,{choosePoint=null}={}){
     s.renderer=createMapLibreRenderer(library,host,{
       choosePoint,onReady(){
         if(!s.active||!surface.isConnected)return;
-        clearTimeout(s.timer);surface.classList.add('map-live');host.removeAttribute('inert');host.setAttribute('aria-hidden','false');
-        surface.querySelector('canvas')?.setAttribute('aria-hidden','true');
-        s.renderer?.resize();status.textContent='MapLibre / OpenFreeMap · approximate sample pins only; no road route.';
+        clearTimeout(s.timer);setMapState(surface,'live');s.renderer?.resize();
       },onFailure:fallback
     });
     if(!s.active){s.renderer?.dispose();return;}
     s.renderer.update(s.scene);
   }).catch(fallback);
 }
-export function unmountInteractiveMap(surface,message='Sample diagram · open a live map to see approximate example pins.'){
+export function unmountInteractiveMap(surface,state='pending'){
   const s=mapSessions.get(surface);
   if(s){s.active=false;clearTimeout(s.timer);s.renderer?.dispose();mapSessions.delete(surface);}
-  surface.classList.remove('map-live');surface.querySelector('canvas')?.removeAttribute('aria-hidden');
-  const host=surface.querySelector('.interactive-map-host');if(host){host.setAttribute('inert','');host.setAttribute('aria-hidden','true');host.replaceChildren();}
-  const status=surface.parentElement?.querySelector('.map-provider-status');if(status)status.textContent=message;
-  const toggle=surface.parentElement?.querySelector('[data-action="toggle-live-map"]');
-  if(toggle){toggle.textContent='Show live map';toggle.setAttribute('aria-pressed','false');}
+  setMapState(surface,state);
+  surface.querySelector('.interactive-map-host')?.replaceChildren();
 }
-export function updateInteractiveMap(surface,scene){
-  const session=mapSessions.get(surface);
-  if(session){session.scene=scene;session.renderer?.update(scene);session.renderer?.resize();}
-}
-export function hasInteractiveMap(surface){return mapSessions.has(surface);}
 export function pruneInteractiveMaps(){
   for(const surface of mapSessions.keys())if(!surface.isConnected||surface.closest('[hidden],dialog:not([open])'))unmountInteractiveMap(surface);
 }

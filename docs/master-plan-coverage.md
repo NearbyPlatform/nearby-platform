@@ -8,7 +8,7 @@ Every module has a named service concept in the public browser preview, a planne
 
 | Roadmap business line | Stage | Prototype / design scope | Production milestones |
 |---|---:|---|---|
-| Logistics | 3 | Address-level sample selection for intracity, intrastate/FCT and interstate; schematic fallback and opt-in MapLibre/OpenFreeMap map with approximate sample pins; sample quote/comparison, booking, pickup and tracking; concepts for dispatch, custody, proof, claims, returns, settlement | S3-01–09 |
+| Logistics | 3 | Address-level sample selection for intracity, intrastate/FCT and interstate; default MapLibre/OpenFreeMap map with approximate sample pins and map error/retry state; sample quote/comparison, booking, pickup and tracking; concepts for dispatch, custody, proof, claims, returns, settlement | S3-01–09 |
 | Market | 4 | Storefront, catalogue, inventory, split cart/order, checkout, allocation, fulfilment, refunds, merchant reporting concepts; merchant sample order queue | S4-01–05 |
 | Spaces | 5 | Outlet, capacity, secure release and uncollected-parcel concepts; outlet sample intake/storage/release queue | S5-01–02, S5-05 |
 | Transport | 5 | Operators, routes, schedules, vehicles, consolidation and manifest/custody concepts; transport partner sample manifest queue | S5-03–05 |
