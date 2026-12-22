@@ -4,6 +4,7 @@ import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
 import { capabilitySamples, createCapabilityStore } from './capability-samples.js';
 import { defaultLocationPair, getSamplePoint, searchSamplePoints, buildSampleRoute, sampleMapUrl, renderSampleDiagram, samplePointAt } from './location-preview.js';
+import { mapScene, mountInteractiveMap, unmountInteractiveMap, updateInteractiveMap, hasInteractiveMap, pruneInteractiveMaps } from './map-provider.js';
 
 const $=selector=>document.querySelector(selector);
 const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedback');
@@ -127,7 +128,7 @@ function locationButton(field,point,label){
 function routeDiagram(r,compact=false){
   if(!r.pickup||!r.dropoff)return '';
   const url=sampleMapUrl(r.pickup.id,r.dropoff.id);
-  return `<section class="route-map-card ${compact?'map-compact':''}" aria-label="Route diagram and Google Maps directions"><div class="route-map-heading"><div><h3>${esc(r.label)}</h3><p>${esc(r.pickup.region===r.dropoff.region?r.pickup.region:r.pickup.region+' → '+r.dropoff.region)}</p></div><span class="map-demo-label">Sample</span></div><div class="route-diagram"><canvas class="route-canvas" data-pickup="${esc(r.pickup.id)}" data-dropoff="${esc(r.dropoff.id)}" aria-label="Illustrative route diagram: pickup ${esc(pointLabel(r.pickup))}, delivery ${esc(pointLabel(r.dropoff))}" role="img"></canvas><div class="map-legend"><span><i>A</i>Pickup</span><span><i>B</i>Delivery</span></div></div><div class="map-caption"><small>Schematic only · no live route or distance</small><a class="map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ${icon('arrow')}</a></div></section>`;
+  return `<section class="route-map-card ${compact?'map-compact':''}" aria-label="Route map preview"><div class="route-map-heading"><div><h3>${esc(r.label)}</h3><p>${esc(r.pickup.region===r.dropoff.region?r.pickup.region:r.pickup.region+' → '+r.dropoff.region)}</p></div><span class="map-demo-label">Sample</span></div><div class="route-diagram"><div class="map-surface"><canvas class="route-canvas" data-pickup="${esc(r.pickup.id)}" data-dropoff="${esc(r.dropoff.id)}" aria-label="Illustrative route diagram: pickup ${esc(pointLabel(r.pickup))}, delivery ${esc(pointLabel(r.dropoff))}" role="img"></canvas><div class="interactive-map-host" inert aria-hidden="true"></div></div><div class="map-legend"><span><i>A</i>Pickup</span><span><i>B</i>Delivery</span></div><div class="map-provider-controls"><button type="button" class="map-toggle text-btn" data-action="toggle-live-map" aria-pressed="false">Show live map</button><small class="map-provider-status" role="status">Sample diagram · open a live map to see approximate example pins.</small></div></div><div class="map-caption"><small>No road route or live distance</small><a class="map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">External directions ${icon('arrow')}</a></div></section>`;
 }
 function routeForm(compact=false){
   const r=selectedRoute();
@@ -142,9 +143,10 @@ function routeForm(compact=false){
   </form>`;
 }
 function drawRouteDiagrams(){
+  pruneInteractiveMaps();
   document.querySelectorAll('.route-canvas').forEach(canvas=>{
     const pickup=getSamplePoint(canvas.dataset.pickup),dropoff=getSamplePoint(canvas.dataset.dropoff);
-    if(pickup&&dropoff)renderSampleDiagram(canvas,[pickup,dropoff],{pickupId:pickup.id,dropoffId:dropoff.id});
+    if(pickup&&dropoff){const opts={pickupId:pickup.id,dropoffId:dropoff.id};renderSampleDiagram(canvas,[pickup,dropoff],opts);updateInteractiveMap(canvas.parentElement,mapScene([pickup,dropoff],opts));}
   });
   drawPickerDiagram();
 }
@@ -157,7 +159,8 @@ function drawPickerDiagram(){
   const canvas=$('#picker-map');
   if(!canvas||!dialog.open||!pickerField)return;
   const {displayed}=pickerResults();
-  renderSampleDiagram(canvas,displayed,{activeId:pickerSelection});
+  const opts={activeId:pickerSelection,disabledId:route[pickerField==='pickupId'?'dropoffId':'pickupId']};
+  renderSampleDiagram(canvas,displayed,opts);updateInteractiveMap(canvas.parentElement,mapScene(displayed,opts));
 }
 function pickerResultsHtml(){
   const {matching,displayed}=pickerResults();
@@ -186,9 +189,9 @@ function openLocationPicker(field){
   const label=field==='pickupId'?'pickup':'delivery';
   dialog.classList.add('location-dialog');
   $('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close address picker">${icon('close')}</button>
-    <header class="picker-heading"><span class="service-icon green">${icon('pin')}</span><h2 id="dialog-title">Choose ${label} address</h2><p id="dialog-description">Type a sample area or city, then choose a result or its numbered map point. Real Google address lookup is not connected.</p></header>
+    <header class="picker-heading"><span class="service-icon green">${icon('pin')}</span><h2 id="dialog-title">Choose ${label} address</h2><p id="dialog-description">Type a sample area or city, then choose a result or its numbered map point. Enable the live map to see approximate area pins. Exact address lookup is not connected.</p></header>
     <label class="picker-search-label" for="picker-search">Search sample address</label><div class="picker-search">${icon('search')}<input id="picker-search" value="${esc(pickerQuery)}" placeholder="e.g. Wuse 2, Abuja" autocomplete="off" spellcheck="false"><button type="button" class="text-btn" data-action="picker-clear">Clear</button></div>
-    <div class="picker-layout"><div class="picker-map-wrap"><canvas id="picker-map" aria-label="Illustrative area point diagram; select an address from the numbered results for keyboard access" role="img"></canvas><p>Sample point diagram · not a real map</p></div><div id="picker-results">${pickerResultsHtml()}</div></div>
+    <div class="picker-layout"><div class="picker-map-wrap"><div class="map-surface"><canvas id="picker-map" aria-label="Illustrative area point diagram; select an address from the numbered results for keyboard access" role="img"></canvas><div class="interactive-map-host" inert aria-hidden="true"></div></div><div class="map-provider-controls"><button type="button" class="map-toggle text-btn" data-action="toggle-live-map" aria-pressed="false">Show live map</button><small class="map-provider-status" role="status">Sample diagram · open a live map to see approximate example pins.</small></div></div><div id="picker-results">${pickerResultsHtml()}</div></div>
     <div class="picker-footer"><p id="picker-selected" aria-live="polite">Selected: ${esc(getSamplePoint(pickerSelection).label)}</p><button id="picker-confirm" class="btn primary" data-action="picker-confirm">Use ${label} address ${icon('arrow')}</button></div>`;
   dialogOpener=document.activeElement;dialog.showModal();dialog.scrollTop=0;drawPickerDiagram();
   const search=$('#picker-search');search.focus();search.select();
@@ -327,7 +330,7 @@ function account(){
 function render(){
   entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
   $('#skip-link').href=entryStage?'#entry':'#workspace';
-  if(entryStage){entryRoot.innerHTML=entryScreen();return;}
+  if(entryStage){pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();return;}
   renderNav();
   const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail,capability:capabilityPage,'capability-detail':capabilityDetail};
   workspace.innerHTML=views[view]();
@@ -476,6 +479,19 @@ document.addEventListener('click',e=>{
       case 'role-back':{const id=roleRecordId;const previous=roleReturnView;navigate(previous,false,true);if($('[data-work-record="'+CSS.escape(id)+'"]'))focusControl('[data-work-record="'+CSS.escape(id)+'"]');break;}
       case 'role-advance':{const r=roleWorkspaceStore.advance(store.role,d.id,Number(d.stage));render();focusControl('[data-action=role-advance]');notify('Sample status: '+r.status+'. No real action occurred.');break;}
       case 'pick-location':openLocationPicker(d.field);break;
+      case 'toggle-live-map':{
+        const surface=b.closest('.route-diagram,.picker-map-wrap')?.querySelector('.map-surface');
+        if(!surface)return;
+        if(hasInteractiveMap(surface)){unmountInteractiveMap(surface);break;}
+        if(surface.querySelector('#picker-map')){
+          const {displayed}=pickerResults();
+          mountInteractiveMap(surface,mapScene(displayed,{activeId:pickerSelection,disabledId:route[pickerField==='pickupId'?'dropoffId':'pickupId']}),{choosePoint:choosePickerPoint});
+        }else{
+          const canvas=surface.querySelector('.route-canvas'),pickup=getSamplePoint(canvas.dataset.pickup),dropoff=getSamplePoint(canvas.dataset.dropoff);
+          if(pickup&&dropoff)mountInteractiveMap(surface,mapScene([pickup,dropoff],{pickupId:pickup.id,dropoffId:dropoff.id}));
+        }
+        break;
+      }
       case 'picker-clear':pickerQuery='';pickerSelection=null;$('#picker-search').value='';refreshPicker();$('#picker-search').focus();break;
       case 'picker-confirm':{
         if(!pickerField||!pickerSelection)return;
@@ -518,7 +534,7 @@ document.addEventListener('click',e=>{
   });
 });
 let dialogOpener=null;
-dialog.addEventListener('close',()=>{dialog.classList.remove('plan-dialog','location-dialog');pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
+dialog.addEventListener('close',()=>{dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
 $('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});
 render();
