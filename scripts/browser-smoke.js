@@ -6,6 +6,7 @@ import {once} from 'node:events';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {makeServer} from '../apps/api/server.js';
+import {servicePlans,dashboardAreas} from '../apps/web/ecosystem-plan.js';
 const driverBin=process.env.CHROMEWEBDRIVER?join(process.env.CHROMEWEBDRIVER,'chromedriver'):'chromedriver';
 const driver=spawn(driverBin,['--port=9515','--allowed-ips=127.0.0.1'],{stdio:['ignore','ignore','inherit']});
 let driverError;driver.on('error',e=>{driverError=e;});
@@ -82,6 +83,14 @@ try{
   await assertHeading('Good to see you.');
   await assertContrast(['.nav-caption','#desktop-nav .nav-link.active','.quick-foot','.field>span']);
   assert.equal(await exec('return document.querySelectorAll(".service-card").length'),4);
+  assert.equal(await exec('return document.querySelectorAll(".area-card").length'),dashboardAreas.customer.length);
+  for(const a of dashboardAreas.customer){
+    await click('[data-area="'+a.id+'"]');await visible(a.title);
+    assert.equal(await computedLabel('#detail-dialog'),a.title);
+    await visible('This workflow is planned, not operational.');
+    assert.equal(await exec('return document.querySelectorAll(".plan-steps li").length'),3);
+    await key('\uE00C');await waitFor(()=>active('[data-area="'+a.id+'"]'),'customer capability focus restored');
+  }
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
   const hero=await fetch(base+'/courier.jpg');assert.equal(hero.status,200);assert.match(hero.headers.get('content-type'),/image\/jpeg/);
   await mkdir('dist',{recursive:true});await shot('nearby-desktop');
@@ -108,6 +117,15 @@ try{
   await visible('Sample delivery complete');assert.equal(await exec('return document.querySelector(".tracking-estimate").textContent'), 'Delivered');await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'tracking message dismissed');await shot('nearby-tracking');
   await click('#desktop-nav [data-view="explore"]');
   await visible('All services');assert.equal(await exec('return document.querySelectorAll(".service-card").length'),12);
+  for(const [id,plan] of Object.entries(servicePlans)){
+    await click('[data-module="'+id+'"]');await visible('This service is not live.');
+    assert.equal(await exec('return document.querySelectorAll(".plan-capabilities li").length'),plan.capabilities.length);
+    assert.equal(await exec('return document.querySelectorAll(".plan-steps li").length'),plan.journey.length);
+    assert.equal(await exec('return document.querySelectorAll(".plan-roles span").length'),plan.participants.length);
+    assert.equal(await exec('return document.querySelector(".plan-heading .area-state").textContent.includes("Stage '+plan.stage+'")'),true);
+    if(id==='market')await shot('nearby-market-concept');
+    await key('\uE00C');await waitFor(()=>active('[data-module="'+id+'"]'),'module focus restoration');
+  }
   await click('[data-module="market"]');await visible('This service is not live.');
   assert.equal(await computedRole('#detail-dialog'),'dialog');
   assert.equal(await computedLabel('#detail-dialog'),'Nearby Market');
@@ -138,6 +156,15 @@ try{
     if(role!=='rider')await selectRole(role);
     await visible(title);await assertNoOverflow(title);
     assert.equal(await exec('return document.querySelectorAll(".role-metric").length'),3);
+    assert.equal(await exec('return document.querySelectorAll(".area-card").length'),dashboardAreas[role].length);
+    for(const a of dashboardAreas[role]){
+      await click('[data-area="'+a.id+'"]');await visible(a.title);
+      assert.equal(await computedLabel('#detail-dialog'),a.title);
+      assert.equal(await exec('return document.querySelectorAll(".plan-steps li").length'),3);
+      assert.equal(await exec('return !!document.querySelector("[data-action=plan-preview]")'),!!a.previewView);
+      if(role==='merchant'&&a.id==='catalogue')await shot('nearby-merchant-catalogue-concept');
+      await key('\uE00C');await waitFor(()=>active('[data-area="'+a.id+'"]'),'area focus restoration');
+    }
     await click('#desktop-nav [data-view="role-queue"]');
     await click('[data-work-filter="new"]');
     assert.equal(await active('[data-work-filter="new"]'),true);
@@ -202,6 +229,12 @@ try{
   await click('[data-action="select-offer"]');await assertNoOverflow('320px review');
   await click('#mobile-nav [data-view="activity"]');await assertNoOverflow('320px activity');
   await selectRole('administrator','mobile');await assertNoOverflow('320px administration home');
+  await click('[data-area="finance"]');await visible('Finance & access controls');await assertNoOverflow('320px concept dialog');
+  assert.equal(await exec('return document.querySelector("#detail-dialog").scrollWidth<=document.querySelector("#detail-dialog").clientWidth'),true);
+  await assertTouchTargets();await shot('nearby-compact-finance-concept');
+  await key('\uE00C');await waitFor(()=>active('[data-area="finance"]'),'compact area focus restoration');
+  await click('[data-area="partners"]');await click('[data-action="plan-preview"]');await assertHeading('Reviews');
+  await click('#mobile-nav [data-view="home"]');
   await click('#mobile-nav [data-view="role-queue"]');await assertNoOverflow('320px review queue');await assertTouchTargets();await shot('nearby-compact-admin-queue');
   await click('[data-work-record="REV-8101"]');await assertNoOverflow('320px detail');
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
@@ -231,6 +264,7 @@ try{
   assert.equal(await exec('return document.querySelector("#header-role").textContent'),'Merchant');
   await click('#mobile-nav [data-view="account"]');await visible('Ada · Demo account');await shot('nearby-account-mobile');
   await click('[data-entry="exit"]');await visible('Your world.');
+  console.log('Roadmap coverage checks passed: all twelve service concepts and all eight role-specific capability groups, including sample workflow links and planned-state labels.');
   console.log('Accessibility checks passed: keyboard skip link, focus placement and restoration, dialog computed name and Escape, named tablet and mobile navigation, result and status announcements, opaque contrast spot checks, quote expiry recovery, 320px reflow and touch targets.');
   console.log('Browser smoke passed: onboarding, sample-code validation, account, desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching all role workspaces and simulated transitions, search/empty states, module registry and no horizontal overflow.');
 }finally{

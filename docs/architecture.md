@@ -23,7 +23,7 @@ Customer, merchant, rider, owner, outlet, carrier and transport-partner workspac
 | AutoCare | Service partner, maintenance | Mobility, partners, catalogue |
 | Intelligence | Operational signals, forecasts, recommendations | Reliable consented data, audit, supervision |
 
-The module registry distinguishes planned, coming soon, internal preview, pilot, live, paused and retired. Lifecycle flags do not replace authorization. Only Logistics has a working preview.
+The module registry distinguishes planned, coming soon, internal preview, pilot, live, paused and retired. Lifecycle flags do not replace authorization. Only Logistics is an interactive module preview; eleven future modules are Coming Soon with detailed service concepts and selected role-specific sample queues. See [master plan coverage](master-plan-coverage.md) for role areas and release gates.
 
 ## Identity and data
 
@@ -51,7 +51,7 @@ Notification adapter: email, SMS, push, retries; no actual adapter connected.
 
 ## Decision record
 
-ADR-001: One private monorepository, modular monolith, stable IDs and API versions. Prevent duplicated payments/identity across modules.
+ADR-001: One company-owned monorepository, modular monolith, stable IDs and API versions. Prevent duplicated payments/identity across modules.
 ADR-002: Dependency-free browser/Node demonstration first. Local environment cannot fetch the production framework packages; domain boundaries can move to target stack. No production launch based on this preview.
 ADR-003: Development database baseline is additive and client-deny-by-default. Apply after validating against a fresh local Supabase; never reset a remote database.
 ADR-004: NGN minor units as integers; preserve partner liabilities versus revenue. No wallet or live payment simulation presented as real.
