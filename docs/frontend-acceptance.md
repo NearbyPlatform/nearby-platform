@@ -31,3 +31,9 @@ Open the same URL on an iPhone in Safari and an Android phone in Chrome. Do not 
 Keyboard review on desktop: press Tab to reveal Skip to content, Enter, then Tab/Shift+Tab to traverse controls. Select a service dialog, use Escape, confirm focus returns to its opener. Use arrow keys on radio groups. Check focus during filters, searches, tracking and role actions.
 
 Report the device/browser, screen, exact steps and what happened. Retain no personal data or credentials in screenshots. Mark physical acceptance only when reviewed on the actual devices. Design owner approval is a separate gate. Production services and native builds remain deferred.
+
+## Glass UI review
+- Inspect translucent chrome and floating navigation at 320px, 390px, tablet and desktop widths; ensure text and controls remain readable, focus is visible and bottom safe area is clear.
+- Check booking form/map adjacency on desktop and stacked, action-first order on mobile. Verify MapLibre marker selection and loading/retry behavior.
+- Inspect each workspace’s actionable metrics, sample completion progress and direct role-switch dialog, including cancellation/focus restoration and explicit state-reset confirmation.
+- Native device appearance and stakeholder acceptance remain pending; design changes do not alter readiness or activate any service.
