@@ -7,6 +7,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {makeServer} from '../apps/api/server.js';
 import {servicePlans,dashboardAreas} from '../apps/web/ecosystem-plan.js';
+import {capabilitySamples} from '../apps/web/capability-samples.js';
 const driverBin=process.env.CHROMEWEBDRIVER?join(process.env.CHROMEWEBDRIVER,'chromedriver'):'chromedriver';
 const driver=spawn(driverBin,['--port=9515','--allowed-ips=127.0.0.1'],{stdio:['ignore','ignore','inherit']});
 let driverError;driver.on('error',e=>{driverError=e;});
@@ -62,6 +63,45 @@ const assertTouchTargets=async()=>{
  assert.deepEqual(small,[],'Visible controls must have at least 24px dimensions');
 };
 const shot=async name=>{await sleep(400);const data=await wd('/session/'+session+'/screenshot');await writeFile('dist/'+name+'.png',Buffer.from(data,'base64'));};
+// Open each dedicated sample screen, review its first record, return to dashboard.
+async function exerciseCapability(role,a){
+  const spec=capabilitySamples[role][a.id];
+  assert.ok(spec,role+' '+a.id);
+  await click('[data-action="cap-open"]');await assertHeading(a.title);
+  assert.equal(await exec('return document.querySelectorAll(".cap-record").length'),2);
+  assert.equal(await exec('return document.querySelector(".cap-metrics article:nth-child(2) strong").textContent'),'1');
+  assert.equal(await exec('return document.documentElement.scrollWidth<=innerWidth'),true,'Capability list reflows');
+  const deep=(role==='customer'&&a.id==='shopping')||(role==='administrator'&&a.id==='finance')||(role==='merchant'&&a.id==='catalogue');
+  if(deep){
+    await assertContrast(['.cap-record-info small','.cap-state.cap-ready','.cap-state.cap-done','.cap-notice p']);
+    await click('[data-cap-filter="ready"]');assert.equal(await exec('return document.querySelectorAll(".cap-record").length'),1);
+    assert.equal(await active('[data-cap-filter="ready"]'),true);
+    const search=await element('#cap-search-form input');await wd('/session/'+session+'/element/'+search+'/value','POST',{text:'no-sample-999'});
+    await click('#cap-search-form button');await visible('No matching sample records');assert.equal(await active('#cap-search-form input'),true);
+    await waitFor(()=>exec('return document.querySelector("#live-status").textContent.includes("0 sample records")'),'capability empty results announced');
+    await click('[data-action="cap-clear"]');
+    await shot('nearby-'+role+'-'+a.id+'-records');
+  }
+  const id=await exec('return document.querySelector(".cap-record").dataset.capRecord');
+  await click('[data-cap-record="'+id+'"]');await assertHeading(spec.records[0].title);
+  assert.equal(await exec('return document.querySelectorAll(".cap-details .record-fields dt").length'),spec.records[0].details.length);
+  assert.equal(await exec('return document.documentElement.scrollWidth<=innerWidth'),true,'Capability detail reflows');
+  await click('[data-action="cap-review"]');assert.equal(await computedLabel('#detail-dialog'),spec.action);
+  if(deep){
+    await key('\uE00C');await waitFor(()=>active('[data-action="cap-review"]'),'sample review cancellation restores focus');
+    assert.equal(await exec('return document.querySelector(".cap-heading .cap-state").textContent.includes("Awaiting review")'),true);
+    await click('[data-action="cap-review"]');
+    await shot('nearby-'+role+'-'+a.id+'-review');
+  }
+  await click('[data-action="cap-confirm"]');await visible('Review complete');
+  assert.equal(await exec('return document.querySelector(".cap-heading .cap-state").textContent.includes("Sample reviewed")'),true);
+  await click('[data-action="cap-list-back"]');
+  assert.equal(await active('[data-cap-record="'+id+'"]'),true,'Back restores sample record focus');
+  assert.equal(await exec('return document.querySelector(".cap-metrics article:nth-child(3) strong").textContent'),'2');
+  if(deep){await click('[data-cap-filter="ready"]');await visible('No matching sample records');await click('[data-action="cap-reset"]');assert.equal(await exec('return document.querySelector(".cap-metrics article:nth-child(2) strong").textContent'),'1');}
+  await click('[data-action="cap-home"]');assert.equal(await active('[data-area="'+a.id+'"]'),true,'Dashboard restores sample area focus');
+}
+
 try{
   await waitFor(async()=>{if(driverError)throw driverError;const r=await wd('/status');return r.ready;},'ChromeDriver ready');
   const s=await wd('/session','POST',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--window-size=1440,1000']}}}});
@@ -89,7 +129,7 @@ try{
     assert.equal(await computedLabel('#detail-dialog'),a.title);
     await visible('This workflow is planned, not operational.');
     assert.equal(await exec('return document.querySelectorAll(".plan-steps li").length'),3);
-    await key('\uE00C');await waitFor(()=>active('[data-area="'+a.id+'"]'),'customer capability focus restored');
+    await exerciseCapability('customer',a);
   }
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true);
   const hero=await fetch(base+'/courier.jpg');assert.equal(hero.status,200);assert.match(hero.headers.get('content-type'),/image\/jpeg/);
@@ -163,7 +203,8 @@ try{
       assert.equal(await exec('return document.querySelectorAll(".plan-steps li").length'),3);
       assert.equal(await exec('return !!document.querySelector("[data-action=plan-preview]")'),!!a.previewView);
       if(role==='merchant'&&a.id==='catalogue')await shot('nearby-merchant-catalogue-concept');
-      await key('\uE00C');await waitFor(()=>active('[data-area="'+a.id+'"]'),'area focus restoration');
+      if(a.previewView){await key('\uE00C');await waitFor(()=>active('[data-area="'+a.id+'"]'),'area focus restoration');}
+      else await exerciseCapability(role,a);
     }
     await click('#desktop-nav [data-view="role-queue"]');
     await click('[data-work-filter="new"]');
@@ -232,7 +273,12 @@ try{
   await click('[data-area="finance"]');await visible('Finance & access controls');await assertNoOverflow('320px concept dialog');
   assert.equal(await exec('return document.querySelector("#detail-dialog").scrollWidth<=document.querySelector("#detail-dialog").clientWidth'),true);
   await assertTouchTargets();await shot('nearby-compact-finance-concept');
-  await key('\uE00C');await waitFor(()=>active('[data-area="finance"]'),'compact area focus restoration');
+  await click('[data-action="cap-open"]');await assertHeading('Finance & access controls');await assertNoOverflow('320px capability list');await assertTouchTargets();
+  await shot('nearby-compact-finance-records');
+  await click('[data-cap-record]');await visible('Illustrative reconciliation');await assertNoOverflow('320px capability detail');await shot('nearby-compact-finance-detail');
+  await click('[data-action="cap-review"]');await assertNoOverflow('320px capability confirmation');await click('[data-action="cap-confirm"]');await visible('Review complete');
+  await click('[data-action="cap-list-back"]');await click('[data-action="cap-home"]');assert.equal(await active('[data-area="finance"]'),true);
+
   await click('[data-area="partners"]');await click('[data-action="plan-preview"]');await assertHeading('Reviews');
   await click('#mobile-nav [data-view="home"]');
   await click('#mobile-nav [data-view="role-queue"]');await assertNoOverflow('320px review queue');await assertTouchTargets();await shot('nearby-compact-admin-queue');
@@ -264,6 +310,7 @@ try{
   assert.equal(await exec('return document.querySelector("#header-role").textContent'),'Merchant');
   await click('#mobile-nav [data-view="account"]');await visible('Ada · Demo account');await shot('nearby-account-mobile');
   await click('[data-entry="exit"]');await visible('Your world.');
+  console.log('Capability sample checks passed: all 42 dedicated sample workspaces, record drill-down, sample review, local state, search, empty state, reset, cancellation and compact reflow.');
   console.log('Roadmap coverage checks passed: all twelve service concepts and all eight role-specific capability groups, including sample workflow links and planned-state labels.');
   console.log('Accessibility checks passed: keyboard skip link, focus placement and restoration, dialog computed name and Escape, named tablet and mobile navigation, result and status announcements, opaque contrast spot checks, quote expiry recovery, 320px reflow and touch targets.');
   console.log('Browser smoke passed: onboarding, sample-code validation, account, desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching all role workspaces and simulated transitions, search/empty states, module registry and no horizontal overflow.');

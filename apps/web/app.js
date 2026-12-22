@@ -2,6 +2,7 @@ import { cities, sizes, modules, roles, statuses, statusText, money, createPrevi
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
+import { capabilitySamples, createCapabilityStore } from './capability-samples.js';
 
 const $=selector=>document.querySelector(selector);
 const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedback');
@@ -12,6 +13,7 @@ const customerNav=[['home','Home','home'],['send','Send parcel','package'],['act
 let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=null,filter='all',searchText='',notificationTimer;
 let quoteProblem='', announcementTimer;
 let roleWorkspaceStore=createRoleWorkspaceStore('customer'),roleQueueFilter='all',roleSearch='',roleRecordId=null,roleReturnView='role-queue';
+let capabilityStore=createCapabilityStore('customer'),capabilityId=null,capRecordId=null,capFilter='all',capSearch='';
 let route={origin:'Lagos',destination:'Abuja',parcelType:'small'};
 const canBook=()=>['customer','merchant'].includes(store.role);
 const roleName=()=>roles.find(r=>r[0]===store.role)?.[1]||'Customer';
@@ -89,6 +91,7 @@ function handleEntry(action){
 
 function renderNav(){
   const nav=activeNav();let active=view==='role-detail'?roleReturnView:view;
+  if(['capability','capability-detail'].includes(active))active='home';
   if(store.role==='merchant'&&active==='role-history')active='role-queue';
   if(store.role==='merchant'&&active==='explore')active='home';
   const items=nav.map(([id,label,glyph])=>`<button class="nav-link ${id===active?'active':''}" data-view="${id}" aria-label="${esc(label)}" ${id===active?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send parcel':label}</span></button>`).join('');
@@ -99,7 +102,7 @@ function renderNav(){
   $('.sidebar-bottom [data-nav=account]').setAttribute('aria-label','Account options, '+(demoProfile?'Ada, demo account':'Guest preview')+', '+roleName());
   $('#sidebar-profile').textContent=demoProfile?'Ada · Demo':'Guest preview';
   $('#sidebar-role').textContent=roleName();
-  $('#breadcrumb').textContent=nav.find(n=>n[0]===view)?.[1]||'Overview';
+  $('#breadcrumb').textContent=['capability','capability-detail'].includes(view)?(currentArea()?.title||'Workspace'):nav.find(n=>n[0]===view)?.[1]||'Overview';
 }
 function navigate(next,reset=false,preserveFilters=false){
   const nav=activeNav();
@@ -197,6 +200,7 @@ function activeNav(){
 }
 function resetRoleWorkspace(){
   roleWorkspaceStore=createRoleWorkspaceStore(store.role);
+  capabilityStore=createCapabilityStore(store.role);capabilityId=null;capRecordId=null;capFilter='all';capSearch='';
   roleQueueFilter='all';roleSearch='';roleRecordId=null;roleReturnView='role-queue';
 }
 const roleRecords=()=>roleWorkspaceStore.list(store.role);
@@ -265,13 +269,13 @@ function render(){
   $('#skip-link').href=entryStage?'#entry':'#workspace';
   if(entryStage){entryRoot.innerHTML=entryScreen();return;}
   renderNav();
-  const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail};
+  const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail,capability:capabilityPage,'capability-detail':capabilityDetail};
   workspace.innerHTML=views[view]();
 }
 function workspaceAreas(){
   const areas=dashboardAreas[store.role]||[];
   const heading=store.role==='customer'?'More from Nearby':'Workspace tools & services';
-  return `<section class="workspace-areas" aria-labelledby="areas-heading"><div class="section-heading"><div><h2 id="areas-heading">${heading}</h2><p class="areas-description">Explore sample workflows and planned capabilities for this workspace.</p></div></div><div class="areas-grid">${areas.map(a=>`<button class="area-card" data-area="${esc(a.id)}"><span class="area-top"><span class="service-icon ${a.previewView?'green':'sand'}">${icon(a.icon)}</span><span class="area-state ${a.previewView?'area-sample':''}">${a.previewView?'Sample workflow':'Concept'}</span></span><strong>${esc(a.title)}</strong><small>${esc(a.summary)}</small><span class="area-link">${a.previewView?'View sample':'View concept'} ${icon('arrow')}</span></button>`).join('')}</div></section>`;
+  return `<section class="workspace-areas" aria-labelledby="areas-heading"><div class="section-heading"><div><h2 id="areas-heading">${heading}</h2><p class="areas-description">Explore sample workflows and planned capabilities for this workspace.</p></div></div><div class="areas-grid">${areas.map(a=>`<button class="area-card" data-area="${esc(a.id)}"><span class="area-top"><span class="service-icon ${a.previewView?'green':'sand'}">${icon(a.icon)}</span><span class="area-state ${a.previewView?'area-sample':''}">${a.previewView?'Sample workflow':'Sample records'}</span></span><strong>${esc(a.title)}</strong><small>${esc(a.summary)}</small><span class="area-link">${a.previewView?'View sample':'Explore sample'} ${icon('arrow')}</span></button>`).join('')}</div></section>`;
 }
 function planDialog(content){
   dialog.classList.add('plan-dialog');
@@ -298,10 +302,60 @@ function openArea(id){
   if(!a)return;
   const m=modules.find(x=>x.id===a.serviceId),plan=servicePlans[a.serviceId];
   planDialog(`<header class="plan-heading"><span class="service-icon ${m.tone}">${icon(a.icon)}</span><span class="area-state ${a.previewView?'area-sample':''}">${a.previewView?'Sample workflow':'Design concept · Not live'}</span><h2 id="dialog-title">${esc(a.title)}</h2><p id="dialog-description">${esc(a.summary)} ${a.previewView?'Local sample records only.':'This workflow is planned, not operational.'}</p></header>
+    ${!a.previewView?btn('Open sample records','data-action="cap-open" data-id="'+esc(a.id)+'"'):''}
     <section class="plan-section"><h3>${esc(roleName())} capabilities</h3>${planList(a.tasks,true)}</section>
     <section class="plan-section"><h3>Connected service</h3><div class="plan-related"><span class="service-icon ${m.tone}">${icon(m.icon)}</span><div><strong>Nearby ${esc(m.name)}</strong><p>${esc(plan.summary)}</p></div></div></section>
     <section class="plan-gate"><h3>Before activation</h3><p>${esc(plan.gate)}</p></section>
-    ${a.previewView?btn('Open sample workflow','data-action="plan-preview" data-destination="'+esc(a.previewView)+'"'):btn('Back to workspace','data-action="close-dialog"','')}`);
+    ${a.previewView?btn('Open sample workflow','data-action="plan-preview" data-destination="'+esc(a.previewView)+'"'):btn('Back to workspace','data-action="close-dialog"','','secondary')}`);
+}
+// Each capability opens a dedicated sample screen; no planned module becomes live.
+const currentArea=()=>(dashboardAreas[store.role]||[]).find(a=>a.id===capabilityId);
+const currentSample=()=>capabilitySamples[store.role]?.[capabilityId];
+function openCapability(id){
+  const area=(dashboardAreas[store.role]||[]).find(a=>a.id===id);
+  if(!area||!capabilitySamples[store.role]?.[id])throw new Error('Sample area is unavailable.');
+  dialogOpener=null;if(dialog.open)dialog.close();
+  capabilityId=id;capRecordId=null;capFilter='all';capSearch='';view='capability';render();focusPage();
+}
+function capState(record){
+  return `<span class="cap-state ${record.status==='reviewed'?'cap-done':'cap-ready'}">${icon(record.status==='reviewed'?'check':'clock')}${record.status==='reviewed'?'Sample reviewed':'Awaiting review'}</span>`;
+}
+function capRecordCard(r,a){
+  return `<button class="cap-record" data-cap-record="${esc(r.id)}"><span class="service-icon green">${icon(a.icon)}</span><span class="cap-record-info"><strong>${esc(r.title)}</strong><small>${esc(r.subtitle)}</small></span>${capState(r)}${icon('chevron','chevron')}</button>`;
+}
+function capabilityPage(){
+  const a=currentArea(),spec=currentSample();if(!a||!spec)return home();
+  const all=capabilityStore.list(store.role,a.id),ready=all.filter(r=>r.status==='ready').length,reviewed=all.length-ready;
+  const term=capSearch.trim().toLowerCase();
+  const filtered=all.filter(r=>(capFilter==='all'||r.status===capFilter)&&[r.title,r.subtitle,r.id,...r.details.flat()].some(t=>t.toLowerCase().includes(term)));
+  const module=modules.find(m=>m.id===a.serviceId);
+  return `<section class="cap-page"><button class="back-btn" data-action="cap-home">${icon('back')} Dashboard</button>
+    <header class="page-heading cap-heading"><div><h1>${esc(a.title)}</h1><p>${esc(roleName())} workspace · Nearby ${esc(module.name)}</p></div><span class="workspace-sample">${icon('info')} Demo records only</span></header>
+    <div class="cap-overview"><div class="cap-overview-copy"><span class="service-icon ${module.tone}">${icon(a.icon)}</span><div><h2>${esc(spec.kind)} workspace</h2><p>${esc(a.summary)}</p></div></div><button class="text-btn cap-plan-link" data-area="${esc(a.id)}">View service concept ${icon('arrow')}</button></div>
+    <div class="cap-metrics"><article><span>Sample records</span><strong>${all.length}</strong></article><article><span>Awaiting review</span><strong>${ready}</strong></article><article><span>Sample reviewed</span><strong>${reviewed}</strong></article></div>
+    <div class="cap-columns"><section class="role-panel cap-list"><div class="role-panel-heading"><div><h2>${esc(spec.kind)} records</h2><p>Review illustrative records</p></div><button class="text-btn" data-action="cap-reset">Reset sample</button></div>
+    <div class="cap-toolbar"><div class="tabs" role="group" aria-label="Filter sample records">${[['all','All'],['ready','To review'],['reviewed','Reviewed']].map(([id,label])=>`<button data-cap-filter="${id}" aria-pressed="${capFilter===id}" class="${capFilter===id?'chosen':''}">${label}</button>`).join('')}</div><form class="search-form" id="cap-search-form" role="search">${icon('search')}<input name="search" value="${esc(capSearch)}" placeholder="Search sample records" aria-label="Search sample records"><button class="text-btn" type="submit">Search</button></form></div>
+    <p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'record':'records'}</p>
+    ${filtered.length?filtered.map(r=>capRecordCard(r,a)).join(''):`<div class="role-empty"><span class="service-icon sand">${icon('search')}</span><h3>No matching sample records</h3><p>Clear your search or filter.</p>${btn('Clear filters','data-action="cap-clear"','','secondary')}</div>`}
+    </section><aside class="role-panel cap-aside"><div class="role-panel-heading"><div><h2>Planned capabilities</h2><p>Design scope · not operational</p></div><span class="service-icon sand">${icon('info')}</span></div>${planList(a.tasks,true)}<div class="cap-notice">${icon('shield')}<p>Changes are local to this browser session. No payment, real record, verification or service is created.</p></div></aside></div>
+  </section>`;
+}
+function capabilityDetail(){
+  const a=currentArea(),spec=currentSample();if(!a||!spec)return home();
+  const r=capabilityStore.get(store.role,a.id,capRecordId);
+  const done=r.status==='reviewed';
+  return `<section class="cap-page"><button class="back-btn" data-action="cap-list-back">${icon('back')} ${esc(a.title)}</button>
+    <header class="page-heading cap-heading"><div><h1>${esc(r.title)}</h1><p>${esc(r.id)} · ${esc(r.subtitle)}</p></div>${capState(r)}</header>
+    <div class="cap-columns"><section class="role-panel cap-details"><div class="role-panel-heading"><div><h2>${esc(spec.kind)} details</h2><p>Fictional example · no real record</p></div><span class="service-icon green">${icon(a.icon)}</span></div><dl class="record-fields">${r.details.map(([name,value])=>`<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="cap-detail-progress"><h2>Sample review progress</h2><ol class="timeline role-timeline"><li class="complete"><span class="timeline-node">${icon('check')}</span><div><strong>Sample record prepared</strong><small>Illustrative details available</small></div></li><li class="${done?'complete':'now'}" ${done?'':'aria-current="step"'}><span class="timeline-node">${done?icon('check'):'2'}</span><div><strong>${done?'Sample review recorded':'Review sample details'}</strong><small>${done?'Local session only':'No real action or approval'}</small></div></li></ol></div></section>
+    <aside class="role-panel cap-aside"><div class="role-panel-heading"><div><h2>${done?'Review complete':'Review and confirm'}</h2><p>Sample workflow</p></div><span class="service-icon green">${icon(done?'check':'shield')}</span></div><p class="cap-review-text">${esc(done?spec.outcome:spec.review)}</p>
+    ${done?btn('Back to sample records','data-action="cap-list-back"','arrow','secondary'):btn(spec.action,'data-action="cap-review"','arrow','primary')}
+    <div class="cap-notice">${icon('info')}<p>Only the sample review status changes. No real operation is performed.</p></div></aside></div></section>`;
+}
+function openCapReview(){
+  const a=currentArea(),spec=currentSample();if(!a||!spec)throw new Error('Sample area unavailable.');
+  const record=capabilityStore.get(store.role,a.id,capRecordId);
+  if(record.status!=='ready')throw new Error('This example has already been reviewed.');
+  planDialog(`<header class="plan-heading"><span class="service-icon green">${icon(a.icon)}</span><span class="area-state area-sample">Sample only</span><h2 id="dialog-title">${esc(spec.action)}</h2><p id="dialog-description">${esc(record.title)}. ${esc(spec.review)}</p></header><div class="plan-gate"><h3>Local example only</h3><p>${esc(spec.outcome)}</p></div>${btn('Confirm sample review','data-action="cap-confirm"','check')}${btn('Cancel','data-action="close-dialog"','','secondary')}`);
 }
 function announceResults(){announce($('#result-count')?.textContent||'Results updated.');}
 function renderResults(nextFocus){render();focusControl(nextFocus);announceResults();}
@@ -317,6 +371,8 @@ document.addEventListener('submit',e=>{
     e.preventDefault();safeDo(()=>{saveRoute(e.target);quote=store.quote(route);quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
   }else if(e.target.id==='role-search-form'){
     e.preventDefault();roleSearch=String(new FormData(e.target).get('search')||'');renderResults('#role-search-form input');
+  }else if(e.target.id==='cap-search-form'){
+    e.preventDefault();capSearch=String(new FormData(e.target).get('search')||'');renderResults('#cap-search-form input');
   }else if(e.target.id==='search-form'){
     e.preventDefault();searchText=new FormData(e.target).get('search')||'';renderResults('#search-form input');
   }
@@ -328,6 +384,8 @@ document.addEventListener('click',e=>{
   if(d.view){navigate(d.view,d.reset==='true');return;}
   if(d.module){openModule(d.module);return;}
   if(d.area){openArea(d.area);return;}
+  if(d.capRecord){safeDo(()=>{capabilityStore.get(store.role,capabilityId,d.capRecord);capRecordId=d.capRecord;view='capability-detail';render();focusPage();});return;}
+  if(d.capFilter){capFilter=d.capFilter;renderResults('[data-cap-filter="'+CSS.escape(d.capFilter)+'"]');return;}
   if(d.workRecord){safeDo(()=>{if(!roleWorkspaceStore.get(store.role,d.workRecord))throw new Error('Sample record not found.');roleReturnView=view==='role-detail'?'role-queue':view;roleRecordId=d.workRecord;view='role-detail';render();focusPage();});return;}
   if(d.workFilter){roleQueueFilter=d.workFilter;renderResults('[data-work-filter="'+CSS.escape(d.workFilter)+'"]');return;}
   if(d.booking){activeBooking=d.booking;view='activity';render();focusPage();return;}
@@ -335,6 +393,13 @@ document.addEventListener('click',e=>{
   if(!d.action)return;
   safeDo(()=>{
     switch(d.action){
+      case 'cap-open':openCapability(d.id);break;
+      case 'cap-home':{const id=capabilityId;navigate('home');focusControl('[data-area="'+CSS.escape(id)+'"]');break;}
+      case 'cap-list-back':{const id=capRecordId;view='capability';render();focusControl('[data-cap-record="'+CSS.escape(id)+'"]');break;}
+      case 'cap-clear':capFilter='all';capSearch='';renderResults('#cap-search-form input');break;
+      case 'cap-reset':capabilityStore.reset(store.role,capabilityId);capFilter='all';capSearch='';render();focusControl('[data-action=cap-reset]');notify('Sample records reset.');break;
+      case 'cap-review':openCapReview();break;
+      case 'cap-confirm':{const a=currentArea(),spec=currentSample();capabilityStore.review(store.role,a.id,capRecordId);dialogOpener=null;dialog.close();render();focusPage();notify(spec.outcome);break;}
       case 'role-clear':roleQueueFilter='all';roleSearch='';renderResults('#role-search-form input');break;
       case 'role-back':{const id=roleRecordId;const previous=roleReturnView;navigate(previous,false,true);if($('[data-work-record="'+CSS.escape(id)+'"]'))focusControl('[data-work-record="'+CSS.escape(id)+'"]');break;}
       case 'role-advance':{const r=roleWorkspaceStore.advance(store.role,d.id,Number(d.stage));render();focusControl('[data-action=role-advance]');notify('Sample status: '+r.status+'. No real action occurred.');break;}
