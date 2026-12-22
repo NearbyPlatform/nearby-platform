@@ -73,9 +73,57 @@ try{
   await click('[data-module="market"]');await visible('This service is not live.');await click('[data-action="close-dialog"]');
   await click('#desktop-nav [data-view="account"]');await click('label.role-option:has(input[value="rider"])');await click('[data-action="switch-role"]');
   await visible('Rider workspace');
+  assert.equal(await exec('return document.querySelectorAll(".role-metric").length'),3);
+  await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'rider notice dismissed');
+  await shot('nearby-rider-desktop');
+  const rolesToTest=[
+    ['rider','Rider workspace','JOB-3101','Accepted'],
+    ['owner','Vehicle owner workspace','VEH-4101','Inspection recorded'],
+    ['outlet','Space partner workspace','SPC-5101','In storage'],
+    ['carrier','Carrier workspace','DSP-6101','Reviewed'],
+    ['transport_partner','Transport partner workspace','TRN-7101','Manifest reviewed'],
+    ['administrator','Administration workspace','REV-8101','Under review'],
+    ['merchant','Merchant workspace','ORD-2041','Preparing']
+  ];
+  const assertNoOverflow=async label=>assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,label+' must not overflow');
+  const selectRole=async(role,nav='desktop')=>{await click('#'+nav+'-nav [data-view="account"]');await click('label.role-option:has(input[value="'+role+'"])');await click('[data-action="switch-role"]');};
+  for(const [role,title,id,next] of rolesToTest){
+    if(role!=='rider')await selectRole(role);
+    await visible(title);await assertNoOverflow(title);
+    assert.equal(await exec('return document.querySelectorAll(".role-metric").length'),3);
+    await click('#desktop-nav [data-view="role-queue"]');
+    await click('[data-work-filter="new"]');
+    assert.equal(await exec('return document.querySelectorAll(".role-record").length'),1);
+    await click('[data-work-record="'+id+'"]');await visible('Workflow progress');
+    await click('[data-action="role-advance"]');
+    assert.equal(await exec('return document.querySelector(".role-heading .role-state").textContent.trim()'),next);
+    for(let j=0;j<4&&await exec(`return !!document.querySelector('[data-action="role-advance"]')`);j++)await click('[data-action="role-advance"]');
+    await visible('Workflow complete');
+    await assertNoOverflow(title+' detail');
+    await click('[data-view="role-queue"]');
+    await click('[data-work-filter="complete"]');
+    assert.equal(await exec(`return !!document.querySelector('[data-work-record="${id}"]')`),true);
+    const search=await element('#role-search-form input');
+    await wd('/session/'+session+'/element/'+search+'/value','POST',{text:'no-record-999'});
+    await click('#role-search-form button');await visible('No matching sample records');
+    await click('[data-action="role-clear"]');
+    await click('#desktop-nav [data-view="home"]');await visible(title);
+    if(role==='administrator'){
+      await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'admin notice dismissed');await shot('nearby-admin-desktop');
+      await click('#desktop-nav [data-view="explore"]');await visible('Module registry');
+      assert.equal(await exec('return document.querySelectorAll(".service-card").length'),12);
+    }
+    if(role==='merchant'){await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'merchant notice dismissed');await shot('nearby-merchant-desktop');}
+  }
   // Change viewport using the W3C WebDriver window rect endpoint; page is responsive.
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
-  await click('#mobile-nav [data-view="account"]');await click('label.role-option:has(input[value="customer"])');await click('[data-action="switch-role"]');
+  await selectRole('rider','mobile');await visible('Rider workspace');await assertNoOverflow('Mobile rider');
+  await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile rider notice dismissed');await shot('nearby-rider-mobile');
+  await click('#mobile-nav [data-view="role-queue"]');await click('[data-work-record="JOB-3101"]');await visible('Workflow progress');await assertNoOverflow('Mobile role detail');
+  await shot('nearby-rider-detail-mobile');
+  await selectRole('administrator','mobile');await visible('Administration workspace');await assertNoOverflow('Mobile admin');
+  await waitFor(()=>exec('return document.querySelector("#feedback").hidden'),'mobile admin notice dismissed');await shot('nearby-admin-mobile');
+  await selectRole('customer','mobile');
   await visible('Good to see you.');
   assert.equal(await exec('return document.documentElement.scrollWidth <= innerWidth'),true,'Mobile viewport must not overflow');
   assert.equal(await exec('return getComputedStyle(document.querySelector("#mobile-nav")).display !== "none"'),true);
@@ -92,11 +140,14 @@ try{
   const typeCode=async code=>wd('/session/'+session+'/element/'+await element('#demo-code')+'/value','POST',{text:code});
   await typeCode('123456');await click('#demo-code-form button[type=submit]');await visible('That is not the sample code');
   await typeCode('246810');await click('#demo-code-form button[type=submit]');
-  await visible('Good to see you, Ada.');
+  await visible('Merchant workspace');
+  await assertNoOverflow('Mobile merchant');await shot('nearby-merchant-mobile');
+  await click('#mobile-nav [data-view="send"]');await visible('Where are we sending it?');
+  await click('#mobile-nav [data-view="role-queue"]');await visible('Orders');await assertNoOverflow('Mobile orders');
   assert.equal(await exec('return document.querySelector("#header-role").textContent'),'Merchant');
   await click('#mobile-nav [data-view="account"]');await visible('Ada · Demo account');await shot('nearby-account-mobile');
   await click('[data-entry="exit"]');await visible('Your world.');
-  console.log('Browser smoke passed: onboarding, sample-code validation, account, desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching and no horizontal overflow.');
+  console.log('Browser smoke passed: onboarding, sample-code validation, account, desktop and mobile dashboard, quote, review, booking, tracking, module dialog, role switching all role workspaces and simulated transitions, search/empty states, module registry and no horizontal overflow.');
 }finally{
   if(session)await wd('/session/'+session,'DELETE').catch(()=>{});
   driver.kill();

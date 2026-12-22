@@ -8,7 +8,7 @@ for (const name of ['courier.jpg','merchant.jpg','brand-reference.jpg']) {
   css=css.replaceAll("url('./"+name+"')","url('data:image/jpeg;base64,"+photo+"')");
 }
 const clean=source=>source.replace(/^import\s+[^\n]+\n/gm,'').replace(/^export\s+/gm,'');
-const script=['preview-data.js','icons.js','app.js'].map(name=>clean(read(name))).join('\n');
+const script=['preview-data.js','role-workspaces.js','icons.js','app.js'].map(name=>clean(read(name))).join('\n');
 const html=read('index.html')
   .replace('<link rel="stylesheet" href="./styles.css">','<style>'+css+'</style>')
   .replace('<script type="module" src="./app.js"></script>','<script type="module">'+script.replace(/<\/script/gi,'<\\/script')+'</script>');

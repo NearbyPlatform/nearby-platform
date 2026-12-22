@@ -1,25 +1,33 @@
-# Nearby UI direction — v0.2 review
+# Nearby UI direction — role-based design review
 
 ## Decision
-Prioritize the user experience and visual identity before backend integration. The responsive browser design is a review prototype, not the final Flutter app or live product. Supabase, real authentication and live providers are intentionally disconnected from this front end. No user data is collected.
+Prioritize user experience and visual acceptance before real service integration. This responsive browser prototype is not the final native application or production software. Supabase, real authentication, live providers and financial services are disconnected from the UI. No personal details are required.
 
-## Provisional visual identity
-- Forest #173e32, lime #d6f480, off-white #f5f6f1, legible dark type and soft module accents.
-- Wordmark: lowercase nearby. with a compact green n mark. This is a provisional design decision; obtain owner approval and brand trademark clearance before release.
-- Consistent 10–24px corner radii, restrained shadows, icon-first navigation, 44+ px primary actions and visible focus states.
-- Original generated Nigerian courier photography is illustrative brand material, not a live Nearby staff image.
+## Brand
+See [brand identity](brand-identity.md) for the supplied Nearby teal/orange mark, colour palette and approval requirements. The shared design system provides responsive navigation, visible focus, readable typography, warm neutral surfaces, and Nigerian lifestyle photography (illustrative, not actual staff). Final vector brand assets and native app icons remain future deliverables.
 
-## Navigation
-Desktop sidebar and mobile bottom tabs: Home, Send, Activity, Explore, Account.
-The first complete customer flow is route/parcel → provider comparison → review → confirmation → shipment timeline.
-Explore lists all 12 modules with explicit coming-soon status. Account offers 8 role previews; non-customer partner/admin workspaces are concept panels only.
+## Principal workspaces
 
-## Prototype review
-1. Open the responsive web app or run npm run preview:export and open dist/Nearby_UI_Preview.html in a modern browser.
-2. Check wordmark, typography, palette, mobile hierarchy, parcel controls and photography.
-3. Complete a sample booking, verify breakdown and tracking, check filters and the sample tracking shortcut.
-4. Explore coming-soon modules and partner role views.
-5. Review touch/keyboard focus, accessibility, loading/empty/error states, and mobile/desktop browser smoke evidence.
+| Role | Sample journey |
+| --- | --- |
+| Customer | Route/parcel → compare delivery options → price review → confirm sample booking → tracking timeline. |
+| Merchant | Order queue → prepare → ready for collection → sample handover; separate local parcel booking and shipment activity. |
+| Rider | Assigned job → accept → record sample pickup → record sample delivery. |
+| Vehicle owner | Registration draft → sample inspection → conceptual agreement review → sample handover. |
+| Outlet / space | Expected parcel → intake → prepare collection → simulated release. |
+| Carrier | Dispatch request → review → assign → completion. |
+| Transport partner | Manifest draft → review → sample departure → sample arrival. |
+| Administrator | Sample partner review → start review → close review; module registry and financial readiness concept. |
 
-## Next steps after visual approval
-Refine sign-up/onboarding, profile, address and consent flows; design more detailed merchant/rider/outlet operations; mature component library and approved brand assets; implement Flutter/Next/Nest strategy; then connect authentication and persistent services without changing agreed journeys. Do not represent sample quotes, tracking or coming-soon services as real operations.
+Each role uses a dedicated home, role-based shell navigation, metrics derived from synthetic records, searchable/filterable queues, record details, ordered workflow stages, empty results and completed history. The customer journey and merchant's manual delivery booking retain their previous local behavior. Changing workspace or refreshing clears the local session.
+
+The module lifecycle is unchanged: Logistics is the interactive customer preview and eleven module entries are Coming Soon. Partner workflow simulations do **not** activate these services.
+
+## Review and acceptance
+- Switch workspace in Account and inspect the role-specific home, queue, record details, action, and history.
+- Verify mobile and desktop responsive layouts, search/filter behavior, status/metric updates and completion.
+- Inspect visual clarity, keyboard focus, physical phone testing, contrast and stakeholder approval before connecting live services.
+- Use GitHub Pages or the offline export. Check current GitHub Actions results for actual browser evidence, not just source code.
+
+## Integration gate
+No genuine identity checks, rider availability, carrier dispatch, partner approval, parcel release, signed agreement, payment, settlement, or delivered shipment is represented by these sample records. Production workflows require authenticated and authorized backend logic, verified partners, persistent transactions, security and operational approvals.
