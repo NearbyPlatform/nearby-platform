@@ -4,16 +4,10 @@
   "buildCommand": "npm run build:hosted",
   "outputDirectory": "dist/hosted",
   "functions": {
-    "api/nearby.js": {
+    "api/v1/database/dispatch.js": {
       "maxDuration": 30
     }
   },
-  "rewrites": [
-    {
-      "source": "/api/v1/database/:path*",
-      "destination": "/api/nearby?nearby_route=:path*"
-    }
-  ],
   "headers": [
     {
       "source": "/(.*)",

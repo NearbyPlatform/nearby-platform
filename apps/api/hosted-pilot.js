@@ -25,9 +25,13 @@ function originFor(value) {
 }
 function routeFor(url) {
   let route;
-  if (url.pathname.startsWith(base) && !url.search) route = url.pathname.slice(base.length);
-  else if (url.pathname === '/api/nearby' && [...url.searchParams.keys()].join(',') === 'nearby_route') {
+  const keys = [...url.searchParams.keys()];
+  // A real file-based function inside the cookie scope avoids Vercel wildcard
+  // rewrite semantics entirely. Require a single, exact, allowlisted selector.
+  if (url.pathname === base + 'dispatch' && keys.length === 1 && keys[0] === 'nearby_route') {
     route = url.searchParams.get('nearby_route');
+  } else if (url.pathname.startsWith(base) && !url.search) {
+    route = url.pathname.slice(base.length);
   }
   if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|shipments\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;

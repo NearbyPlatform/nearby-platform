@@ -105,7 +105,7 @@ try{
       }
       return response;
     };
-    return createConnectedPreviewStore({base:hostedBase,pilot:true,database:true,fetcher});
+    return createConnectedPreviewStore({base:hostedBase,pilot:true,database:true,hosted:true,fetcher});
   }
   const hostedCustomer=hostedClient(), hostedRider=hostedClient(), hostedHub=hostedClient();
   await Promise.all([hostedCustomer.setRole('customer',accounts.customer),hostedRider.setRole('rider',accounts.rider),hostedHub.setRole('outlet',accounts.outlet)]);

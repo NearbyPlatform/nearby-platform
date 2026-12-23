@@ -42,10 +42,10 @@ test('approved origin, exact routes, HTTP methods and request validation are man
   for (const r of [
     request('demo/session'), request('login'), request('availability?mode=demo'),
     request(origin + '/api/v1/demo/session', { absolute: true }),
-    request(origin + '/api/nearby?nearby_route=availability&nearby_route=session', { absolute: true }),
-    request(origin + '/api/nearby?nearby_route=../demo/session', { absolute: true }),
+    request(base + '/dispatch?nearby_route=availability&nearby_route=session', { absolute: true }),
+    request(base + '/dispatch?nearby_route=../demo/session', { absolute: true }),
   ]) assert.equal((await h(r)).status, 404);
-  const availability = await h(request(origin + '/api/nearby?nearby_route=availability', { absolute: true }));
+  const availability = await h(request(base + '/dispatch?nearby_route=availability', { absolute: true }));
   assert.equal(availability.status, 200);
   assert.equal(availability.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await availability.json(), { mode: 'database_pilot', ready: true });
@@ -56,6 +56,15 @@ test('approved origin, exact routes, HTTP methods and request validation are man
   assert.equal((await h(new Request(base + '/login', { method: 'POST', body: stream, duplex: 'half', headers: { Origin: origin, 'Content-Type': 'application/json' } }))).status, 413);
 });
 
+test('file-based dispatcher is inside the cookie scope and rejects route override or duplicate query', async () => {
+  const h = createHostedPilotHandler({ env: { ...env, NEARBY_HOSTED_ENABLE: 'false' }, fetcher: never });
+  assert.deepEqual(await (await h(request('dispatch?nearby_route=availability'))).json(), { mode: 'database_pilot', ready: false });
+  assert.equal((await h(request('dispatch?nearby_route=session'))).status, 503);
+  for (const path of ['availability?nearby_route=session', 'dispatch?nearby_route=availability&nearby_route=availability', 'dispatch?nearby_route=availability&mode=demo', 'dispatch?nearby_route=../demo/session', 'dispatch']) {
+    assert.equal((await h(request(path))).status, 404);
+  }
+  assert.equal((await h(request(origin+'/api/nearby?nearby_route=availability',{absolute:true}))).status,404);
+});
 test('real hosted Web adapter preserves secure cookies, error contract and stateless authorization', async () => {
   const calls = [];
   const transport = async (url, options) => {
@@ -77,14 +86,14 @@ test('real hosted Web adapter preserves secure cookies, error contract and state
   let last, loginResponse;
   const fetcher = async (url, options) => {
     last = await handler(new Request(url, { ...options, headers: { ...options.headers, ...(options.method === 'POST' ? { Origin: origin } : {}), Cookie: [...jar].map(([k,v]) => k + '=' + v).join('; ') } }));
-    if (url.endsWith("/login")) loginResponse = last;
+    if (url.endsWith("nearby_route=login")) loginResponse = last;
     for (const cookie of last.headers.getSetCookie()) {
       const [key,value] = cookie.split(';')[0].split('=');
       if (value) jar.set(key, value); else jar.delete(key);
     }
     return last;
   };
-  const store = createConnectedPreviewStore({ base, pilot: true, database: true, fetcher });
+  const store = createConnectedPreviewStore({ base, pilot: true, database: true, hosted:true, fetcher });
   await assert.rejects(store.setRole('rider', credentials), { code: 'forbidden' });
   assert.equal(jar.size, 0);
   await assert.rejects(store.setRole('customer', { ...credentials, password: 'wrong' }), { code: 'invalid_login' });
