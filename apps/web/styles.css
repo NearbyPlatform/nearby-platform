@@ -1490,3 +1490,71 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 [data-sync-status]::before{content:'';width:8px;height:8px;border-radius:50%;background:#27815b;box-shadow:0 0 0 3px #27815b22}
 [data-sync-status][data-sync-state=stale]{color:#96531c}
 [data-sync-status][data-sync-state=stale]::before{background:#b76829;box-shadow:0 0 0 3px #b7682922}
+
+/* Connected network: compact operational controls, tactile glass, no decorative filler. */
+.network-launch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.network-launch>button,.network-tabs>button{min-width:0;min-height:56px;display:flex;align-items:center;gap:9px;text-align:left;color:#173e36;border:1px solid #ffffffd9;border-radius:18px;padding:13px;background:linear-gradient(140deg,#fffdf9f5,#e7f3ebd9);box-shadow:0 4px 0 #cedeD4,0 9px 18px #144b4014,inset 0 1px 0 #fff;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.network-launch>button>span:nth-child(2){display:grid;gap:4px;min-width:0;flex:1}
+.network-launch strong{font-size:.85rem;overflow-wrap:anywhere}.network-launch small{font-size:.73rem;color:#4f6d61}.network-launch>button>.icon{width:15px;flex:none}
+.network-launch-icon{display:grid;place-items:center;background:#dfeee6;width:34px;height:34px;border-radius:12px;color:#14524b;flex:none}.network-launch-icon .icon{width:20px;height:20px}
+.network-launch>button:active,.network-tabs>button:active,.network-section button:active,.net-job button:active{transform:translateY(3px);box-shadow:0 1px 3px #173c3225}
+.network-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:18px}
+.network-tabs>button{justify-content:center;min-height:48px;padding:10px;font-weight:750;font-size:.82rem;gap:6px}
+.network-tabs>button .icon{width:17px;height:17px;flex:none}
+.network-tabs>button[aria-pressed=true]{background:#14524b;color:white;border-color:#164b42;box-shadow:0 4px 0 #0e3832,inset 0 1px 1px #ffffff40}
+.network-section{display:grid;gap:16px;background:linear-gradient(145deg,#ffffffed,#f3faf5dc);border:1px solid #fff;border-radius:24px;padding:20px;margin:0 0 18px;box-shadow:0 7px 0 #d7e4d9,0 15px 28px #173e3215}
+.network-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.network-section-head h2{font-size:1.28rem;letter-spacing:-.04em;color:var(--portal-accent,#14524b);margin:0 0 4px;line-height:1.25}.network-section-head p{font-size:.83rem;color:#45675a;line-height:1.45;margin:0}.network-section-head>.icon{color:#14524b}
+.network-section-head .btn{min-height:44px}
+.network-fleet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:13px}
+.network-vehicle{display:grid;gap:14px;padding:14px;border:1px solid #d5e4d9;border-radius:18px;background:#ffffffd9;min-width:0}
+.network-vehicle-top{display:flex;align-items:flex-start;flex-wrap:wrap;gap:10px;min-width:0}
+.network-vehicle-top>div{flex:1;min-width:112px}.network-vehicle-top h3{margin:0;color:#17463b;font-size:1rem;overflow-wrap:anywhere}.network-vehicle-top p{font-size:.73rem;color:#527264;margin:4px 0;line-height:1.4;overflow-wrap:anywhere}
+.net-chip{display:inline-flex;align-items:center;gap:6px;font-size:.72rem;padding:6px 9px;border:1px solid #e1e9de;border-radius:999px;font-weight:700;line-height:1.25;max-width:100%;overflow-wrap:anywhere}.net-chip::before{content:'';width:7px;height:7px;flex:none;border-radius:50%;background:currentColor}.net-green{background:#e1f1e6;color:#256646}.net-wait{background:#fff1dc;color:#815018;border-color:#eadbc4}
+.net-capacity{display:grid;gap:5px}.net-capacity strong{font-size:1.45rem;letter-spacing:-.045em;color:#14524b}.net-capacity small{font-size:.77rem;color:#4d665a}.net-capacity progress{width:100%;height:10px;accent-color:#14524b}
+.network-form{display:grid;gap:12px;min-width:0}
+.network-form label,.net-stop-edit label{display:grid;gap:5px;font-size:.82rem;font-weight:700;color:#234b3e}
+.network-form input:not([type=file]),.network-form select,.net-stop-edit input{padding:11px 12px;min-width:0;width:100%;min-height:48px;border:1px solid #b9d4c6;border-radius:13px;background:#fff;color:#173d32;font-size:16px}
+.network-form input[type=file]{width:100%;max-width:100%;min-height:44px;font-size:.8rem;padding:8px;border:1px solid #bfdbcb;border-radius:12px;background:#fff}
+.network-form .btn{min-height:48px}.network-form small,.net-note{font-size:.78rem;color:#456254;line-height:1.5;margin:0}
+.network-form-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.network-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.network-metrics>div{display:grid;gap:8px;padding:13px;border:1px solid #d8e5d9;border-radius:16px;background:#fff;min-width:0}
+.network-metrics span{font-size:.73rem;font-weight:650;color:#48685c;overflow-wrap:anywhere}.network-metrics strong{font-size:1.7rem;color:#14524b;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.network-alerts{display:grid;gap:9px}
+.network-alert{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:13px;border-radius:15px;border:1px solid #dae7dc;background:#fff}
+.network-alert.unread{border-left:4px solid #df8e37;background:#fffaf2}.net-alert-icon{display:grid;place-items:center;width:32px;height:32px;color:#14524b;background:#e1efe7;border-radius:10px;flex:none}.net-alert-icon .icon{width:18px;height:18px}
+.network-alert>div{flex:1;min-width:150px}.network-alert h3{font-size:.9rem;color:#173f34;margin:0 0 4px}.network-alert p{font-size:.7rem;overflow-wrap:anywhere;margin:0;color:#4c6b5c}.network-alert small{font-size:.72rem;color:#4c6b5c}
+.network-alert .btn{min-height:44px}
+.net-wallet{border-radius:22px;background:linear-gradient(145deg,#103f3b,#1d6655);padding:20px;color:#fff;box-shadow:0 5px 0 #0d3830,inset 0 1px 0 #ffffff35}
+.net-wallet>span{font-size:.85rem;color:#d9f8eb}.net-wallet h2{font-size:clamp(1.7rem,5.8vw,2.4rem);letter-spacing:-.05em;margin:7px 0 16px;overflow-wrap:anywhere;color:#fff}
+.net-wallet-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.net-wallet-grid>div{display:grid;gap:5px;background:#ffffff16;border:1px solid #ffffff2e;padding:12px;border-radius:14px;min-width:0}.net-wallet-grid small{font-size:.73rem;color:#d9f8eb}.net-wallet-grid strong{font-size:1.03rem;overflow-wrap:anywhere}
+.net-wallet p{margin:13px 0 0;font-size:.75rem;color:#daf1e6}
+.network-ledger-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px;border:1px solid #d8e7dc;border-radius:15px;background:white;align-items:center;min-width:0}.network-ledger-row>div{display:grid;gap:4px}.network-ledger-row>div strong{font-size:.78rem;overflow-wrap:anywhere}.network-ledger-row>strong{font-size:1rem;color:#14524b}.network-ledger-row small{font-size:.74rem;color:#526c5f}.network-ledger-row details{grid-column:1/-1}.network-ledger-row summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:#14524b;font-weight:700}.network-ledger-row details p{display:flex;justify-content:space-between;font-size:.82rem;margin:6px 0}
+.net-job{display:grid;gap:10px;border-top:1px solid #dae7de;padding-top:11px;min-width:0}
+.net-job-states{display:flex;flex-wrap:wrap;gap:5px}
+.net-job-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:9px}
+.net-job-buttons .btn{min-height:46px;font-size:.77rem;white-space:normal;line-height:1.25;overflow-wrap:anywhere}.net-job-buttons .btn .icon{flex:none}
+.net-pin{font-size:clamp(2rem,8vw,3.3rem);font-variant-numeric:tabular-nums;font-weight:850;letter-spacing:.16em;color:#14524b;text-align:center;border:1px solid #c6ded0;background:#eff7ef;border-radius:18px;padding:21px 5px;margin:10px 0 16px}
+.network-qr{display:block;max-width:220px;width:100%;height:auto;margin:8px auto;background:#fff;border-radius:15px;shape-rendering:crispEdges;border:1px solid #d0e0d4}.net-reference{text-align:center;overflow-wrap:anywhere;font-size:.82rem;font-weight:750;color:#234b3e;margin:9px 0 18px}
+.network-dialog-map{min-width:0;display:grid;gap:8px;margin-bottom:12px}
+.network-dialog-map .map-surface{min-height:235px}
+.net-stops{display:grid;gap:8px;padding:10px 12px;border:1px solid #dae8df;background:#ffffffc7;border-radius:13px}
+.net-stops>div{display:grid;gap:4px}.net-stops strong{font-size:.82rem;color:#174638;overflow-wrap:anywhere}.net-stops small{font-size:.74rem;color:#4a6a5d}
+.net-stops-field{padding:12px;border:1px solid #cde1d2;border-radius:16px;min-width:0;display:grid;gap:12px;background:#f5faf5}
+.net-stops-field legend{font-size:.86rem;font-weight:780;color:#234b3d;padding:0 5px}.net-toggle{display:flex;align-items:center;gap:9px;min-height:44px;font-size:.81rem;font-weight:700;color:#235143;cursor:pointer}.net-toggle input{accent-color:#14524b;width:24px;height:24px;flex:none}
+#network-stop-fields:not([hidden]){display:grid;gap:13px}.net-stop-edit{display:grid;gap:9px;min-width:0;border-top:1px solid #d6e8d9;padding-top:13px;color:#234b3e}
+.net-coordinate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.net-stop-edit .btn{min-height:44px}
+.network-section button:focus-visible,.network-tabs button:focus-visible,.network-launch button:focus-visible,.net-job button:focus-visible{outline:3px solid #dc8b33;outline-offset:3px}
+@media(max-width:740px){
+ .network-launch{grid-template-columns:1fr 1fr;gap:9px}
+ .network-launch>button:first-child{grid-column:1/-1}.network-launch>button{padding:10px;min-height:56px;border-radius:15px}
+ .network-launch>button:not(:first-child)>.icon{display:none}.network-launch-icon{width:30px;height:30px}
+ .network-launch strong{font-size:.81rem}.network-launch small{font-size:.7rem}
+ .network-section{padding:13px;gap:13px;border-radius:21px}.network-tabs>button{font-size:.76rem;flex-direction:column;gap:4px}
+ .net-job-buttons{grid-template-columns:1fr 1fr}.net-job-buttons .btn.primary{grid-column:1/-1}
+ .network-alert>div{min-width:120px}.network-alert .btn{width:100%}.network-form-actions .btn{min-width:0;font-size:.8rem}
+}
+@media(prefers-reduced-motion:reduce){.network-launch button,.network-tabs button,.network-section button,.net-job button{transition:none;transform:none!important}}
+@media(prefers-reduced-transparency:reduce){.network-launch button,.network-tabs button,.network-section,.net-stops{background:#fff;box-shadow:none}}
+@media(forced-colors:active){.network-launch button,.network-tabs button,.network-section,.net-wallet,.net-chip,.net-job,.network-vehicle,.net-stops-field{background:Canvas!important;color:CanvasText!important;border:1px solid CanvasText;box-shadow:none!important}}

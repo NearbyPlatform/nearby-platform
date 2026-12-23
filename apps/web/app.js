@@ -1,14 +1,14 @@
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
-import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync } from './connected-operations.js';
+import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, trackingQrMatrix, networkMoneySummary } from './connected-operations.js';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
 import { capabilitySamples, createCapabilityStore } from './capability-samples.js';
-import { defaultLocationPair, getSamplePoint, searchSamplePoints, buildSampleRoute, sampleMapUrl } from './location-preview.js';
+import { defaultLocationPair, getSamplePoint, samplePoints, searchSamplePoints, buildSampleRoute, sampleMapUrl } from './location-preview.js';
 import { REVIEW_DEVICES, REVIEW_CHECKS, createDeviceReview, reviewSummary } from './device-review.js';
-import { mapScene, ensureInteractiveMap, mountInteractiveMap, pruneInteractiveMaps } from './map-provider.js?v=map-default-v1';
+import { mapScene, sampleAnchor, ensureInteractiveMap, mountInteractiveMap, pruneInteractiveMaps } from './map-provider.js?v=map-default-v1';
 
 const $=selector=>document.querySelector(selector);
 const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedback');
@@ -123,10 +123,10 @@ function entryScreen(){
 function showEntry(stage){
   entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
-function resetOperations(){autoSync?.stop();autoSync=null;syncLastKey='';syncDeferred=false;operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
+function resetOperations(){proofDraft=null;stopDraft={enabled:false,pickup:null,dropoff:null};autoSync?.stop();autoSync=null;syncLastKey='';syncDeferred=false;operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
 async function loadOperations(){
   if(!databaseMode)return;
-  try{operationsSnapshot=await store.operations();operationsError='';operationsSynced=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});syncLastKey=JSON.stringify(operationsSnapshot);}
+  try{operationsSnapshot=await store.operations();if(Array.isArray(operationsSnapshot.shipments)){store.acceptShipments(operationsSnapshot.shipments);if(['rider','outlet'].includes(store.role))pilotAssigned=operationsSnapshot.shipments;}operationsError='';operationsSynced=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});syncLastKey=JSON.stringify(operationsSnapshot);}
   catch(error){operationsError=error.message||'Unable to refresh connected operations.';}
 }
 async function refreshConnected(){
@@ -139,6 +139,7 @@ function syncSurfaceActive(){
     && !document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
 }
 function showSyncStatus(){
+  if(operationsError)for(const b of document.querySelectorAll('.ops-card [data-action=ops-advance],.ops-card [data-action=ops-handoff],.ops-card [data-action=network-allocate],.ops-card [data-action=network-receive],.ops-card [data-action=network-release],.ops-card [data-action=network-deliver],.ops-card [data-action=network-settle]'))b.disabled=true;
   for(const label of document.querySelectorAll('[data-sync-status]')){
     label.textContent=operationsError?'Connection interrupted · refresh':operationsSynced?'Auto-sync · '+operationsSynced:'Connecting…';
     label.dataset.syncState=operationsError?'stale':'ok';
@@ -177,7 +178,7 @@ function startOperationSync(){
     },
     onError:error=>{
       if(['session_required','forbidden'].includes(error.code)){const oldRole=store.role;resetOperations();store=newStore();pilotAssigned=[];activeBooking=null;quote=null;parcelDraft=emptyParcel();demoRole=oldRole;showEntry('pilot-login');announce('Your session ended. Sign in again.',true);return;}
-      const first=!operationsError;operationsError=error.message||'Unable to synchronize operations.';if(first){renderSyncedWorkspace();announce('Connection interrupted. Shipment data may be outdated.',true);}else showSyncStatus();
+      const first=!operationsError;operationsError=error.message||'Unable to synchronize operations.';if(first){renderSyncedWorkspace();showSyncStatus();announce('Connection interrupted. Shipment data may be outdated.',true);}else showSyncStatus();
     }
   });
   autoSync.start();
@@ -189,7 +190,7 @@ async function enterWorkspace(profile,accessCode,restored=false){
   if(!restored)await store.setRole(profile?demoRole:'customer',accessCode);
   pilotAssigned=pilotMode&&['rider','outlet'].includes(store.role)?await store.assigned():[];
   resetOperations();await loadOperations();
-  demoProfile=profile;resetRoleWorkspace();
+  demoProfile=profile;resetRoleWorkspace();networkTab='work';stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;
   entryStage=null;parcelDraft=emptyParcel();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
   navigate('home');startOperationSync();
 }
@@ -199,13 +200,13 @@ async function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('intro');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){autoSync?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
+  if(action==='exit'){stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;autoSync?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
   if(['welcome','intro','verify'].includes(action)){if(action==='welcome')entryMode='register';showEntry(action);}
 }
 
 function renderNav(){
   const nav=activeNav();let active=view==='role-detail'?roleReturnView:view;
-  if(['capability','capability-detail'].includes(active))active='home';
+  if(['capability','capability-detail','network'].includes(active))active='home';
   if(store.role==='merchant'&&active==='role-history')active='role-queue';
   if(store.role==='merchant'&&active==='explore')active='home';
   const items=nav.map(([id,label,glyph])=>`<button class="nav-link ${id===active?'active':''}" data-view="${id}" aria-label="${esc(label)}" ${id===active?'aria-current="page"':''}>${icon(glyph)}<span>${id==='send'?'Send parcel':label}</span></button>`).join('');
@@ -226,7 +227,7 @@ function navigate(next,reset=false,preserveFilters=false){
   if(next==='send'&&!canBook()){notify('Choose the customer or merchant workspace to send a sample parcel.',true);next='account';}
   if(!preserveFilters&&['role-queue','role-history'].includes(next)){roleQueueFilter='all';roleSearch='';}
   if(databaseMode&&view!==next&&['home','activity','role-queue','role-history'].includes(next)){operationsFilter='all';operationsSearch='';}
-  if(reset&&next==='send'){step=1;quote=null;selected=null;bookingKey=null;quoteProblem='';}
+  if(reset&&next==='send'){stopDraft={enabled:false,pickup:null,dropoff:null};step=1;quote=null;selected=null;bookingKey=null;quoteProblem='';}
   if(next==='activity'){activeBooking=null;filter='all';searchText='';}
   view=next;render();
   focusPage();
@@ -235,7 +236,10 @@ function btn(label,attrs='',glyph='arrow',variant='primary'){
   return `<button class="btn ${variant}" ${attrs}>${esc(label)}${glyph?icon(glyph):''}</button>`;
 }
 function pointLabel(p){return p.area+', '+p.city;}
-function selectedRoute(){return buildSampleRoute(route.pickupId,route.dropoffId);}
+function selectedRoute(){
+ if(networkEnabled()&&route.pickupId===route.dropoffId){const point=getSamplePoint(route.pickupId);return {pickup:point,dropoff:point,type:'local',label:'Within city'};}
+ return buildSampleRoute(route.pickupId,route.dropoffId);
+}
 function locationButton(field,point,label){
   return `<button type="button" class="location-field" data-action="pick-location" data-field="${field}" aria-label="${label}: ${esc(point.label)}. Choose example location"><span class="location-pin ${field==='dropoffId'?'dropoff':''}">${field==='pickupId'?'A':'B'}</span><span><small>${label}</small><strong>${esc(pointLabel(point))}</strong><small>${esc(point.region)} · Sample area</small></span>${icon('chevron','chevron')}</button>`;
 }
@@ -247,8 +251,8 @@ function mapProviderFooter(){
 }
 function routeDiagram(r,compact=false){
   if(!r.pickup||!r.dropoff)return '';
-  const url=sampleMapUrl(r.pickup.id,r.dropoff.id);
-  return `<section class="route-map-card ${compact?'map-compact':''}" aria-label="Route map preview"><div class="route-map-heading"><div><h3>${esc(r.label)}</h3><p>${esc(r.pickup.region===r.dropoff.region?r.pickup.region:r.pickup.region+' → '+r.dropoff.region)}</p></div><span class="map-demo-label">Sample</span></div><div class="route-diagram">${mapSurface('route',`data-pickup="${esc(r.pickup.id)}" data-dropoff="${esc(r.dropoff.id)}"`)}<div class="map-legend"><span><i>A</i>Pickup</span><span><i>B</i>Delivery</span></div>${mapProviderFooter()}</div><div class="map-caption"><small>No road route or live distance</small><a class="map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">External directions ${icon('arrow')}</a></div></section>`;
+  const precise=!!r.stops;const url=r.pickup.id===r.dropoff.id?'':sampleMapUrl(r.pickup.id,r.dropoff.id);
+  return `<section class="route-map-card ${compact?'map-compact':''}" aria-label="Route map preview"><div class="route-map-heading"><div><h3>${esc(r.label)}</h3><p>${esc(r.pickup.region===r.dropoff.region?r.pickup.region:r.pickup.region+' → '+r.dropoff.region)}</p></div><span class="map-demo-label">${precise?'Declared pins':'Sample'}</span></div><div class="route-diagram">${mapSurface('route',`data-pickup="${esc(r.pickup.id)}" data-dropoff="${esc(r.dropoff.id)}" ${precise?'data-precise="true" data-stops="'+esc(JSON.stringify(r.stops))+'"':''}`)}<div class="map-legend"><span><i>A</i>Pickup</span><span><i>B</i>Delivery</span></div>${mapProviderFooter()}</div><div class="map-caption"><small>${precise?esc(r.stops.straightLineKm)+' km straight-line · not a road route':'No road route or live distance'}</small>${url&&!precise?'<a class="map-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">External directions '+icon('arrow')+'</a>':''}</div></section>`;
 }
 function parcelFields(){
   const p=parcelDraft;
@@ -297,6 +301,49 @@ async function compressParcelPhoto(file){
   }catch(e){throw Error(e.message==='Choose a smaller photo.'||e.message==='Could not compress this picture. Choose a smaller one.'?e.message:'This image format could not be opened. Try JPEG or PNG.');}
   finally{URL.revokeObjectURL(url);}
 }
+function stopDefault(which){
+ const field=which==='pickup'?'pickupId':'dropoffId',point=getSamplePoint(route[field]),[lng,lat]=sampleAnchor(point.id);
+ return {address:'',lng:String(lng),lat:String(lat)};
+}
+function detailedStops(){
+ if(!networkEnabled())return '';
+ const controls=['pickup','dropoff'].map(which=>{
+   const p=stopDraft[which]||stopDefault(which),label=which==='pickup'?'Pickup':'Delivery';
+   return '<div class="net-stop-edit"><strong>'+label+' address</strong><label>Test address<input name="'+which+'Address" value="'+esc(p.address)+'" maxlength="160" placeholder="Fictional street or depot name"></label><div class="net-coordinate-grid"><label>Latitude<input name="'+which+'Lat" type="number" min="4" max="14" step="any" value="'+esc(p.lat)+'"></label><label>Longitude<input name="'+which+'Lng" type="number" min="2" max="15" step="any" value="'+esc(p.lng)+'"></label></div><button type="button" class="btn secondary" data-action="network-pick-pin" data-id="'+which+'">'+icon('pin')+' Choose '+which+' pin on map</button></div>';
+ }).join('');
+ return '<fieldset class="net-stops-field"><legend>Precise test addresses</legend><label class="net-toggle"><input name="preciseStops" type="checkbox" '+(stopDraft.enabled?'checked':'')+'> Include exact address text and map pins</label><div id="network-stop-fields" '+(stopDraft.enabled?'':'hidden')+'>'+controls+'<p class="net-note">Pins must be close to their selected service areas. Use fictional test addresses only. The straight-line preview is not geocoded road routing or a fare calculation.</p></div></fieldset>';
+}
+function saveStopDraft(form){
+ if(!networkEnabled()||!form?.elements.preciseStops)return;
+ const fd=new FormData(form);stopDraft.enabled=fd.has('preciseStops');
+ for(const key of ['pickup','dropoff'])stopDraft[key]={address:String(fd.get(key+'Address')||''),lng:String(fd.get(key+'Lng')||''),lat:String(fd.get(key+'Lat')||'')};
+}
+function declaredStops(){
+ if(!networkEnabled()||!stopDraft.enabled){
+   if(route.pickupId===route.dropoffId)throw Error('For delivery within one service area, add two different precise test pins.');
+   return null;
+ }
+ const result={};
+ for(const key of ['pickup','dropoff']){
+   const p=stopDraft[key];if(!p?.address.trim()||p.address.trim().length<3||!p.lng.trim()||!p.lat.trim()||!Number.isFinite(Number(p.lng))||!Number.isFinite(Number(p.lat)))throw Error('Enter both test addresses and choose their map pins.');
+   result[key]={address:p.address.trim(),lng:Number(p.lng),lat:Number(p.lat)};
+ }
+ return result;
+}
+function precisePinDialog(which){
+ if(!['pickup','dropoff'].includes(which))return;
+ saveRoute($('#route-form'));stopDraft.enabled=true;pinTarget=which;
+ const p=stopDraft[which]||stopDefault(which);const position={lng:Number(p.lng),lat:Number(p.lat)};
+ networkDialog('Choose '+which+' pin','Tap the map near your selected service area. You can also type the coordinates directly.',
+ '<div class="route-diagram network-dialog-map">'+mapSurface('route','data-network-pin="true" data-precise="true"')+mapProviderFooter()+'</div><form id="network-pin-form" class="network-form"><div class="net-coordinate-grid"><label>Latitude<input name="lat" id="net-pin-lat" type="number" min="4" max="14" step="any" required value="'+esc(position.lat)+'"></label><label>Longitude<input name="lng" id="net-pin-lng" type="number" min="2" max="15" step="any" required value="'+esc(position.lng)+'"></label></div>'+btn('Use this pin','type="submit"','check')+'</form>');
+ const surface=$('[data-network-pin]');
+ const scene=()=>[{id:'pin',number:which==='pickup'?'A':'B',label:'Declared test pin',tone:'selected',coordinates:[Number($('#net-pin-lng').value),Number($('#net-pin-lat').value)],precise:true}];
+ ensureInteractiveMap(surface,scene(),{chooseCoordinate:coords=>{
+   $('#net-pin-lat').value=coords.lat.toFixed(5);$('#net-pin-lng').value=coords.lng.toFixed(5);
+   ensureInteractiveMap(surface,scene());
+ }});
+}
+
 function routeForm(compact=false){
   const r=selectedRoute();
   const controls=`
@@ -304,6 +351,7 @@ function routeForm(compact=false){
     <div class="location-fields route-address-glass"><div class="location-selectors">${locationButton('pickupId',r.pickup,'Pickup address')}${locationButton('dropoffId',r.dropoff,'Delivery address')}</div>
       <button class="swap" type="button" data-action="swap" aria-label="Swap pickup and destination">${icon('swap')}</button></div>
     <input type="hidden" name="pickupId" value="${esc(route.pickupId)}"><input type="hidden" name="dropoffId" value="${esc(route.dropoffId)}">
+    ${detailedStops()}
     <fieldset class="size-options"><legend>Parcel size</legend><div class="size-grid">${sizes.map(s=>`<label class="size-option"><input type="radio" name="parcelType" value="${s.id}" ${s.id===route.parcelType?'checked':''}><span class="size-content">${icon(s.id==='documents'?'box':'package')}<strong>${esc(s.name)}</strong>${compact?'':`<small>${esc(s.detail)}</small>`}</span></label>`).join('')}</div></fieldset>
     ${parcelFields()}
     ${btn('Compare delivery options','type="submit"')}
@@ -313,9 +361,9 @@ function routeForm(compact=false){
 function drawRouteDiagrams(){
   pruneInteractiveMaps();
   document.querySelectorAll('.route-map-surface').forEach(surface=>{
-    if(surface.closest('[hidden]'))return;
+    if(surface.closest('[hidden]')||surface.dataset.networkMap||surface.dataset.networkPin)return;
     const pickup=getSamplePoint(surface.dataset.pickup),dropoff=getSamplePoint(surface.dataset.dropoff);
-    if(pickup&&dropoff)ensureInteractiveMap(surface,mapScene([pickup,dropoff],{pickupId:pickup.id,dropoffId:dropoff.id}));
+    if(pickup&&dropoff){const r={pickup,dropoff,stops:surface.dataset.stops?JSON.parse(surface.dataset.stops):null};ensureInteractiveMap(surface,networkRouteScene(r,null),{connectRoute:!!r.stops});}
   });
   drawPickerDiagram();
 }
@@ -328,12 +376,12 @@ function drawPickerDiagram(){
   const surface=$('.picker-map-surface');
   if(!surface||!dialog.open||!pickerField)return;
   const {displayed}=pickerResults();
-  const opts={activeId:pickerSelection,disabledId:route[pickerField==='pickupId'?'dropoffId':'pickupId']};
+  const opts={activeId:pickerSelection,disabledId:networkEnabled()?null:route[pickerField==='pickupId'?'dropoffId':'pickupId']};
   ensureInteractiveMap(surface,mapScene(displayed,opts),{choosePoint:choosePickerPoint});
 }
 function pickerResultsHtml(){
   const {matching,displayed}=pickerResults();
-  const opposite=route[pickerField==='pickupId'?'dropoffId':'pickupId'];
+  const opposite=networkEnabled()?null:route[pickerField==='pickupId'?'dropoffId':'pickupId'];
   return `<p class="picker-count" role="status">${matching.length} matching example${matching.length===1?'':'s'}${matching.length>displayed.length?' · showing first '+displayed.length:''}</p>${displayed.length?`<div class="picker-results">${displayed.map((p,i)=>`<button type="button" class="picker-result ${pickerSelection===p.id?'selected':''}" data-picker-point="${esc(p.id)}" aria-pressed="${pickerSelection===p.id}" ${p.id===opposite?'disabled':''}><span class="picker-index">${i+1}</span><span><strong>${esc(p.area)}</strong><small>${esc(p.city)}, ${esc(p.region)}${p.id===opposite?' · Other endpoint':''}</small></span>${pickerSelection===p.id?icon('check'):''}</button>`).join('')}</div>`:'<div class="picker-empty"><strong>No matching sample address</strong><p>Try a city, state or area such as Wuse, Garki, Ikeja or Kano. Live street-address search is not connected.</p></div>'}`;
 }
 function refreshPicker(focusId=null){
@@ -346,7 +394,7 @@ function refreshPicker(focusId=null){
   if(focusId)focusControl('[data-picker-point="'+CSS.escape(focusId)+'"]',dialog);
 }
 function choosePickerPoint(id){
-  const opposite=route[pickerField==='pickupId'?'dropoffId':'pickupId'];
+  const opposite=networkEnabled()?null:route[pickerField==='pickupId'?'dropoffId':'pickupId'];
   if(!pickerField||id===opposite||!pickerResults().displayed.some(p=>p.id===id))return;
   pickerSelection=id;refreshPicker(id);
 }
@@ -379,7 +427,7 @@ function home(){
   const list=store.list(),latest=list[0];
   if(databaseMode)return `<section class="page-heading home-heading"><div><h1>Good to see you.</h1><p>Send and follow your parcels in one place.</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
     <section class="sender-launch"><div class="sender-launch-text"><span class="sender-launch-icon">${icon('package')}</span><h2>Send it.<br>Stay close.</h2><p>Within your city or across states.</p><div class="sender-launch-actions">${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}${btn('Track shipments','data-view="activity"','track','secondary')}</div></div><div class="sender-launch-photo" role="img" aria-label="Courier carrying a parcel"></div></section>
-    ${connectedOperations()}
+    ${networkLaunch()}${connectedOperations()}
     <section class="activity-section">${sectionTitle('Your shipments','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${shipmentSnapshot(list)}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>No bookings yet</h3><p>Create a test shipment to follow its journey.</p></div></div>`}</section>
     ${workspaceAreas()}`;
   return `<section class="page-heading home-heading"><div><h1>Good to see you${demoProfile&&!pilotMode?', Ada': ''}.</h1><p>What are we moving today?</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
@@ -427,7 +475,7 @@ function tracking(id){
   return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route,b.id)}${routeDiagram(b.route,true)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':pilotMode?'Your assigned rider and hub advance this shared test shipment. Refresh to see their recorded handoffs.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${pilotMode?btn('Refresh shipment status','data-action="pilot-refresh-bookings"','arrow','secondary'):b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>${connectedOperations('all',true,id)}`;
 }
 function routeSummaryFor(r,bookingId=null){
-  return `<div class="route-summary address-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.pickup?pointLabel(r.pickup):r.origin)}</strong>${r.pickup?`<small>${esc(r.pickup.region)}</small>`:''}</div>${icon('arrow')}<div><span class="summary-label">Delivery</span><strong>${esc(r.dropoff?pointLabel(r.dropoff):r.destination)}</strong>${r.dropoff?`<small>${esc(r.dropoff.region)}</small>`:''}</div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>${parcelRecord(r,bookingId)}`;
+  return `<div class="route-summary address-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.pickup?pointLabel(r.pickup):r.origin)}</strong>${r.pickup?`<small>${esc(r.pickup.region)}</small>`:''}</div>${icon('arrow')}<div><span class="summary-label">Delivery</span><strong>${esc(r.dropoff?pointLabel(r.dropoff):r.destination)}</strong>${r.dropoff?`<small>${esc(r.dropoff.region)}</small>`:''}</div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>${networkStopSummary(r)}${parcelRecord(r,bookingId)}`;
 }
 function explore(){
   if(store.role==='administrator')return `<section class="page-heading"><div><h1>Module registry</h1><p>Review planned services and their current preview states.</p></div></section>${adminModulesPreview()}<section class="service-section">${sectionTitle('All services')}<div class="explore-grid">${modules.map(serviceCard).join('')}</div></section>`;
@@ -500,6 +548,132 @@ function operationCardContext(role,record,info,lane){
   }[role];
   return `<div class="dept-card-context"><span class="dept-lane-tag">${esc(laneLabel)}</span><div><strong>${esc(context[0])}</strong><small>${esc(context[1])}</small></div></div>`;
 }
+// Connected operational tools; these controls are only rendered for the
+// authenticated database pilot, and every change goes through the scoped RPC.
+const networkEnabled=()=>databaseMode&&operationsSnapshot?.networkEnabled===true;
+const networkItems=()=>operationsSnapshot?.items?.filter(r=>r.network)||[];
+const networkRecord=id=>networkItems().find(r=>r.id===id);
+const networkNotices=()=>operationsSnapshot?.notifications||[];
+let networkTab='work',pinTarget=null,networkMapScene=[],proofDraft=null,stopDraft={enabled:false,pickup:null,dropoff:null};
+const testAreaOptions=(chosen='abj-wuse')=>samplePoints.map(p=>'<option value="'+esc(p.id)+'" '+(chosen===p.id?'selected':'')+'>'+esc(p.area+', '+p.city)+'</option>').join('');
+const networkBtn=(label,action,id='',glyph='arrow',variant='secondary')=>btn(label,'data-action="'+action+'" data-id="'+esc(id)+'"',glyph,variant);
+function networkLaunch(){
+  if(!databaseMode||!operationsSnapshot||!Object.hasOwn(operationsSnapshot,'networkEnabled'))return '';
+  const unread=networkNotices().filter(n=>!n.read).length;
+  return '<section class="network-launch" aria-label="Connected network tools"><button data-action="network-tab" data-id="work"><span class="network-launch-icon">'+icon(store.role==='owner'?'truck':store.role==='outlet'?'warehouse':store.role==='rider'?'bike':'grid')+'</span><span><strong>'+esc(({owner:'Fleet desk',outlet:'Hub inventory',rider:'Duty & tracking',carrier:'Allocation desk',transport_partner:'Route control',administrator:'Network oversight',merchant:'Fulfilment tools',customer:'Shipment tools'})[store.role])+'</strong><small>'+ (networkEnabled()?'Connected operations':'Setup pending')+'</small></span>'+icon('chevron')+'</button><button data-action="network-tab" data-id="alerts"><span class="network-launch-icon">'+icon('clock')+'</span><span><strong>Updates'+(unread?' · '+unread:'')+'</strong><small>Shipment alerts</small></span>'+icon('chevron')+'</button><button data-action="network-tab" data-id="finance"><span class="network-launch-icon">'+icon('chart')+'</span><span><strong>Test ledger</strong><small>No real funds</small></span>'+icon('chevron')+'</button></section>';
+}
+function vehicleDesk(){
+  if(!['owner','carrier','administrator'].includes(store.role))return '';
+  const fleet=operationsSnapshot?.fleet||[],reserved=fleet.reduce((s,v)=>s+Number(v.reservedKg),0);
+  return '<section class="network-section"><div class="network-section-head"><div><h2>Fleet & capacity</h2><p>'+fleet.length+' registered · '+reserved.toFixed(2)+' kg reserved</p></div>'+(store.role==='owner'&&networkEnabled()?networkBtn('Register vehicle','network-vehicle','','truck','primary'):'')+'</div><div class="network-fleet">'+(fleet.length?fleet.map(v=>{
+    const capacity=Number(v.capacityKg),load=Number(v.reservedKg);
+    return '<article class="network-vehicle"><div class="network-vehicle-top"><span class="service-icon green">'+icon(v.kind==='bike'?'bike':'truck')+'</span><div><h3>'+esc(v.label)+'</h3><p>'+esc(v.kind+' · '+(getSamplePoint(v.areaId)?.label||v.areaId))+'</p></div><span class="net-chip '+(v.available?'net-green':'net-wait')+'">'+(v.available?'Available':'Offline')+'</span></div><div class="net-capacity"><strong>'+esc((capacity-load).toFixed(2))+' kg</strong><small>available of '+esc(capacity)+' kg</small><progress value="'+esc(load)+'" max="'+esc(capacity)+'" aria-label="Reserved capacity"></progress></div>'+(store.role==='owner'?btn(v.available?'Take offline':'Set available','data-action="network-vehicle-toggle" data-id="'+esc(v.id)+'" data-stage="'+(!v.available)+'"','check','secondary'):'')+'</article>';
+  }).join(''):'<div class="ops-empty"><strong>No pilot vehicles registered</strong><p>Register a test vehicle and capacity in the vehicle owner portal before allocation.</p></div>')+'</div></section>';
+}
+function riderDesk(){
+ if(store.role!=='rider'&&store.role!=='carrier'&&store.role!=='administrator')return '';
+ const p=operationsSnapshot?.presence,area=getSamplePoint(p?.areaId);
+ return '<section class="network-section"><div class="network-section-head"><div><h2>'+(store.role==='rider'?'Your duty status':'Assigned pilot rider')+'</h2><p>'+(p?.available?'Available in '+esc(area?.label||p.areaId):'Not available for new allocations')+'</p></div><span class="net-chip '+(p?.available?'net-green':'net-wait')+'">'+(p?.available?'On duty':'Off duty')+'</span></div>'+
+ (store.role==='rider'?'<form id="network-duty-form" class="network-form"><label for="network-duty-area">Current service area</label><select id="network-duty-area" name="areaId">'+testAreaOptions(p?.areaId)+'</select><div class="network-form-actions">'+btn('Confirm on duty','type="submit" name="available" value="true"','check')+btn('Go off duty','type="submit" name="available" value="false"','','secondary')+'</div><small>Duty availability lasts up to eight hours. Only the assigned pilot rider is eligible.</small></form>':'<p class="net-note">Allocation checks the authorized rider’s region, availability and a registered vehicle’s remaining capacity. The pilot has one enrolled rider; no additional rider is invented.</p>')+'</section>';
+}
+function hubDesk(){
+ if(store.role!=='outlet')return '';
+ const rows=networkItems(),expected=rows.filter(r=>r.status==='booked'||r.status==='picked_up').length,held=rows.filter(r=>r.network.hubReceivedAt&&!r.network.hubReleasedAt).length,released=rows.filter(r=>r.network.hubReleasedAt).length;
+ return '<section class="network-section"><div class="network-section-head"><div><h2>Hub inventory</h2><p>Assignment-scoped custody records</p></div>'+icon('warehouse')+'</div><div class="network-metrics"><div><span>Expected</span><strong>'+expected+'</strong></div><div><span>In custody</span><strong>'+held+'</strong></div><div><span>Released</span><strong>'+released+'</strong></div></div><p class="net-note">Scan or enter the parcel’s unique reference to receive it. Release separately before onward transport or final delivery.</p></section>';
+}
+function noticeTitle(n){
+ const stage={booked:'Shipment booked',picked_up:'Collection recorded',in_transit:'Hub receipt recorded',delivered:'Delivery verified',vehicle_allocated:'Vehicle allocated',hub_released:'Released from hub',simulated_settlement:'Test settlement recorded'};
+ return stage[n.kind]|| (n.kind?.startsWith('step_')?portalTitle(n.role)+' · step '+n.kind.slice(5)+' recorded':'Shipment updated');
+}
+function networkAlerts(){
+ const notices=networkNotices(),unread=notices.filter(n=>!n.read).length;
+ return '<section class="network-section"><div class="network-section-head"><div><h2>Shipment updates</h2><p>'+unread+' unread · latest '+notices.length+' updates</p></div>'+(unread?networkBtn('Mark all read','network-read-all','','check'):'')+'</div>'+
+ (notices.length?'<div class="network-alerts">'+notices.map(n=>'<article class="network-alert '+(n.read?'':'unread')+'"><span class="net-alert-icon">'+icon(n.kind==='delivered'?'check':'track')+'</span><div><h3>'+esc(noticeTitle(n))+'</h3><p>'+esc(n.tracking)+'</p><small>'+esc(new Date(n.at).toLocaleString())+'</small></div>'+(networkRecord(n.bookingId)?networkBtn('Open','network-job',n.bookingId,'chevron'):'')+'</article>').join('')+'</div>':'<div class="ops-empty"><strong>No connected updates yet</strong><p>Updates arrive automatically as assigned participants work.</p></div>')+'<p class="net-note">In-app alerts only. Email, SMS and push services are not connected.</p></section>';
+}
+function networkFinance(){
+ const m=networkMoneySummary(networkItems(),store.role),role=store.role,sender=canBook(),label=sender?'Test delivery charges':role==='administrator'?'Test shipment value':'Test departmental share';
+ return '<section class="network-section"><div class="net-wallet"><span>'+esc(label)+'</span><h2>'+esc(money(m.pending+m.settled))+'</h2><div class="net-wallet-grid"><div><small>Pending test entries</small><strong>'+money(m.pending)+'</strong></div><div><small>Simulated settlement</small><strong>'+money(m.settled)+'</strong></div></div><p>Development ledger · ₦0 actually collected or paid</p></div><div class="network-section-head"><div><h2>Shipment ledger</h2><p>Amounts recorded from the server quote. No real balance or withdrawal.</p></div>'+icon('chart')+'</div>'+
+ (m.rows.length?m.rows.map(r=>'<article class="network-ledger-row"><div><strong>'+esc(r.tracking)+'</strong><small>'+ (r.settled?'Simulated settled':'Pending test allocation')+'</small></div><strong>'+esc(money(r.amount))+'</strong>'+(role==='administrator'?'<details><summary>Breakdown</summary>'+r.shares.map(s=>'<p>'+esc(s.role==='platform'?'Platform':portalTitle(s.role))+' <strong>'+esc(money(s.amountMinor))+'</strong></p>').join('')+'</details>':'')+'</article>').join(''):'<div class="ops-empty"><strong>No enhanced shipment ledger yet</strong><p>New connected network bookings generate test entries automatically.</p></div>')+'</section>';
+}
+function networkPage(){
+ if(!databaseMode)return home();
+ const tabs=[['work','Operations','grid'],['alerts','Updates','clock'],['finance','Test ledger','chart']];
+ return '<section class="page-heading"><div><h1>Network desk</h1><p>'+esc(portalTitle(store.role))+' · Connected development</p></div>'+btn('Dashboard','data-view="home"','home','secondary')+'</section><div class="network-tabs" role="group" aria-label="Network desk views">'+tabs.map(([id,label,glyph])=>'<button data-action="network-tab" data-id="'+id+'" aria-pressed="'+(networkTab===id)+'">'+icon(glyph)+esc(label)+'</button>').join('')+'</div>'+
+ (networkTab==='alerts'?networkAlerts():networkTab==='finance'?networkFinance():vehicleDesk()+riderDesk()+hubDesk()+connectedOperations('all',true))+(networkEnabled()?'':'<p class="net-note">Enhanced enrollment is not yet enabled. Existing shipments retain their original workflow.</p>');
+}
+function networkJobControls(record){
+ const n=record.network;if(!n)return '';
+ const role=store.role,status=record.status,controls=[];
+ if(canBook()&&status!=='delivered')controls.push(networkBtn('Delivery PIN','network-pin',record.id,'shield'));
+ if(canBook()||role==='outlet'||role==='rider')controls.push(networkBtn('Parcel QR','network-qr',record.id,'package'));
+ controls.push(networkBtn('Journey map','network-map',record.id,'pin'));
+ if(role==='carrier'&&status==='booked'&&!n.allocated&&record.ownTask?.step===1&&!operationsError)controls.unshift(networkBtn('Allocate eligible vehicle','network-allocate',record.id,'truck','primary'));
+ if(role==='outlet'&&n.hubReceivedAt&&!n.hubReleasedAt&&!operationsError)controls.unshift(networkBtn('Release parcel','network-release',record.id,'check','primary'));
+ if(role==='rider'&&['picked_up','in_transit'].includes(status)&&!operationsError){
+   controls.push(networkBtn('Share location','network-share',record.id,'pin'));if(n.location)controls.push(networkBtn('Stop sharing','network-stop-location',record.id,'close'));
+ }
+ if(n.hasProofPhoto&&['customer','merchant','rider','administrator'].includes(role))controls.push(networkBtn('Delivery evidence','network-proof',record.id,'package'));
+ if(role==='administrator'&&status==='delivered'&&record.ownTask?.step===1&&!n.settledAt&&!operationsError)controls.unshift(networkBtn('Record test settlement','network-settle',record.id,'check','primary'));
+ return '<div class="net-job"><div class="net-job-states"><span class="net-chip '+(n.allocated?'net-green':'net-wait')+'">'+(n.allocated?'Vehicle: '+esc(n.vehicle?.label||'allocated'):'Awaiting allocation')+'</span><span class="net-chip '+(n.hubReleasedAt?'net-green':'net-wait')+'">'+(n.hubReleasedAt?'Hub released':n.hubReceivedAt?'In hub custody':'Hub pending')+'</span><span class="net-chip '+(n.proofVerifiedAt?'net-green':'net-wait')+'">'+(n.proofVerifiedAt?'PIN verified':'Delivery PIN pending')+'</span></div>'+
+ (n.location?'<p class="net-note">Last '+(n.location.source==='device'?'shared device location':'test pin')+' · '+esc(new Date(n.location.at).toLocaleTimeString())+'</p>':'')+'<div class="net-job-buttons">'+controls.join('')+'</div></div>';
+}
+function networkReadyAction(record,info){
+ if(!record.network||!info.ready||info.done||operationsError)return null;
+ if(store.role==='outlet'&&record.status==='picked_up')return networkBtn('Scan & receive','network-receive',record.id,'package','primary');
+ if(store.role==='rider'&&record.status==='in_transit')return networkBtn('Verify delivery PIN','network-deliver',record.id,'shield','primary');
+ return null;
+}
+function qrLabel(reference){
+ const matrix=trackingQrMatrix(reference),path=matrix.flatMap((row,y)=>row.map((on,x)=>on?'M'+(x+4)+' '+(y+4)+'h1v1h-1z':'')).join('');
+ return '<svg class="network-qr" viewBox="0 0 37 37" role="img" aria-label="QR code for parcel tracking reference" xmlns="http://www.w3.org/2000/svg"><path fill="#fff" d="M0 0h37v37H0z"/><path fill="#142f29" d="'+path+'"/></svg>';
+}
+function networkDialog(title,description,body){
+ planDialog('<header class="plan-heading"><span class="service-icon green">'+icon('shield')+'</span><h2 id="dialog-title">'+esc(title)+'</h2><p id="dialog-description">'+esc(description)+'</p></header>'+body);
+}
+function networkModal(action,id){
+ const r=networkRecord(id),n=r?.network;
+ if(action==='vehicle'){
+   networkDialog('Register a pilot vehicle','Use a fictional vehicle label. The declared capacity becomes available for allocation.', '<form class="network-form" id="network-vehicle-form"><label>Vehicle label<input name="label" minlength="2" maxlength="60" required placeholder="Test van 01"></label><label>Vehicle type<select name="kind"><option value="bike">Motorbike</option><option value="car">Car</option><option value="van">Van</option><option value="truck">Truck</option></select></label><label>Service area<select name="areaId">'+testAreaOptions()+'</select></label><label>Capacity (kg)<input type="number" name="capacityKg" min=".01" max="5000" step=".01" required placeholder="25"></label>'+btn('Register vehicle','type="submit"','check')+'</form>');return;
+ }
+ if(!r||!n)throw Error('Shipment not available. Refresh the network.');
+ if(action==='pin'){if(!canBook()||!n.pin)throw Error('PIN unavailable.');networkDialog('Delivery PIN','Share this code only with the intended recipient when they receive the parcel. Do not send it before handover.','<div class="net-pin" aria-label="Six-digit test PIN">'+esc(n.pin)+'</div>'+btn('Close','data-action="close-dialog"','','secondary'));return;}
+ if(action==='qr'){networkDialog('Parcel tracking label','Show or print this label for hub intake. It contains the shipment reference only, never the delivery PIN.',qrLabel(r.tracking)+'<p class="net-reference">'+esc(r.tracking)+'</p>'+btn('Close','data-action="close-dialog"','','secondary'));return;}
+ if(action==='receive'){
+   networkDialog('Verify hub receipt','Scan the label with a compatible scanner or enter its complete reference. Compare the uploaded parcel details before accepting custody.',
+   '<form class="network-form" id="network-scan-form" data-id="'+esc(id)+'"><label for="network-scan">Parcel reference</label><input id="network-scan" name="tracking" required maxlength="64" autocomplete="off" placeholder="PILOT-…"><label for="network-scan-file">Scan QR image (supported browsers)<input id="network-scan-file" type="file" accept="image/*"></label><p id="network-scan-status" class="net-note">Manual reference entry works on every device.</p>'+btn('Confirm hub receipt','type="submit"','check')+'</form>');return;
+ }
+ if(action==='deliver'){
+   proofDraft=null;networkDialog('Proof of delivery','Request the six-digit code from the recipient. Five failed attempts lock verification temporarily. Optionally photograph the parcel, not the recipient or their documents.',
+   '<form class="network-form" id="network-deliver-form" data-id="'+esc(id)+'"><label for="network-pin-input">Recipient delivery PIN</label><input id="network-pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"><label for="network-proof-file">Delivery parcel photo (optional)</label><input id="network-proof-file" type="file" accept="image/*"><p class="net-note" id="network-proof-status">No photo selected</p>'+btn('Verify & deliver','type="submit"','check')+'</form>');return;
+ }
+ if(action==='share'){
+   networkDialog('Share your position','This shares one location with assigned shipment participants for up to five minutes. Use a synthetic test pin when demonstrating; share your device position only with explicit informed consent.',
+   '<div class="network-form">'+btn('Share current device location','data-action="network-device-location" data-id="'+esc(id)+'"','pin')+btn('Share sample pickup pin','data-action="network-test-location" data-id="'+esc(id)+'"','pin','secondary')+btn('Clear shared location','data-action="network-stop-location" data-id="'+esc(id)+'"','','secondary')+'</div>');return;
+ }
+ if(action==='map'){
+   const route=r.route;networkMapScene=networkRouteScene(route,n.location);
+   networkDialog('Journey map',n.location?'Last shared position: '+new Date(n.location.at).toLocaleString():'No current shared rider position. Pickup and delivery pins are shown.',
+   '<div class="route-diagram network-dialog-map">'+mapSurface('route','data-network-map="true" data-precise="'+(!!route.stops)+'"')+mapProviderFooter()+'</div>'+networkStopSummary(route)+'<p class="net-note">Dashed line gives direction only, not road routing or ETA.</p>');
+   ensureInteractiveMap($('[data-network-map]'),networkMapScene,{connectRoute:true});return;
+ }
+}
+function networkRouteScene(r,position){
+ const scene=mapScene([r.pickup,r.dropoff].filter(Boolean),{pickupId:r.pickup?.id,dropoffId:r.dropoff?.id});
+ if(r.stops){
+   const a=r.stops.pickup,b=r.stops.dropoff;scene.splice(0,scene.length,{id:'pickup-pin',label:a.address,number:'A',tone:'selected',precise:true,coordinates:[a.lng,a.lat]},{id:'delivery-pin',label:b.address,number:'B',tone:'delivery',precise:true,coordinates:[b.lng,b.lat]});
+ }
+ if(position)scene.push({id:'rider-position',label:position.source==='device'?'Shared rider location':'Test rider pin',number:'R',tone:'selected',precise:true,coordinates:[position.lng,position.lat]});return scene;
+}
+function networkStopSummary(r){
+ return r.stops?'<div class="net-stops"><div><small>Pickup pin</small><strong>'+esc(r.stops.pickup.address)+'</strong></div><div><small>Delivery pin</small><strong>'+esc(r.stops.dropoff.address)+'</strong></div><small>'+esc(r.stops.straightLineKm)+' km straight-line · not a fare or road distance</small></div>':'';
+}
+async function performNetwork(action,id,data={},message='Network record updated.'){
+ const result=await store.networkAction(action,id,data);
+ if(action==='deliver'&&!result.accepted){throw Error(result.lockedUntil?'PIN verification temporarily locked. Try after '+new Date(result.lockedUntil).toLocaleTimeString(): 'PIN did not match. '+result.remaining+' attempts remaining.');}
+ if(dialog.open){dialogOpener=null;dialog.close();}await loadOperations();render();focusControl('[data-action="network-tab"][data-id="'+networkTab+'"]');notify(message);
+ return result;
+}
+
 function connectedOperations(mode='all',full=false,onlyId=null){
   if(!databaseMode)return '';
   const role=store.role,spec=departmentSpec(role);
@@ -517,11 +691,11 @@ function connectedOperations(mode='all',full=false,onlyId=null){
     const route=r.route||{},source=route.pickup?pointLabel(route.pickup):route.origin,destination=route.dropoff?pointLabel(route.dropoff):route.destination;
     const own=r.ownTask,events=Array.isArray(r.events)?r.events:[];
     const tasks=Array.isArray(r.tasks)?r.tasks:[];
-    const action=i.ready&&!i.done&&!operationsError?btn(i.action,own?'data-action="ops-advance" data-id="'+esc(r.id)+'" data-stage="'+esc(own.step)+'"':'data-action="ops-handoff" data-id="'+esc(r.id)+'" data-stage="'+esc(r.status)+'"','check'):'<p class="ops-wait">'+icon(i.done?'check':'clock')+esc(i.done?'Your assigned step is complete.':operationsError?'Refresh to confirm current readiness.':i.waiting)+'</p>';
+    const action=networkReadyAction(r,i)||(i.ready&&!i.done&&!operationsError?btn(i.action,own?'data-action="ops-advance" data-id="'+esc(r.id)+'" data-stage="'+esc(own.step)+'"':'data-action="ops-handoff" data-id="'+esc(r.id)+'" data-stage="'+esc(r.status)+'"','check'):'<p class="ops-wait">'+icon(i.done?'check':'clock')+esc(i.done?'Your assigned step is complete.':operationsError?'Refresh to confirm current readiness.':i.waiting)+'</p>');
     return `<article class="ops-card" data-operation-id="${esc(r.id)}" data-lane="${esc(lane)}" data-ready="${i.ready&&!i.done}"><div class="ops-card-top"><span class="ops-ref">${esc(r.tracking)}</span><span class="status-chip ${esc(r.status)}">${esc(statusText(r.status))}</span></div>
     <h3>${esc(source)} <span aria-hidden="true">→</span> ${esc(destination)}</h3><p class="ops-route-type">${esc(route.type==='interstate'?'Interstate':route.type==='intrastate'?'Within state':'Local delivery')} · Shared test shipment</p>
-    ${operationCardContext(role,r,i,lane)}${parcelRecord(route,r.id)}
-    ${action}<div class="ops-progress"><span>Journey progress</span><strong>${i.completedSteps}/${i.totalSteps} steps</strong><progress value="${i.completedSteps}" max="${i.totalSteps}" aria-label="Journey progress"></progress></div>
+    ${operationCardContext(role,r,i,lane)}${networkStopSummary(route)}${parcelRecord(route,r.id)}
+    ${action}${networkJobControls(r)}<div class="ops-progress"><span>Journey progress</span><strong>${i.completedSteps}/${i.totalSteps} steps</strong><progress value="${i.completedSteps}" max="${i.totalSteps}" aria-label="Journey progress"></progress></div>
     <details class="ops-details"><summary>Participant steps ${icon('chevron')}</summary><ol>${tasks.map(t=>`<li><span class="ops-task-state ${t.step===t.maxStep?'is-done':''}">${icon(t.step===t.maxStep?'check':'clock')}</span><span>${esc(i.taskNames[t.role]||t.role)}</span><strong>${t.step}/${t.maxStep}</strong></li>`).join('')}</ol>${events.length?`<h4>Recorded updates</h4><ul>${events.slice(-6).reverse().map(e=>`<li><span>${esc(i.taskNames[e.role]||e.role)} · step ${esc(e.step)}</span><small>${esc(new Date(e.at).toLocaleString())}</small></li>`).join('')}</ul>`:''}</details></article>`;
   }).join('');
   const lanes=`<div class="dept-metrics" role="group" aria-label="${esc(heading)} stages">${spec.lanes.map(([id,label,glyph])=>`<button class="dept-metric" data-action="ops-filter" data-id="lane:${id}" aria-pressed="${operationsFilter==='lane:'+id}"><span class="dept-metric-icon">${icon(glyph)}</span><strong>${model.counts[id]}</strong><small>${esc(label)}</small></button>`).join('')}</div>`;
@@ -550,7 +724,7 @@ function partnerHome(){
   const records=roleRecords(),open=records.filter(r=>!r.complete);
   const next=open[0];
   return `<section class="page-heading role-heading"><div><h1>${esc(p.title)}</h1><p>${esc(databaseMode?departmentSpec(store.role).mission:p.subtitle)}</p></div><span class="workspace-sample">${icon('info')} ${databaseMode?'Development workspace':'Sample workspace'}</span></section>
-    ${connectedOperations()}
+    ${networkLaunch()}${connectedOperations()}
     ${pilotHandoffs()}
     ${databaseMode?'<div class="dept-practice-heading"><h2>Practice & planned tools</h2><p>Independent sample records for capabilities not yet connected to live logistics operations.</p></div>':''}
     ${roleMetrics(p,records)}
@@ -562,7 +736,7 @@ function partnerHome(){
     </aside></div>
     <div class="role-quick-actions">${store.role==='merchant'?roleQuick('package','Send a parcel','Compare sample delivery options','send')+roleQuick('track','Track shipments','View your sample bookings','activity')+roleQuick('clock','Order history','Review completed sample orders','role-history')+roleQuick('grid','Explore Nearby','Browse all services','explore'):roleQuick('clock',p.history,'Review completed sample records','role-history')+roleQuick('grid',store.role==='administrator'?'Module registry':'Explore Nearby','See the service catalogue and readiness','explore')+roleQuick('user',pilotMode?'Tester account':'Switch workspace',pilotMode?'Manage your test sign-in':'Explore another sample role','account')}</div>
     ${workspaceAreas()}
-    ${store.role==='administrator'?adminModulesPreview()+adminFinancePreview():''}
+    ${store.role==='administrator'?adminModulesPreview()+(networkEnabled()?'':adminFinancePreview()):''}
     <p class="role-footnote">${icon('info')} Illustrative records only. No real work, payment, verification or delivery occurs.</p>`;
 }
 function roleQuick(glyph,title,text,destination){
@@ -644,7 +818,7 @@ function render(){
   if(entryStage){pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();return;}
   document.body.dataset.role=store.role;
   renderNav();
-  const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail,capability:capabilityPage,'capability-detail':capabilityDetail};
+  const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail,capability:capabilityPage,'capability-detail':capabilityDetail,network:networkPage};
   workspace.innerHTML=views[view]();
   drawRouteDiagrams();
 }
@@ -770,7 +944,7 @@ async function runStoreTask(button,fn){
 }
 function saveRoute(form){
   if(!form)return;
-  const data=new FormData(form);
+  saveStopDraft(form);const data=new FormData(form);
   route={...route,pickupId:data.get('pickupId'),dropoffId:data.get('dropoffId'),parcelType:data.get('parcelType')};
   parcelDraft={...parcelDraft,weightKg:String(data.get('parcelWeight')||''),description:String(data.get('parcelDescription')||''),handling:String(data.get('parcelHandling')||'standard'),instructions:String(data.get('parcelInstructions')||'')};
 }
@@ -805,6 +979,14 @@ document.addEventListener('input',e=>{
   refreshPicker();
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='network-proof-file'){
+    const file=e.target.files?.[0];if(file)runStoreTask($('#network-deliver-form button[type=submit]'),async()=>{proofDraft=await compressParcelPhoto(file);$('#network-proof-status').textContent='Photo ready for private delivery evidence.';});e.target.value='';return;
+  }
+  if(e.target.id==='network-scan-file'){
+    const file=e.target.files?.[0];if(!file)return;
+    if(typeof globalThis.BarcodeDetector!=='function'){ $('#network-scan-status').textContent='QR image scanning is unavailable on this browser. Enter the reference manually.';return; }
+    runStoreTask($('#network-scan-form button[type=submit]'),async()=>{const bitmap=await createImageBitmap(file);try{const values=await new BarcodeDetector({formats:['qr_code']}).detect(bitmap);if(!values.length)throw Error('No QR code found; enter the reference manually.');$('#network-scan').value=values[0].rawValue;$('#network-scan-status').textContent='QR decoded. Confirm the reference.';}finally{bitmap.close();}});return;
+  }
   if(e.target.id==='parcel-image'){
     const file=e.target.files?.[0];if(!file)return;
     runStoreTask($('#route-form button[type=submit]'),async()=>{
@@ -815,7 +997,7 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='device-review-type'){deviceReview.select(e.target.value);$('#device-review-fields').innerHTML=deviceReviewFields();announce('Device review: '+(e.target.selectedOptions[0]?.textContent||'not selected'));return;}
   if(e.target.dataset.reviewCheck){deviceReview.result(e.target.dataset.reviewCheck,e.target.value);refreshDeviceReviewReport();announce($('#device-review-count').textContent);return;}
-  if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));
+  if(e.target.closest('#route-form')){saveRoute(e.target.closest('#route-form'));if(e.target.name==='preciseStops'&&$('#network-stop-fields'))$('#network-stop-fields').hidden=!stopDraft.enabled;}
 });
 document.addEventListener('submit',e=>{
   if(mutationPending){e.preventDefault();return;}
@@ -828,8 +1010,19 @@ document.addEventListener('submit',e=>{
     e.preventDefault();
     if(new FormData(e.target).get('code')==='246810')runStoreTask(e.submitter,()=>enterWorkspace(true));
     else{codeError=true;render();$('#demo-code').focus();}
+  }else if(e.target.id==='network-pin-form'){
+    e.preventDefault();const fd=new FormData(e.target),key=pinTarget;if(!key)return;
+    stopDraft[key]={...(stopDraft[key]||stopDefault(key)),lat:String(fd.get('lat')),lng:String(fd.get('lng'))};stopDraft.enabled=true;pinTarget=null;dialogOpener=null;dialog.close();render();focusControl('[data-action=network-pick-pin][data-id="'+key+'"]');
+  }else if(['network-vehicle-form','network-duty-form','network-scan-form','network-deliver-form'].includes(e.target.id)){
+    e.preventDefault();const form=e.target,fd=new FormData(form),id=form.dataset.id||null;
+    runStoreTask(e.submitter,async()=>{
+      if(form.id==='network-vehicle-form')await performNetwork('register_vehicle',null,{label:String(fd.get('label')),kind:String(fd.get('kind')),areaId:String(fd.get('areaId')),capacityKg:Number(fd.get('capacityKg'))},'Pilot vehicle registered.');
+      else if(form.id==='network-duty-form')await performNetwork('rider_availability',null,{areaId:String(fd.get('areaId')),available:e.submitter?.value==='true'},'Duty status updated.');
+      else if(form.id==='network-scan-form')await performNetwork('hub_receive',id,{tracking:String(fd.get('tracking'))},'Parcel receipt recorded.');
+      else await performNetwork('deliver',id,{pin:String(fd.get('pin')),photo:proofDraft},'Delivery PIN verified. Parcel delivered.');
+    });
   }else if(e.target.id==='route-form'){
-    e.preventDefault();runStoreTask(e.submitter,async()=>{saveRoute(e.target);const details=validateParcelDetails({...parcelDraft,weightKg:Number(parcelDraft.weightKg)});quote=await store.quote({...route,parcelDetails:details});quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
+    e.preventDefault();runStoreTask(e.submitter,async()=>{saveRoute(e.target);const details=validateParcelDetails({...parcelDraft,weightKg:Number(parcelDraft.weightKg)});const stops=declaredStops();quote=await store.quote({...route,parcelDetails:details,...(stops?{stops}:{})});quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
   }else if(e.target.id==='ops-search-form'){
     e.preventDefault();operationsSearch=String(new FormData(e.target).get('search')||'');render();focusControl('#ops-search-form input');announce('Matching connected shipments updated.');
   }else if(e.target.id==='role-search-form'){
@@ -859,6 +1052,25 @@ document.addEventListener('click',e=>{
   if(!d.action)return;
   safeDo(()=>{
     switch(d.action){
+      case 'network-pick-pin':precisePinDialog(d.id);break;
+      case 'network-tab':{if(!databaseMode||!['work','alerts','finance'].includes(d.id))break;networkTab=d.id;view='network';render();focusPage();break;}
+      case 'network-job':{operationsFilter='all';operationsSearch='';networkTab='work';view='network';render();focusControl('[data-operation-id="'+CSS.escape(d.id)+'"] .btn', $('[data-operation-id="'+CSS.escape(d.id)+'"]')||workspace);break;}
+      case 'network-vehicle':networkModal('vehicle');break;
+      case 'network-vehicle-toggle':runStoreTask(b,()=>performNetwork('vehicle_availability',null,{vehicleId:d.id,available:d.stage==='true'},'Vehicle availability saved.'));break;
+      case 'network-allocate':runStoreTask(b,()=>performNetwork('allocate',d.id,{},'Eligible vehicle reserved. Owner can confirm readiness.'));break;
+      case 'network-release':runStoreTask(b,()=>performNetwork('hub_release',d.id,{},'Hub release recorded.'));break;
+      case 'network-settle':runStoreTask(b,()=>performNetwork('settle',d.id,{},'Simulated settlement recorded. No real funds moved.'));break;
+      case 'network-read-all':runStoreTask(b,()=>performNetwork('read_notifications',null,{ids:networkNotices().filter(x=>!x.read).map(x=>x.id)},'Updates marked read.'));break;
+      case 'network-pin':networkModal('pin',d.id);break;
+      case 'network-qr':networkModal('qr',d.id);break;
+      case 'network-map':networkModal('map',d.id);break;
+      case 'network-receive':networkModal('receive',d.id);break;
+      case 'network-deliver':networkModal('deliver',d.id);break;
+      case 'network-share':networkModal('share',d.id);break;
+      case 'network-stop-location':runStoreTask(b,()=>performNetwork('stop_location',d.id,{},'Shared location cleared.'));break;
+      case 'network-test-location':runStoreTask(b,()=>{const r=networkRecord(d.id);if(!r)throw Error('Shipment unavailable');const [lng,lat]=sampleAnchor(r.route.pickup.id);return performNetwork('location',d.id,{lng,lat,source:'test_pin'},'Synthetic location shared for five minutes.');});break;
+      case 'network-device-location':runStoreTask(b,async()=>{if(!navigator.geolocation)throw Error('Device location is unavailable. Use a test pin.');const p=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,()=>reject(Error('Location not shared. You may use a test pin.')),{enableHighAccuracy:true,timeout:12000,maximumAge:0}));await performNetwork('location',d.id,{lng:p.coords.longitude,lat:p.coords.latitude,source:'device'},'Device position shared for five minutes.');});break;
+      case 'network-proof':runStoreTask(b,async()=>{const result=await store.networkAction('proof_photo',d.id,{});if(!isParcelPhoto(result.photo))throw Error('No delivery photo available.');networkDialog('Private delivery evidence','Optional photo captured with the verified handover. It is not independent proof of condition.','<img class="parcel-full-photo" src="'+esc(result.photo)+'" alt="Delivery parcel evidence">'+btn('Close','data-action="close-dialog"','','secondary'));});break;
       case 'ops-focus':{operationsFilter='all';operationsSearch='';render();const target='[data-operation-id="'+CSS.escape(d.id)+'"]';focusControl(target+' .btn.primary',$(target)||workspace);break;}
       case 'ops-filter':{operationsFilter=d.id;render();focusControl('[data-action="ops-filter"][data-id="'+CSS.escape(d.id)+'"]');break;}
       case 'ops-refresh':{runStoreTask(b,async()=>{await refreshConnected();render();focusControl('[data-action=ops-refresh]');notify(operationsError?'Unable to refresh all connected data.':'Connected data refreshed.',!!operationsError);});break;}
@@ -893,31 +1105,33 @@ document.addEventListener('click',e=>{
       case 'retry-live-map':{
         const surface=b.closest('.route-diagram,.picker-map-wrap')?.querySelector('.map-surface');
         if(!surface||surface.dataset.mapState!=='fallback')return;
+        if(surface.dataset.networkPin){dialogOpener=null;dialog.close();precisePinDialog(pinTarget);return;}
+        if(surface.dataset.networkMap){mountInteractiveMap(surface,networkMapScene,{connectRoute:true});return;}
         if(surface.classList.contains('picker-map-surface')){
           if(!pickerField||!dialog.open)return;
           const {displayed}=pickerResults();
-          mountInteractiveMap(surface,mapScene(displayed,{activeId:pickerSelection,disabledId:route[pickerField==='pickupId'?'dropoffId':'pickupId']}),{choosePoint:choosePickerPoint});
+          mountInteractiveMap(surface,mapScene(displayed,{activeId:pickerSelection,disabledId:networkEnabled()?null:route[pickerField==='pickupId'?'dropoffId':'pickupId']}),{choosePoint:choosePickerPoint});
         }else{
           const pickup=getSamplePoint(surface.dataset.pickup),dropoff=getSamplePoint(surface.dataset.dropoff);
-          if(pickup&&dropoff)mountInteractiveMap(surface,mapScene([pickup,dropoff],{pickupId:pickup.id,dropoffId:dropoff.id}));
+          if(pickup&&dropoff){const r={pickup,dropoff,stops:surface.dataset.stops?JSON.parse(surface.dataset.stops):null};mountInteractiveMap(surface,networkRouteScene(r,null),{connectRoute:!!r.stops});}
         }
         break;
       }
       case 'picker-clear':pickerQuery='';pickerSelection=null;$('#picker-search').value='';refreshPicker();$('#picker-search').focus();break;
       case 'picker-confirm':{
         if(!pickerField||!pickerSelection)return;
-        const field=pickerField,opposite=route[field==='pickupId'?'dropoffId':'pickupId'];
+        const field=pickerField,opposite=networkEnabled()?null:route[field==='pickupId'?'dropoffId':'pickupId'];
         if(pickerSelection===opposite)throw Error('Pickup and delivery addresses must differ.');
-        route[field]=pickerSelection;quote=null;selected=null;bookingKey=null;quoteProblem='';
+        route[field]=pickerSelection;stopDraft[field==='pickupId'?'pickup':'dropoff']=null;quote=null;selected=null;bookingKey=null;quoteProblem='';
         const selection=getSamplePoint(pickerSelection);dialogOpener=null;dialog.close();pickerField=null;render();focusControl('[data-field="'+field+'"]');announce('Selected '+selection.label+'.');break;
       }
-      case 'swap':saveRoute($('#route-form'));[route.pickupId,route.dropoffId]=[route.dropoffId,route.pickupId];quote=null;selected=null;bookingKey=null;render();focusControl('[data-action=swap]');announce('Pickup '+pointLabel(selectedRoute().pickup)+', delivery '+pointLabel(selectedRoute().dropoff)+'.');break;
+      case 'swap':saveRoute($('#route-form'));[route.pickupId,route.dropoffId]=[route.dropoffId,route.pickupId];[stopDraft.pickup,stopDraft.dropoff]=[stopDraft.dropoff,stopDraft.pickup];quote=null;selected=null;bookingKey=null;render();focusControl('[data-action=swap]');announce('Pickup '+pointLabel(selectedRoute().pickup)+', delivery '+pointLabel(selectedRoute().dropoff)+'.');break;
       case 'back':if(step===1)navigate('home');else{step--;render();focusPage();}break;
       case 'edit-route':step=1;render();focusPage();break;
       case 'edit-offer':step=2;render();focusPage();break;
       case 'select-offer':selected=d.id;bookingKey='review-'+quote.id+'-'+selected;step=3;render();focusPage();break;
       case 'confirm':{runStoreTask(b,async()=>{
-        let result;try{result=await store.book(quote,selected,bookingKey);}catch(error){if(!String(error.message).includes('expired'))throw error;quoteProblem='This sample quote expired. Compare delivery options again for a fresh quote.';step=1;quote=null;selected=null;bookingKey=null;render();focusPage();announce(quoteProblem,true);return;}await loadOperations();parcelDraft=emptyParcel();activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();focusPage();notify('Sample booking confirmed. No payment collected.');});break;
+        let result;try{result=await store.book(quote,selected,bookingKey);}catch(error){if(!String(error.message).includes('expired'))throw error;quoteProblem='This sample quote expired. Compare delivery options again for a fresh quote.';step=1;quote=null;selected=null;bookingKey=null;render();focusPage();announce(quoteProblem,true);return;}await loadOperations();parcelDraft=emptyParcel();stopDraft={enabled:false,pickup:null,dropoff:null};activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();focusPage();notify('Sample booking confirmed. No payment collected.');});break;
       }
       case 'advance':{if(pilotMode)break;runStoreTask(b,async()=>{const updated=await store.advance(activeBooking);render();focusControl('[data-action=advance]');notify('Sample tracking: '+statusText(updated.status)+'.');});break;}
       case 'activity-back':{const id=activeBooking;activeBooking=null;render();focusPage();if($('[data-booking="'+CSS.escape(id)+'"]'))focusControl('[data-booking="'+CSS.escape(id)+'"]');break;}
@@ -946,7 +1160,7 @@ document.addEventListener('click',e=>{
 let dialogOpener=null;
 // Native close events can be queued until after a fresh sheet has been opened.
 // Never clear the new sheet's picker state or opener on a stale close event.
-dialog.addEventListener('close',()=>{if(dialog.open)return;dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
+dialog.addEventListener('close',()=>{if(dialog.open)return;proofDraft=null;dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
 dialog.addEventListener('cancel',e=>{if(mutationPending)e.preventDefault();});
 dialog.addEventListener('click',e=>{if(e.target===dialog&&!mutationPending)dialog.close();});
 $('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});

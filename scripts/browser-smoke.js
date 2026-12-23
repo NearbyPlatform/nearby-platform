@@ -561,6 +561,8 @@ try{
     return [role,{id:fixtureId,tracking:fixtureRef,route:{origin:'Abuja',destination:'Lagos',type:'interstate',parcelType:'small'},status,
       tasks:custody?[{role:'owner',step:1,maxStep:1}]:[{role,step,maxStep}],ownTask:custody?null:{role,step,maxStep,actionAllowed:true},handoffAllowed:custody,events:[]}];
   }));
+  let enhanced=false,fixtureFleet=[],fixturePresence=null;
+  const enhancedNotices=Object.fromEntries(operationsRoles.map(role=>[role,[{id:1,bookingId:fixtureId,tracking:fixtureRef,kind:'booked',role:'customer',at:'2026-12-23T12:00:00Z',read:false}]]));
   const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
   const fixtureUpstream=async(url,options)=>{
     const payload=JSON.parse(options.body),role=payload.p_role;
@@ -574,6 +576,25 @@ try{
     if(url.endsWith('_list'))return response([]);
     if(url.endsWith('_operations'))return response({enabled:true,items:[operationFixtures[role]]});
     const record=operationFixtures[role];
+    if(url.endsWith('_network')){
+      if(!enhanced)return response({message:'not_found'},404);
+      return response({enabled:true,networkEnabled:true,items:[record],shipments:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
+    }
+    if(url.endsWith('_network_action')&&enhanced){
+      const {p_action:action,p_data:data}=payload,n=record.network;
+      if(action==='register_vehicle')fixtureFleet.push({id:'20000000-0000-4000-8000-000000000097',...data,available:true,reservedKg:0});
+      else if(action==='vehicle_availability')fixtureFleet[0].available=data.available;
+      else if(action==='rider_availability')fixturePresence={...data,updatedAt:'2026-12-23T12:00:00Z'};
+      else if(action==='allocate'){n.allocated=true;n.vehicle={label:fixtureFleet[0]?.label||'Test van',kind:'van',capacityKg:25};}
+      else if(action==='hub_receive'){if(data.tracking!==fixtureRef)return response({message:'invalid_scan'},400);n.hubReceivedAt='2026-12-23T12:00:00Z';record.status='in_transit';record.handoffAllowed=false;}
+      else if(action==='hub_release')n.hubReleasedAt='2026-12-23T12:00:00Z';
+      else if(action==='deliver'){if(data.pin!=='123456')return response({ok:true,accepted:false,remaining:4});record.status='delivered';record.handoffAllowed=false;n.proofVerifiedAt='2026-12-23T12:00:00Z';return response({ok:true,accepted:true});}
+      else if(action==='settle')n.settledAt='2026-12-23T12:00:00Z';
+      else if(action==='read_notifications')enhancedNotices[role].forEach(x=>{if(data.ids.includes(x.id))x.read=true;});
+      else if(action==='location')n.location={...data,at:'2026-12-23T12:00:00Z'};
+      else if(action==='stop_location')n.location=null;
+      return response({ok:true});
+    }
     if(url.endsWith('_operation_advance')){
       if(payload.p_booking_id!==fixtureId||payload.p_expected_step!==record.ownTask?.step)return response({message:'operation_conflict'},409);
       record.ownTask.step++;record.ownTask.actionAllowed=false;record.tasks[0].step++;
@@ -642,6 +663,69 @@ try{
     await click('#mobile-nav [data-view="account"]');
     await click('[data-entry="exit"]');await visible('Choose your');
   }
+  // Enhanced database fixture: exercise role-specific actions with the real
+  // authenticated adapter. SQL/disposable Supabase independently enforce gates.
+  enhanced=true;
+  for(const role of operationsRoles){
+    const r=operationFixtures[role];
+    r.status=role==='outlet'?'picked_up':role==='rider'||role==='transport_partner'?'in_transit':role==='administrator'?'delivered':'booked';
+    r.route.pickup={id:'abj-wuse',area:'Wuse 2',city:'Abuja',region:'FCT',label:'Wuse 2, Abuja'};
+    r.route.dropoff={id:'lag-ikeja',area:'Ikeja',city:'Lagos',region:'Lagos State',label:'Ikeja, Lagos'};
+    r.route.parcelDetails={weightKg:1.25,description:'Test carton',handling:'standard',instructions:'',hasPhoto:false};
+    r.network={allocated:role!=='carrier'&&role!=='owner',vehicle:{label:'Test van',kind:'van',capacityKg:25},hubReceivedAt:role==='rider'||role==='transport_partner'?'2026-12-23T12:00:00Z':null,
+      hubReleasedAt:role==='rider'||role==='transport_partner'?'2026-12-23T12:00:00Z':null,proofVerifiedAt:role==='administrator'?'2026-12-23T12:00:00Z':null,
+      hasProofPhoto:false,settledAt:null,pin:['customer','merchant'].includes(role)?'123456':null,location:null,financial:{amountMinor:['customer','merchant','administrator'].includes(role)?440000:null,currency:'NGN',collected:false,shares:[{role,amountMinor:110000}]}};
+    if(r.ownTask){r.ownTask.step=role==='administrator'||role==='carrier'||role==='transport_partner'?1:0;r.ownTask.actionAllowed=!['administrator','carrier'].includes(role);r.tasks=[{role,step:r.ownTask.step,maxStep:r.ownTask.maxStep}];}
+    else r.handoffAllowed=true;
+  }
+  for(const role of operationsRoles){
+    await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal='+role});
+    await visible('Email address');
+    await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:role+'@example.invalid'});
+    await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
+    await click('#pilot-login-form button[type=submit]');await visible(fixtureRef);await visible('Test ledger');
+    if(role==='customer'){
+      enhancedNotices[role].push({id:2,bookingId:fixtureId,tracking:fixtureRef,kind:'vehicle_allocated',role:'carrier',at:'2026-12-23T12:00:00Z',read:false});
+      await sleep(13000);await visible('Updates · 2'); // No refresh action.
+      await click('[data-action=network-pin]');await visible('123456');await click('.dialog-close');
+      await click('[data-action=network-qr]');assert.equal(await exec('return !!document.querySelector(".network-qr path")'),true);await click('.dialog-close');
+      await click('#mobile-nav [data-view=send]');await visible('Precise test addresses');
+      await click('input[name=preciseStops]');await visible('Choose pickup pin on map');
+      await assertNoOverflow('Precise address form');
+      await click('#mobile-nav [data-view=home]');
+    }
+    await click('.network-launch [data-action=network-tab][data-id=work]');await visible('Network desk');
+    if(role==='rider'){
+      await click('#network-duty-form button[value=true]');await visible('On duty');
+      await click('[data-action=network-share]');await click('[data-action=network-test-location]');await visible('Synthetic location shared');
+      await click('[data-action=network-deliver]');
+      await wd('/session/'+session+'/element/'+await element('#network-pin-input')+'/value','POST',{text:'123456'});
+      await click('#network-deliver-form button[type=submit]');await visible('Delivery PIN verified');
+    }else if(role==='owner'){
+      await click('[data-action=network-vehicle]');
+      await wd('/session/'+session+'/element/'+await element('#network-vehicle-form [name=label]')+'/value','POST',{text:'Fixture van'});
+      await wd('/session/'+session+'/element/'+await element('#network-vehicle-form [name=capacityKg]')+'/value','POST',{text:'25'});
+      await click('#network-vehicle-form button[type=submit]');await visible('Fixture van');await click('[data-action=network-vehicle-toggle]');await visible('Offline');await click('[data-action=network-vehicle-toggle]');await visible('Available');
+    }else if(role==='outlet'){
+      await click('[data-action=network-receive]');
+      await wd('/session/'+session+'/element/'+await element('#network-scan')+'/value','POST',{text:fixtureRef});
+      await click('#network-scan-form button[type=submit]');await visible('Release parcel');await click('[data-action=network-release]');await visible('Hub released');
+    }else if(role==='carrier'){
+      await click('[data-action=network-allocate]');await visible('Vehicle: Fixture van');
+    }else if(role==='transport_partner'){
+      await click('.ops-card [data-action=ops-advance]');await visible('Your assigned step is complete.');
+    }else if(role==='administrator'){
+      await click('[data-action=network-settle]');await visible('Simulated settlement recorded');
+    }
+    await assertNoOverflow('390px network desk '+role);await assertTouchTargets();
+    await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});await assertNoOverflow('320px network desk '+role);
+    await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+    await exec('window.scrollTo(0,0)');await shot('nearby-network-'+role);
+    await click('.network-tabs [data-id=alerts]');await visible('Shipment updates');await click('[data-action=network-read-all]');await visible('0 unread');
+    await click('.network-tabs [data-id=finance]');await visible('₦0 actually collected or paid');await assertNoOverflow('Network ledger '+role);
+    await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
+  }
+  console.log('Enhanced network UI passed: all eight connected desks, auto-sync without manual refresh, PIN/QR, precise address controls, duty, fleet registration, allocation, scanned receipt/release, location, delivery, notifications, ledger, and responsive reflow.');
   console.log('Database-mode DOM checks passed: eight purpose-specific department layouts, stage filters, assigned shipment search, next action focus, handoff connections, 320px and 390px reflow, touch targets, participant details, action, refresh and logout with isolated upstream fixtures.');
   console.log('Database sign-in guard passed: unconfigured server contains no credential form.');
   console.log('Role pilot UI passed: eight sign-in portals, server-assigned role, shared customer/rider/hub handoff and customer re-login.');
