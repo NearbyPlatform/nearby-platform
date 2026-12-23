@@ -551,6 +551,7 @@ try{
   // responses. Real authorization, custody and persistence run independently
   // in the PostgreSQL and Supabase integration workflows.
   const operationsRoles=['customer','merchant','rider','owner','outlet','carrier','transport_partner','administrator'];
+  const departmentLayouts=['sender','fulfilment','dispatch','fleet','custody','coordination','linehaul','oversight'];
   const operationHeadings=['Sender desk','Fulfilment desk','Dispatch board','Fleet readiness','Hub custody desk','Carrier assignment','Linehaul manifests','Operations oversight'];
   const fixtureId='20000000-0000-4000-8000-000000000099', fixtureRef='PILOT-MOBILE-FIXTURE';
   const operationFixtures=Object.fromEntries(operationsRoles.map(role=>{
@@ -598,6 +599,33 @@ try{
     await click('#pilot-login-form button[type=submit]');
     await visible(operationHeadings[idx]);await visible(fixtureRef);
     assert.equal(await exec('return document.querySelector(".ops-heading h2").textContent'),operationHeadings[idx]);
+    assert.equal(await exec('return document.querySelector(".department-ops").dataset.departmentLayout'),departmentLayouts[idx]);
+    assert.equal(await exec('return document.querySelectorAll(".dept-metric").length'),['rider','customer'].includes(role)?4:3);
+    const lane=await exec('return document.querySelector(".ops-card").dataset.lane');
+    await click('.dept-metric[data-id="lane:'+lane+'"]');
+    assert.equal(await exec('return document.querySelector(".dept-metric[aria-pressed=true]").dataset.id'),'lane:'+lane);
+    assert.equal(await exec('return document.querySelectorAll(".ops-card").length'),1);
+    await click('.ops-filter [data-id=all]');
+    await exec('document.querySelector("#ops-search-form input").value="no matching reference"');
+    await click('#ops-search-form button');await visible('No matching shipments');
+    await exec('document.querySelector("#ops-search-form input").value="PILOT-MOBILE-FIXTURE"');
+    await click('#ops-search-form button');await visible(fixtureRef);
+    assert.equal(await exec('return document.querySelectorAll(".ops-card").length'),1);
+    await exec('document.querySelector("#ops-search-form input").value=""');
+    await click('#ops-search-form button');
+    if(await exec('return !!document.querySelector("[data-action=ops-focus]")')){
+      await click('[data-action=ops-focus]');
+      assert.equal(await exec('return document.activeElement.matches(".ops-card .btn.primary")'),true,'Open next assignment focuses its real action');
+    }
+    await click('.dept-connection summary');
+    assert.equal(await exec('return document.querySelector(".dept-connection").open'),true);
+    await click('.dept-connection summary');
+
+    if(role==='merchant'){
+      assert.equal(await exec('return document.querySelector("#mobile-nav [data-view=activity] span").textContent'),'Track');
+      assert.equal(await computedLabel('#mobile-nav [data-view=activity]'),'Track shipments');
+    }
+    assert.equal(await exec('const h=document.querySelector(".department-ops .ops-heading"),p=h.querySelector("div > p:last-child");return p.getBoundingClientRect().width>=h.getBoundingClientRect().width-2'),true,'Mobile mission spans the full header');
     await assertNoOverflow('390px live operations '+role);await assertTouchTargets();
     await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
     await assertNoOverflow('320px live operations '+role);
@@ -614,7 +642,7 @@ try{
     await click('#mobile-nav [data-view="account"]');
     await click('[data-entry="exit"]');await visible('Choose your');
   }
-  console.log('Database-mode DOM checks passed: all eight connected panels, 320px and 390px reflow, touch targets, participant details, action, refresh and logout with isolated upstream fixtures.');
+  console.log('Database-mode DOM checks passed: eight purpose-specific department layouts, stage filters, assigned shipment search, next action focus, handoff connections, 320px and 390px reflow, touch targets, participant details, action, refresh and logout with isolated upstream fixtures.');
   console.log('Database sign-in guard passed: unconfigured server contains no credential form.');
   console.log('Role pilot UI passed: eight sign-in portals, server-assigned role, shared customer/rider/hub handoff and customer re-login.');
   console.log('Glass V3.1 checks passed: device review drafts and report, landscape navigation, narrow sheets,  unique versioned entry, frosted mobile dock, full-width bottom sheets, all eight roles at compact phone size.');
