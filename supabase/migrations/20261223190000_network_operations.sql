@@ -170,7 +170,7 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare actor uuid:=nearby_private.require_pilot_role(p_role); base jsonb; items jsonb; fleet jsonb:='[]'; presence jsonb; notices jsonb; shipments jsonb:='[]'; enabled boolean;
 begin
  base:=public.nearby_pilot_operations(p_role);
- enabled:=exists(select 1 from nearby_private.network_config where singleton and enabled);
+ enabled:=exists(select 1 from nearby_private.network_config nc where nc.singleton and nc.enabled);
  select coalesce(jsonb_agg(i.value||jsonb_build_object('network',nearby_private.network_job_data((i.value->>'id')::uuid,p_role)) order by i.ord),'[]') into items
  from jsonb_array_elements(base->'items') with ordinality i(value,ord);
  if p_role in ('customer','merchant','rider','outlet') then shipments:=public.nearby_pilot_list(p_role);end if;
