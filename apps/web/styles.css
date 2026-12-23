@@ -1558,3 +1558,24 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 @media(prefers-reduced-motion:reduce){.network-launch button,.network-tabs button,.network-section button,.net-job button{transition:none;transform:none!important}}
 @media(prefers-reduced-transparency:reduce){.network-launch button,.network-tabs button,.network-section,.net-stops{background:#fff;box-shadow:none}}
 @media(forced-colors:active){.network-launch button,.network-tabs button,.network-section,.net-wallet,.net-chip,.net-job,.network-vehicle,.net-stops-field{background:Canvas!important;color:CanvasText!important;border:1px solid CanvasText;box-shadow:none!important}}
+
+/* Connected command centre: glass surfaces retain real operational hierarchy. */
+.fleet-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fleet-metrics>div{min-width:0}
+.fleet-metrics strong{font-size:clamp(.82rem,3vw,1.18rem);overflow-wrap:anywhere}
+.dispatch-assessment{display:grid;gap:12px;padding:14px;border-radius:20px;background:linear-gradient(145deg,#f8fffaed,#e2f0e6b8);border:1px solid #fff;box-shadow:inset 0 1px 1px #fff,0 7px 15px #173e3214}
+.dispatch-heading{display:flex;gap:10px;align-items:center;min-width:0}
+.dispatch-heading>div{min-width:0;display:grid;gap:3px}
+.dispatch-heading strong,.dispatch-choice strong{color:#14524b;font-size:.95rem;overflow-wrap:anywhere}
+.dispatch-heading small,.dispatch-candidate small{color:#45675a;font-size:.78rem;overflow-wrap:anywhere}
+.dispatch-choice{display:grid;gap:7px;padding:12px;border-radius:14px;background:#ffffffb8}
+.dispatch-choice>div{display:flex;flex-wrap:wrap;gap:8px;color:#365a47;font-size:.78rem;font-weight:650}
+.dispatch-assessment summary{min-height:28px;cursor:pointer;font-size:.82rem;color:#14524b;font-weight:700}
+.dispatch-candidate{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;padding:8px 0;border-top:1px solid #cbded2;flex-wrap:wrap}
+.dispatch-assessment .net-note{margin:0;font-size:.75rem}
+@media(prefers-reduced-transparency:reduce){.dispatch-assessment,.dispatch-choice{background:white;box-shadow:none}}
+@media(forced-colors:active){.dispatch-assessment,.dispatch-choice{background:Canvas;color:CanvasText;border:1px solid CanvasText}}
+.map-surface.has-coordinate-preview:not(.map-live)>.map-placeholder{padding:10px;gap:7px;justify-content:flex-start}
+.coordinate-preview{display:block;flex:1;min-height:0;max-height:calc(100% - 47px);width:100%;object-fit:contain;border-radius:12px;background:#f3f8f3}
+.map-surface.has-coordinate-preview .map-loading-spinner{width:18px;height:18px}
+.map-surface.has-coordinate-preview:not(.map-live) .map-placeholder strong{font-size:.78rem}

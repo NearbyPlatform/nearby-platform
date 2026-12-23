@@ -25,6 +25,8 @@ const errors={
   invalid_operation:[400,'Select a valid coordination step.'],
   operation_conflict:[409,'This step has changed. Refresh the connected shipment.'],
   operation_blocked:[409,'Another participant must complete their step first. Refresh and try again.'],
+  ledger_unbalanced:[409,'The test allocations do not balance. Review the ledger before settling.'],
+  sync_disabled:[503,'Live relay is not enabled.'],
   network_unavailable:[503,'Enhanced network operations are not enabled yet.'],
   network_gate:[409,'Complete the required allocation, custody release or delivery verification first.'],
   invalid_network:[400,'Enter valid network operation details.'],
@@ -89,7 +91,7 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     return data;
   }
   const rpc=(name,token,body)=>upstream('/rest/v1/rpc/nearby_pilot_'+name,{token,body});
-  return async function handle(req,res,pathname,json,readJson){
+  return async function handle(req,res,pathname,json,readJson,internal={}){
     if(!pathname.startsWith(path+'/'))return false;
     const route=pathname.slice(path.length),method=req.method;
     if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings});return true;}
@@ -125,6 +127,11 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     }
     if(!s)fail(401,'session_required','Sign in to your invited account.');
     const invoke=(name,args={})=>rpc(name,s.token,{p_role:s.role,...args});
+    // Never expose token/topic through the ordinary JSON or local HTTP adapter.
+    if(method==='GET'&&route==='/sync-stream'&&internal.serverOnly===true){
+      const result=await invoke('sync_topic');
+      json(res,200,{topic:result.topic,token:s.token});return true;
+    }
     if(method==='POST'&&route==='/quotes'){
       const {pickupId,dropoffId,parcelType,parcelDetails,stops}=await readJson(req);
       if(![pickupId,dropoffId,parcelType].every(x=>typeof x==='string'&&x.length<=100))fail(400,'invalid_route',errors.invalid_route[1]);

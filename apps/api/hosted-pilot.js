@@ -1,4 +1,5 @@
 import { createSupabasePilot, validateSupabaseConfig } from './supabase-pilot.js';
+import { privateSyncStream } from './private-sync.js';
 import { DomainError } from '../../packages/core/logistics.js';
 
 const base = '/api/v1/database/';
@@ -33,11 +34,11 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
-  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network'].includes(route)||route.startsWith('parcel-photo/')) ||
+  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
     method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
@@ -75,7 +76,7 @@ async function readJson(request,route) {
 
 // This lightweight warm-instance budget is defense in depth, not a distributed
 // rate limiter. Enable the pilot only after configuring platform-wide WAF limits.
-export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 240 } } = {}) {
+export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 240 }, socketFactory } = {}) {
   const origin = originFor(env.NEARBY_HOSTED_ORIGIN);
   let config = null;
   if (origin && env.NEARBY_HOSTED_ENABLE === 'true') {
@@ -84,6 +85,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       if (settings.url.startsWith('https://')) config = settings;
     } catch { /* Fail closed; never expose configuration or secrets. */ }
   }
+  const realtime = env.NEARBY_REALTIME_ENABLE === 'true';
   const handle = createSupabasePilot(config, true, fetcher);
   let windowStart = -1, attempts = { login: 0, api: 0 };
   return async request => {
@@ -116,6 +118,21 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
         }
       }
       let result;
+      // The relay is deliberately opt-in and bounded by the function duration.
+      // Availability remains backward-compatible when the relay is disabled.
+      if (route === 'availability' && realtime && config) return response(200,{mode:'database_pilot',ready:true,realtime:true},headers);
+      if (route === 'sync-stream') {
+        if (!realtime) fail(503,'sync_disabled','Live relay is not enabled.');
+        if (request.headers.get('accept') !== 'text/event-stream') fail(406,'invalid_stream','Use the Nearby live connection.');
+        const req = {method:'GET',headers:Object.fromEntries(request.headers)};
+        // Reuse exactly the existing cookie parsing and authenticated RPC.
+        let credentials;
+        await handle(req,{setHeader},base+'sync-stream',(_res,status,data)=>{if(status===200)credentials=data;},()=>{}, {serverOnly:true});
+        if(!credentials || !/^nearby-sync:[a-f0-9-]{36}:(customer|merchant|rider|owner|outlet|carrier|transport_partner|administrator)$/.test(credentials.topic)) fail(503,'sync_unavailable','Live relay could not be opened.');
+        headers.set('Content-Type','text/event-stream; charset=utf-8');
+        headers.set('X-Accel-Buffering','no');
+        return new Response(privateSyncStream({...config,...credentials,signal:request.signal,socketFactory}),{status:200,headers});
+      }
       const req = { method: request.method, headers: Object.fromEntries(request.headers) };
       const res = { setHeader };
       await handle(req, res, base + route, (_res, status, data, extra = {}) => {

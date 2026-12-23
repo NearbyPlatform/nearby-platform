@@ -1,6 +1,7 @@
 // Eight concurrently active browser sessions against the disposable local
 // Supabase stack. Run only through supabase-local-smoke.js (no hosted credentials).
 import assert from 'node:assert/strict';
+import {Readable} from 'node:stream';
 import {createServer} from 'node:http';
 import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -9,7 +10,7 @@ import {join,basename} from 'node:path';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.jpg':'image/jpeg'};
 
-export async function runMultiDeviceBrowser({accounts,handler,origin}){
+export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=false}){
   assert.equal(process.env.NEARBY_DISPOSABLE_LOCAL,'1');
   assert.equal(origin,'https://nearby-test.example.invalid');
   execFileSync(process.execPath,['scripts/build-hosted.js'],{stdio:'inherit'});
@@ -30,9 +31,13 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
         headers.set('host',new URL(origin).host);
         const chunks=[];let size=0;
         for await(const b of req){size+=b.length;if(size>3000000){res.writeHead(413).end();return;}chunks.push(b);}
-        const response=await handler(new Request(origin+u.pathname+u.search,{method:req.method,headers,...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})}));
+        const abort=new AbortController();res.on('close',()=>abort.abort());
+        const response=await handler(new Request(origin+u.pathname+u.search,{method:req.method,headers,signal:abort.signal,...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})}));
         for(const [k,v] of response.headers)if(k!=='set-cookie')res.setHeader(k,v);
         if(response.headers.getSetCookie().length)res.setHeader('Set-Cookie',response.headers.getSetCookie());
+        if(response.headers.get('content-type')?.startsWith('text/event-stream')){
+          res.writeHead(response.status);res.flushHeaders();const stream=Readable.fromWeb(response.body);res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res);return;
+        }
         res.writeHead(response.status).end(Buffer.from(await response.arrayBuffer()));return;
       }
       const filename=u.pathname==='/'?'index.html':basename(u.pathname);
@@ -71,8 +76,16 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
     if(!item)throw Error('Missing visible control '+s);return item[Object.keys(item).find(k=>k.includes('element-'))];
   }
   async function click(r,s){
-    await until(()=>has(r,s),r+' control '+s);await evalPage(r,'const e=[...document.querySelectorAll(arguments[0])].find(e=>e.getClientRects().length&&!e.closest("[hidden]")&&!e.disabled);e.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});',[s]);
-    await wd('/session/'+sessions[r]+'/element/'+await element(r,s)+'/click','POST',{});
+    // A live snapshot can legitimately replace a node before WebDriver has
+    // dispatched the physical click. Re-resolve only explicitly stale nodes;
+    // never repeat a successful click or a potentially committed mutation.
+    for(let attempt=0;attempt<5;attempt++){
+      await until(()=>has(r,s),r+' control '+s);
+      try{
+        await evalPage(r,'const e=[...document.querySelectorAll(arguments[0])].find(e=>e.getClientRects().length&&!e.closest("[hidden]")&&!e.disabled);if(e)e.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});',[s]);
+        await wd('/session/'+sessions[r]+'/element/'+await element(r,s)+'/click','POST',{});return;
+      }catch(e){if(attempt===4||!(/stale element reference|Missing visible control/.test(e.message)))throw Error(r+' '+s+': '+e.message);await sleep(80);}
+    }
   }
   async function fill(r,s,value){
     await until(()=>has(r,s),r+' input '+s);const el=await element(r,s);await wd('/session/'+sessions[r]+'/element/'+el+'/clear','POST',{});
@@ -132,6 +145,10 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
       await fill(r,'#pilot-email',accounts[r].email);await fill(r,'#pilot-code',accounts[r].password);await click(r,'#pilot-login-form button[type="submit"]');
       await waitText(r,'Test ledger',45000);await gotoWork(r);await reflow(r,'initial');await screenshot(r,'initial');
     }));
+    if(realtime){
+      await Promise.all(roles.map(r=>waitText(r,'Live connection',30000)));
+      console.log('MULTIDEVICE PASS eight real private Supabase subscriptions through authenticated server-side SSE');
+    }
     console.log('MULTIDEVICE PASS all eight separate authenticated browsers foreground active at 320/375/390/430/768/820/1280/1440px');
     // Disconnected account access must not be granted from browser state.
     const ids=await Promise.all(roles.map(async r=>(await cdp(r,'Network.getCookies',{urls:[base+'/api/v1/database/dispatch']})).cookies));
@@ -151,7 +168,12 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
       assert.ok(qr,'QR render');await screenshot(sender,type+'-qr');await click(sender,'.dialog-close');
       // PIN exists only in sender UI. Participant actions from separate browsers.
       for(const r of assigned.filter(r=>r!==sender))assert.equal(await evalPage(r,'return document.querySelector(arguments[0])?.querySelector("[data-action=network-pin]")!==null',[card(id)]),false);
-      await Promise.all([act(sender,id,'ops-advance'),act('carrier',id,'ops-advance')]);
+      // Eight independent dashboards remain active. Advance these two independent
+      // human acknowledgements in order to distinguish click delivery from DB
+      // concurrent-write testing (covered separately by the adapter suite).
+      await act(sender,id,'ops-advance');await waitText(sender,'Participant step recorded.');await idle(sender);
+      await act('carrier',id,'ops-advance');await waitText('carrier','Participant step recorded.');await idle('carrier');
+      await until(()=>evalPage('carrier','return document.querySelector(arguments[0])?.innerText.includes("Recommended allocation")',[card(id)]),'dispatch recommendation');
       await act('carrier',id,'network-allocate');
       await propagate(id,assigned,r=>evalPage(r,'return document.querySelector(arguments[0])?.innerText.includes("Vehicle:")',[card(id)]),type+' dispatch allocation');
       await act('owner',id,'ops-advance');if(!local)await act('transport_partner',id,'ops-advance');
@@ -161,7 +183,12 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
       await propagate(id,assigned,r=>evalPage(r,'return document.querySelector(arguments[0])?.innerText.includes("Last test pin")',[card(id)]),type+' shared location');
       await act(sender,id,'network-map');await waitText(sender,'Fictional multi-device depot A');await screenshot(sender,type+'-map');await click(sender,'.dialog-close');
       await act('outlet',id,'view-parcel-photo');await waitText('outlet','Sender’s parcel photo');await click('outlet','.dialog-close');
-      await act('outlet',id,'network-receive');await fill('outlet','#network-scan','WRONG-TEST-REFERENCE');await click('outlet','#network-scan-form button[type="submit"]');await until(()=>has('outlet','.request-error'),'Invalid hub scan rejected');
+      if(local){
+        await click('outlet','[data-action="network-find"]');await fill('outlet','#network-find-reference',tracking);
+        await click('outlet','#network-find-form button[type=submit]');await until(()=>has('outlet','#network-scan-form'),'hub-wide lookup');
+        assert.equal(await evalPage('outlet','return document.querySelector("#network-scan").value'),tracking);
+      }else await act('outlet',id,'network-receive');
+      await fill('outlet','#network-scan','WRONG-TEST-REFERENCE');await click('outlet','#network-scan-form button[type="submit"]');await until(()=>has('outlet','.request-error'),'Invalid hub scan rejected');
       // Force the portable path when native QR detection is unavailable (as on Safari);
       // the second journey always exercises that path.
       if(local)await evalPage('outlet',"Object.defineProperty(window,'BarcodeDetector',{value:undefined,configurable:true});");
@@ -182,7 +209,7 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
         await click(r,'.network-tabs [data-id="finance"]');await waitText(r,'₦0 actually collected or paid');
         if(assigned.includes(r))await until(()=>evalPage(r,'return [...document.querySelectorAll(".network-ledger-row")].some(e=>e.innerText.includes(arguments[0])&&e.innerText.includes("Simulated settled"))',[tracking]),type+' settled ledger '+r);
         else assert.equal(await evalPage(r,'return [...document.querySelectorAll(".network-ledger-row")].some(e=>e.innerText.includes(arguments[0]))',[tracking]),false);
-        await reflow(r,type+' ledger');await click(r,'.network-tabs [data-id="alerts"]');await waitText(r,'Shipment updates');
+        await reflow(r,type+' ledger');if(r==='administrator'){await waitText(r,'Balanced allocations');assert.ok(await has(r,'[data-action=network-export]'));}await click(r,'.network-tabs [data-id="alerts"]');await waitText(r,'Shipment updates');
         if(assigned.includes(r))await until(()=>evalPage(r,'return [...document.querySelectorAll(".network-alert")].some(e=>e.innerText.includes(arguments[0])&&e.innerText.includes("Test settlement recorded"))',[tracking]),type+' settlement alert '+r);
         if(await has(r,'[data-action="network-read-all"]')){await click(r,'[data-action="network-read-all"]');await waitText(r,'0 unread');}
         await gotoWork(r);await screenshot(r,type+'-complete');

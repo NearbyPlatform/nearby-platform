@@ -80,25 +80,27 @@ export function departmentModel(role,records){
 // Single-flight, visibility-aware auto synchronization. Generations discard
 // stale replies after logout, a manual mutation or a workspace change.
 export function createOperationSync({read,apply,onError=()=>{},canRun=()=>true,interval=12000,maxDelay=60000,schedule=setTimeout,cancel=clearTimeout}){
- let started=false,timer=null,flight=false,generation=0,failures=0;
+ let started=false,timer=null,flight=false,generation=0,failures=0,notified=false;
+ const delay=()=>typeof interval==='function'?interval():interval;
  const clear=()=>{if(timer!==null)cancel(timer);timer=null;};
- function arm(delay=interval){
+ function arm(wait=delay()){
    clear();if(!started)return;
-   timer=schedule(()=>{timer=null;void tick();},delay);
+   timer=schedule(()=>{timer=null;void tick();},wait);
  }
  async function tick(){
    if(!started)return;
    if(flight||!canRun()){arm();return;}
-   flight=true;const g=generation;
+   flight=true;notified=false;const g=generation;
    try{const result=await read();if(started&&g===generation){failures=0;apply(result);}}
    catch(e){if(started&&g===generation){failures++;onError(e);}}
-   finally{flight=false;if(started)arm(Math.min(maxDelay,interval*2**Math.min(failures,3)));}
+   finally{flight=false;if(started)arm(notified&&!failures?400:Math.min(maxDelay,delay()*2**Math.min(failures,3)));}
  }
  return {
-   start(){if(started)return;started=true;failures=0;arm();},
-   stop(){started=false;generation++;clear();},
+   start(){if(started)return;started=true;failures=0;notified=false;arm();},
+   stop(){started=false;notified=false;generation++;clear();},
    invalidate(){generation++;clear();if(started)arm();},
    wake(){if(started&&!flight){arm(0);}},
+   hint(){if(!started)return;notified=true;if(!flight)arm(400);},
    get running(){return started;},
    get inFlight(){return flight;}
  };
@@ -133,4 +135,75 @@ export function networkMoneySummary(records,role){
  amount: ['customer','merchant','administrator'].includes(role)?Number(r.network.financial?.amountMinor||0):Number(r.network.financial?.shares?.find(s=>s.role===role)?.amountMinor||0),
  shares:r.network.financial?.shares||[]}));
  return {rows,pending:rows.filter(r=>!r.settled).reduce((t,r)=>t+r.amount,0),settled:rows.filter(r=>r.settled).reduce((t,r)=>t+r.amount,0)};
+}
+
+// Reconnect only while the user is in an active foreground workspace. The
+// server's ready event, not the HTTP open event, verifies the private join.
+export function createLiveSignal({url,connect=u=>new EventSource(u),onSignal=()=>{},onState=()=>{},schedule=setTimeout,cancel=clearTimeout}){
+ let started=false,source=null,timer=null,failures=0,ready=false;
+ const clear=()=>{if(timer!==null)cancel(timer);timer=null;};
+ const disconnect=()=>{const old=source;source=null;old?.close();if(ready){ready=false;onState(false);}};
+ function retry(wasReady){
+   disconnect();if(!started)return;
+   failures=wasReady?0:failures+1;
+   timer=schedule(open,wasReady?600:Math.min(60000,2000*2**Math.min(failures,5)));
+ }
+ function open(){
+   timer=null;if(!started||source)return;
+   try{
+     const current=source=connect(url);
+     current.addEventListener('ready',()=>{if(source!==current||!started)return;ready=true;failures=0;onState(true);onSignal();});
+     current.addEventListener('changed',()=>{if(source===current&&ready&&started)onSignal();});
+     current.addEventListener('error',()=>{if(source===current)retry(ready);});
+   }catch{retry(false);}
+ }
+ return {start(){if(!started){started=true;open();}},stop(){started=false;clear();disconnect();failures=0;},get ready(){return ready;}};
+}
+
+// Advisory dispatch ranking mirrors the database's deterministic selection:
+// pickup REGION, on-duty assigned rider, enough unreserved weight, nearest
+// service-area anchor, then least spare capacity. The allocator rechecks all
+// permissions and locks capacity on the server; this is never a reservation.
+export function dispatchRecommendation(record,fleet,presence,pointFor,anchorFor){
+ const pickup=record?.route?.pickup,pickupAnchor=anchorFor(pickup?.id),weight=record?.route?.parcelDetails?.weightKg;
+ const region=pickup?.region,validWeight=Number.isFinite(weight)&&weight>0;
+ const riderReady=!!presence?.available&&pointFor(presence.areaId)?.region===region;
+ const distance=(a,b)=>{const rad=n=>n*Math.PI/180,lat=rad(b[1]-a[1]),lng=rad(b[0]-a[0]);return Math.round(6371*2*Math.asin(Math.sqrt(Math.min(1,Math.sin(lat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(lng/2)**2)))*100)/100;};
+ const candidates=(fleet||[]).map(v=>{
+   const capacity=Number(v.capacityKg),reserved=Number(v.reservedKg);
+   const free=Math.round((capacity-reserved)*100)/100,anchor=anchorFor(v.areaId);
+   const reason=!v.available?'Offline':pointFor(v.areaId)?.region!==region?'Outside pickup region':!validWeight?'Weight required':!Number.isFinite(free)||free<weight?'Insufficient capacity':!anchor||!pickupAnchor?'Area unavailable':null;
+   return {id:v.id,label:v.label,kind:v.kind,free,reason,distanceKm:anchor&&pickupAnchor?distance(anchor,pickupAnchor):null};
+ });
+ const eligible=candidates.filter(v=>!v.reason).sort((a,b)=>a.distanceKm-b.distanceKm||a.free-b.free||String(a.id).localeCompare(String(b.id),'en'));
+ const blocker=!validWeight?'Declared parcel weight required':!riderReady?'Assigned rider must be on duty in the pickup region':!eligible.length?'No eligible vehicle has enough available capacity':null;
+ return {weight,region,riderReady,candidates,eligible,choice:blocker?null:eligible[0],blocker};
+}
+export function fleetCapacity(fleet){
+ const rows=Array.isArray(fleet)?fleet:[];
+ let capacity=0,reserved=0,available=0,online=0;
+ for(const v of rows){const c=Math.round(Number(v.capacityKg)*100),r=Math.round(Number(v.reservedKg)*100);if(!Number.isSafeInteger(c)||!Number.isSafeInteger(r)||c<0||r<0)continue;
+  capacity+=c;reserved+=r;if(v.available){online++;available+=Math.max(0,c-r);}
+ }
+ return {total:rows.length,online,capacity:capacity/100,reserved:reserved/100,available:available/100,utilization:capacity?Math.round(100*reserved/capacity):0};
+}
+export function hubLookup(records,reference){
+ const key=String(reference||'').trim().toUpperCase();if(!/^PILOT-[A-Z0-9-]{1,58}$/.test(key))return null;
+ return (records||[]).find(r=>r.network&&r.tracking===key)||null;
+}
+export function ledgerReconciliation(records){
+ const items=(records||[]).filter(r=>r.network);
+ const rows=items.map(r=>{
+   const f=r.network.financial||{},amount=f.amountMinor,shares=Array.isArray(f.shares)?f.shares:[];
+   const valid=Number.isSafeInteger(amount)&&amount>=0&&shares.length>0&&new Set(shares.map(x=>x.role)).size===shares.length&&shares.every(x=>Number.isSafeInteger(x.amountMinor)&&x.amountMinor>=0);
+   const total=shares.reduce((n,x)=>n+(Number.isSafeInteger(x.amountMinor)?x.amountMinor:0),0);
+   return {tracking:r.tracking,amount,total,balanced:valid&&total===amount};
+ });
+ return {rows,balanced:rows.filter(r=>r.balanced).length,exceptions:rows.filter(r=>!r.balanced).length};
+}
+// Export only the already scoped projection. Escape quotes/newlines/formulas.
+export function ledgerCsv(records,role){
+ const {rows}=networkMoneySummary(records,role);
+ const cell=value=>{let s=String(value??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+ return [['Tracking reference','Department','Currency','Amount (kobo)','Status','Actual funds moved'],...rows.map(r=>[r.tracking,role,'NGN',r.amount,r.settled?'Simulated settled':'Pending test allocation',0])].map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n';
 }

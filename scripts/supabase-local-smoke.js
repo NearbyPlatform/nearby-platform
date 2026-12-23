@@ -90,7 +90,8 @@ try{
   const origin='https://nearby-test.example.invalid', upstream='https://local-test.supabase.co';
   const hostedBase=origin+'/api/v1/database';
   const startHosted=()=>createHostedPilotHandler({
-    env:{NEARBY_HOSTED_ENABLE:'true',NEARBY_HOSTED_ORIGIN:origin,SUPABASE_URL:upstream,SUPABASE_PUBLISHABLE_KEY:publishableKey},
+    env:{NEARBY_HOSTED_ENABLE:'true',NEARBY_REALTIME_ENABLE:process.env.NEARBY_REALTIME_TEST==='1'?'true':'false',NEARBY_HOSTED_ORIGIN:origin,SUPABASE_URL:upstream,SUPABASE_PUBLISHABLE_KEY:publishableKey},
+    socketFactory:target=>{const local=new URL(config.url);local.protocol='ws:';const incoming=new URL(target);local.pathname=incoming.pathname;local.search=incoming.search;return new WebSocket(local.toString());},
     fetcher:(target,options)=>{
       assert.ok(target.startsWith(upstream+'/'));
       return fetch(config.url+target.slice(upstream.length),options);
@@ -152,5 +153,38 @@ try{
   assert.ok((await sender.operations()).notifications.every(n=>n.read));
   for(const r of Object.values(network))await r.logout();
   console.log('Enhanced actual Supabase + hosted adapter: all eight accounts, scoped sync, vehicle reservation, exact declared pins, custody scan/release, location, private PIN, notifications and reconciled simulated ledger passed.');
-  if(process.env.NEARBY_MULTIDEVICE==='1')await runMultiDeviceBrowser({accounts,handler:startHosted(),origin});
+  if(process.env.NEARBY_REALTIME_TEST==='1'){
+    // Start the private broadcast path only in this disposable project.
+    sql(['-Atc','update nearby_private.sync_config set enabled=true where singleton;']);
+    const auth=await fetch(config.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify(accounts.customer)}).then(r=>r.json());
+    assert.ok(auth.access_token,'Local test Auth token missing');
+    const wsEndpoint=new URL(config.url);wsEndpoint.protocol='ws:';wsEndpoint.pathname='/realtime/v1/websocket';wsEndpoint.searchParams.set('apikey',publishableKey);wsEndpoint.searchParams.set('vsn','1.0.0');
+    // A real unauthorized private-channel join must fail on the Realtime service.
+    await new Promise((resolve,reject)=>{
+      const ws=new WebSocket(wsEndpoint.toString());const timer=setTimeout(()=>{ws.close();reject(Error('Unauthorized channel join did not respond'));},10000);
+      const stop=err=>{clearTimeout(timer);ws.close();err?reject(err):resolve();};
+      const topic='realtime:nearby-sync:'+ids.merchant+':merchant';
+      ws.addEventListener('open',()=>ws.send(JSON.stringify({topic,event:'phx_join',payload:{config:{private:true,broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[]},access_token:auth.access_token},ref:'1',join_ref:'1'})));
+      ws.addEventListener('message',e=>{let msg;try{msg=JSON.parse(e.data);}catch{return;}if(msg.topic===topic&&msg.event==='phx_reply'&&msg.ref==='1'){stop(msg.payload?.status==='error'?null:Error('Unauthorized realtime channel joined'));}});
+      ws.addEventListener('error',()=>stop(Error('Realtime service unavailable')));
+    });
+    console.log('Actual Realtime authorization: another account’s private channel cannot be joined.');
+    // Assert a real commit reaches the server relay, not just a socket join.
+    const signalHandler=startHosted();
+    const signIn=await signalHandler(new Request(hostedBase+'/dispatch?nearby_route=login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({role:'carrier',...accounts.carrier})}));
+    assert.equal(signIn.status,201);
+    const cookie=signIn.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
+    const response=await signalHandler(new Request(hostedBase+'/dispatch?nearby_route=sync-stream',{headers:{Cookie:cookie,Accept:'text/event-stream'}}));
+    assert.equal(response.status,200,'Actual relay refused an authorized role');
+    const reader=response.body.getReader(),decode=new TextDecoder();
+    try{
+      const frame=await reader.read();assert.equal(decode.decode(frame.value),'event: ready\ndata: {}\n\n');
+      const duty=hostedClient();await duty.setRole('rider',accounts.rider);
+      await duty.networkAction('rider_availability',null,{areaId:'abj-wuse',available:true});
+      const changed=await reader.read();assert.equal(decode.decode(changed.value),'event: changed\ndata: {}\n\n');
+      await duty.logout();
+      console.log('Actual database commit delivered a private payload-free wake through the server relay.');
+    }finally{await reader.cancel();}
+  }
+  if(process.env.NEARBY_MULTIDEVICE==='1')await runMultiDeviceBrowser({accounts,handler:startHosted(),origin,realtime:process.env.NEARBY_REALTIME_TEST==='1'});
 }finally{await close();}

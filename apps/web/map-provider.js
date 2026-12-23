@@ -124,18 +124,40 @@ function setMapState(surface,state){
   surface.classList.toggle('map-live',state==='live');
   surface.setAttribute('aria-busy',String(state==='loading'||state==='pending'));
   if(placeholder)placeholder.textContent=states[state][0];
-  if(status)status.textContent=state==='live'&&surface.dataset.precise==='true'?'MapLibre · declared pins and straight-line connection, not a road route.':states[state][1];
+  if(status)status.textContent=state==='live'&&surface.dataset.precise==='true'?'MapLibre · declared pins and straight-line connection, not a road route.':(state!=='live'&&surface.classList.contains('has-coordinate-preview')?states[state][1]+' Coordinate diagram only · not a street map.':states[state][1]);
   if(retry)retry.hidden=state!=='fallback';
   if(host){
     if(state==='live'){host.removeAttribute('inert');host.setAttribute('aria-hidden','false');}
     else{host.setAttribute('inert','');host.setAttribute('aria-hidden','true');}
   }
 }
-// A displayed map always loads MapLibre by default. Only a failed map receives
-// an error/retry state; no schematic or fabricated basemap is ever presented.
+// Display an honest coordinate-only overview while the actual MapLibre map
+// loads. It uses the supplied coordinates, never invented streets or terrain.
+export function coordinateProjection(scene,width=600,height=220){
+ const points=(scene||[]).filter(p=>Array.isArray(p.coordinates)&&p.coordinates.length===2&&p.coordinates.every(Number.isFinite));
+ if(!points.length)return [];
+ const meanLat=points.reduce((n,p)=>n+p.coordinates[1],0)/points.length,cos=Math.cos(meanLat*Math.PI/180);
+ const xs=points.map(p=>p.coordinates[0]*cos),ys=points.map(p=>p.coordinates[1]);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const factor=Math.min((width-96)/Math.max(maxX-minX,1e-9),(height-76)/Math.max(maxY-minY,1e-9));
+ return points.map((p,i)=>({...p,x:width/2+(xs[i]-(minX+maxX)/2)*factor,y:height/2-(ys[i]-(minY+maxY)/2)*factor}));
+}
+function drawCoordinatePreview(surface,scene,connectRoute){
+ if(!connectRoute||!scene?.some(p=>p.number==='A')||!scene?.some(p=>p.number==='B'))return;
+ const placeholder=surface.querySelector('.map-placeholder');if(!placeholder)return;
+ let canvas=placeholder.querySelector('canvas');if(!canvas){canvas=document.createElement('canvas');canvas.className='coordinate-preview';canvas.width=600;canvas.height=220;canvas.setAttribute('aria-hidden','true');placeholder.prepend(canvas);}
+ const ctx=canvas.getContext('2d');if(!ctx)return;
+ const pts=coordinateProjection(scene,600,220),a=pts.find(p=>p.number==='A'),b=pts.find(p=>p.number==='B');
+ ctx.clearRect(0,0,600,220);ctx.strokeStyle='#d1e4d6';ctx.lineWidth=1;
+ for(let x=20;x<600;x+=28){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,220);ctx.stroke();}
+ for(let y=14;y<220;y+=28){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(600,y);ctx.stroke();}
+ if(a&&b){ctx.beginPath();ctx.strokeStyle='#14524b';ctx.lineWidth=4;ctx.setLineDash([9,8]);ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);}
+ for(const p of pts){ctx.beginPath();ctx.arc(p.x,p.y,21,0,Math.PI*2);ctx.fillStyle=p.number==='B'?'#d67a19':p.number==='R'?'#336baf':'#14524b';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number,p.x,p.y);}
+ surface.classList.add('has-coordinate-preview');
+}
 export function ensureInteractiveMap(surface,scene,opts={}){
   const existing=mapSessions.get(surface);
-  if(existing){existing.scene=scene;existing.renderer?.update(scene);existing.renderer?.resize();return;}
+  if(existing){existing.scene=scene;drawCoordinatePreview(surface,scene,opts.connectRoute);existing.renderer?.update(scene);existing.renderer?.resize();return;}
   if(surface.dataset.mapState!=='fallback')mountInteractiveMap(surface,scene,opts);
 }
 export function mountInteractiveMap(surface,scene,{choosePoint=null,chooseCoordinate=null,connectRoute=false}={}){
@@ -144,7 +166,7 @@ export function mountInteractiveMap(surface,scene,{choosePoint=null,chooseCoordi
   const host=surface.querySelector('.interactive-map-host');
   if(!host)return;
   const s={scene,renderer:null,timer:null,active:true};
-  mapSessions.set(surface,s);setMapState(surface,'loading');
+  mapSessions.set(surface,s);drawCoordinatePreview(surface,scene,connectRoute);setMapState(surface,'loading');
   const fallback=(reason)=>{
     if(!s.active)return;
     console.warn('MapLibre preview fallback:',reason?.message||'Live map request timed out');
