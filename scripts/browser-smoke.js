@@ -704,7 +704,9 @@ try{
       await visible('Requesting an estimate shares only the two declared pins');
       await click('[data-action=network-road-estimate]');await visible('5.8 km by road');await visible('not live traffic');
       await assertNoOverflow('Road estimate dialogue');await click('.dialog-close');
-      await click('[data-action=network-support-open]');
+      // Closing a modal deliberately wakes deferred background synchronization.
+      // Reacquire the element if that refresh replaces it before the native click.
+      await waitFor(async()=>{await click('[data-action=network-support-open]');return true;},'Support button after synchronized map close');
       await wd('/session/'+session+'/element/'+await element('#network-support-open-form textarea')+'/value','POST',{text:'Synthetic support case'});
       await click('#network-support-open-form button[type=submit]');await visible('Shipment support');await visible('Synthetic support case');
       assert.equal(fixtureCases.length,1);
