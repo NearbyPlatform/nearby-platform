@@ -22,3 +22,13 @@ Remaining mandatory production steps:
 ## Mobile pilot
 
 The current responsive web/PWA remains usable. A native shell is not interchangeable with the protected same-origin cookie transport. Before wrapping, select a supported mobile transport/authentication design; do not inject tokens into a webview, weaken CSRF, bypass access protection, or embed secrets. Android/iOS builds and physical acceptance require supported SDK/compiler tooling, authorized signing/placement, appropriate permissions and dedicated accounts if distribution is requested.
+
+## Durable synthetic commercial journal
+
+`packages/core/commercial-journal.js` implements a local file-backed SQLite journal on Node 24. It is an executable **synthetic-only** persistence adapter, not a Vercel/serverless database and not a production financial store. It requires a private regular file and a private directory; no service key or external provider is needed.
+
+The journal commits versioned aggregates, globally unique verified event IDs and the stable outbox command in one transaction. Multiple independent workers contend through a single atomic lease. A lost acknowledgement or expired lease converts the existing reference to a reconciliation obligation; it cannot silently create another submission. Payouts that have not been claimed are blocked on an open dispute; already leased transfers must still be reconciled because they may have reached the provider. Verified terminal states suppress further commands. A provider failure, unresolved ambiguity or absent provider confirmation requires review; no automatic fresh transfer ID is generated.
+
+Run `node --test test/commercial-journal.test.js` to exercise persistence, restart, four concurrently competing worker threads, lost acknowledgements, invalid evidence, global event-ID conflicts, atomic rollback, stale worker leases, exact payout amounts, failed transfer suppression and dispute holds. All fixtures are synthetic and are automatically removed after tests.
+
+Before production provider integration, port the journal/outbox transaction and claim semantics to durable shared PostgreSQL, use restricted worker identity and RLS, handle provider-specific verification, reconcile fees/refunds, require authorized evidence before any external submission, and test concurrent recoveries in the dedicated provider sandbox. This local journal is not deployed to Vercel and does not change the existing test ledger.

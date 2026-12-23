@@ -62,3 +62,7 @@ Follow [the Supabase integration handoff](docs/supabase-setup.md) for migration 
 ### Door-to-door route preview
 
 Logistics supports independent pickup and delivery area selection within the same city, within the same state/FCT or across states. MapLibre / OpenFreeMap loads automatically on map screens and preserves selected endpoints through quotes and tracking. Approximate sample pins appear on the real basemap; no API key is needed. If the map is unavailable, retry or continue using the address fields. Exact address autocomplete and road routing remain pending; Google Maps is a future production option under a dedicated Nearby project. See [the mapping provider plan](docs/google-maps-integration.md).
+
+### Native development builds
+
+The separate, read-only synthetic Android and iOS clients are documented in [Native development pilot](docs/native-development-pilot.md). They use the local-only fixture and are not connected to the protected hosted pilot. The durable local commercial journal is documented in [Commercial and routing gates](docs/commercial-and-routing-gates.md).
