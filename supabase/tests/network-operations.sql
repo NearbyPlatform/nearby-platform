@@ -51,8 +51,7 @@ begin
  perform public.nearby_pilot_network_action('rider','rider_availability',null,'{"available":true,"areaId":"abj-wuse"}');
  begin perform public.nearby_pilot_advance('rider',id1,'booked');raise exception 'Collection before allocation';exception when sqlstate 'PT409' then null;end;
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000004',true);
- begin begin perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',v,'state','hold'));raise exception 'Active reservation was placed on hold';exception when sqlstate 'PT409' then null;end;
- perform public.nearby_pilot_operation_advance('owner',id1,0);raise exception 'Owner ready before allocation';exception when sqlstate 'PT409' then null;end;
+ begin perform public.nearby_pilot_operation_advance('owner',id1,0);raise exception 'Owner ready before allocation';exception when sqlstate 'PT409' then null;end;
  r:=public.nearby_pilot_network_action('owner','register_vehicle',null,'{"label":"CI test bike","kind":"bike","areaId":"abj-wuse","capacityKg":2}');
  v:=(r->>'id')::uuid;
  if r<>public.nearby_pilot_network_action('owner','register_vehicle',null,'{"label":"CI test bike","kind":"bike","areaId":"abj-wuse","capacityKg":2}') then raise exception 'Registration retry not idempotent';end if;
@@ -65,6 +64,7 @@ begin
  begin perform public.nearby_pilot_network_action('carrier','allocate',id2,'{}');raise exception 'Overbooking vehicle';exception when sqlstate 'PT409' then null;end;
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000004',true);
  if public.nearby_pilot_network('owner')->'fleet'->0->>'reservedKg'<>'1.25' then raise exception 'Capacity reservation';end if;
+ begin perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',v,'state','hold'));raise exception 'Active reservation was placed on hold';exception when sqlstate 'PT409' then null;end;
  begin perform public.nearby_pilot_network_action('owner','vehicle_availability',null,jsonb_build_object('vehicleId',v,'available',false));raise exception 'Active vehicle offlined';exception when sqlstate 'PT409' then null;end;
  perform public.nearby_pilot_operation_advance('owner',id1,0);
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',true);
