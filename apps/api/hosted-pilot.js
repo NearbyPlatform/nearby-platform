@@ -25,8 +25,14 @@ function originFor(value) {
 }
 function routeFor(url) {
   let route;
-  if (url.pathname.startsWith(base) && !url.search) route = url.pathname.slice(base.length);
-  else if (url.pathname === '/api/nearby' && [...url.searchParams.keys()].join(',') === 'nearby_route') {
+  const keys = [...url.searchParams.keys()];
+  const rewritten = keys.length === 1 && keys[0] === 'nearby_route';
+  if (url.pathname.startsWith(base)) {
+    const canonical = url.pathname.slice(base.length);
+    // Vercel may preserve the public pathname while injecting the rewrite
+    // query. Accept only a single identical route, never a query override.
+    if (!url.search || (rewritten && url.searchParams.get('nearby_route') === canonical)) route = canonical;
+  } else if (url.pathname === '/api/nearby' && rewritten) {
     route = url.searchParams.get('nearby_route');
   }
   if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|shipments\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;

@@ -56,6 +56,14 @@ test('approved origin, exact routes, HTTP methods and request validation are man
   assert.equal((await h(new Request(base + '/login', { method: 'POST', body: stream, duplex: 'half', headers: { Origin: origin, 'Content-Type': 'application/json' } }))).status, 413);
 });
 
+test('Vercel preserved public path with injected rewrite query remains canonical and cannot override route', async () => {
+  const h = createHostedPilotHandler({ env: { ...env, NEARBY_HOSTED_ENABLE: 'false' }, fetcher: never });
+  assert.deepEqual(await (await h(request('availability?nearby_route=availability'))).json(), { mode: 'database_pilot', ready: false });
+  assert.equal((await h(request('session?nearby_route=session'))).status, 503);
+  for (const path of ['availability?nearby_route=session', 'availability?nearby_route=availability&nearby_route=availability', 'availability?nearby_route=availability&mode=demo', 'session?nearby_route=availability']) {
+    assert.equal((await h(request(path))).status, 404);
+  }
+});
 test('real hosted Web adapter preserves secure cookies, error contract and stateless authorization', async () => {
   const calls = [];
   const transport = async (url, options) => {
