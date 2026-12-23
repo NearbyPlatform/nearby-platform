@@ -20,3 +20,6 @@ This is a small-scale, invite-only logistics pilot on the existing Nearby founda
 
 ## Rollback
 Set `NEARBY_HOSTED_ENABLE=false` and redeploy the approved origin; disable pilot access in the database if necessary. Preserve existing test records. Do not delete accounts or reset the hosted database to roll back application code. No hosted accounts or grants are created by deploying this code. Never rerun previously applied migrations; reconcile migration history first as described in the Supabase handoff.
+
+## Verified implementation record — 2026-12-23
+The reviewed changes in pull request #25 passed 61 automated tests, the foundation (including browser smoke) workflow, database migration/access tests, and actual local Supabase integration. The hosted Web adapter against the disposable Supabase stack verified an interstate booking, separate secure sessions, unauthorized role denial, rider/hub handoffs, and persisted customer refresh across a fresh adapter instance. [Review PR and checks](https://github.com/NearbyPlatform/nearby-platform/pull/25). The deployed Vercel runtime and physical phones have not been verified; no hosted credentials or active pilot records were created.
