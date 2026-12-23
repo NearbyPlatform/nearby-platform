@@ -1,22 +1,62 @@
-# Supabase handoff
+# Nearby Supabase integration — development handoff
 
-1. Create a separate Nearby organization and an empty development project named nearby-dev using the company's email.
-2. Share only the project dashboard link or project reference with the development assistant. Never share a password, access token, JWT secret, service-role/secret key, or full database connection string in chat or Git.
-3. Use the current Supabase CLI and a supported local container runtime. Run `supabase init` in the repository root to generate the CLI-version-specific configuration, inspect it and commit the non-secret configuration.
-4. Start a disposable local project with `supabase start`. Apply the committed migration locally and inspect schema and policies. If needed, use `supabase db reset --local` **only on the disposable local database**.
-5. Run `psql -v ON_ERROR_STOP=1 "$LOCAL_DATABASE_URL" -f supabase/tests/foundation.sql` using the local development database connection from the CLI. The SQL uses a rollback and synthetic users; never run this on production. Check the actual database roles/grants, and extend tests to every role and protected resource.
-6. Confirm the remote project ID, empty dev schema, ownership and authorization; link via `supabase link --project-ref <nearby-development-project-ref>`. Preview migration status, review the SQL, then apply using the normal migration workflow only after local testing. Never run a remote reset or a destructive migration.
-7. Configure server-side runtime environment variables/managed secrets once real Auth and persistence are implemented. Browser clients may use only appropriate publishable configuration. Never expose a service-role or secret key.
-8. Add separate Supabase projects for staging/production and isolated credentials only when required.
-9. Enable/verify MFA for privileged accounts, backup/restore, audit, access policies and monitoring before handling real data.
+## Boundary and status
 
-## Current status
+The public GitHub Pages portal is a static design review, not an authenticated backend and never a place to enter real passwords. The opt-in database mode uses the same premium UI, real Supabase Auth, a publishable/legacy anon application key and the individual user's JWT. Security-definer RPCs have pinned search paths, explicit role/ownership/assignment checks and restricted grants. Direct tables remain RLS protected; client writes and privilege grants are denied. Both migrations are additive. The new pilot is disabled until explicitly provisioned.
 
-- Migration: supabase/migrations/20261222164100_foundation.sql (not applied or PostgreSQL-tested in this environment).
-- SQL access checks: supabase/tests/foundation.sql (not executed; requires a local Supabase database).
-- The running web prototype does not read any Supabase variables or connect to a database.
-- No secrets are required for current GitHub CI. Configure the actual application connection in a separate integration pull request after fresh dev database tests.
+Database-backed functionality in this phase is **Logistics only**: sample local/same-state/interstate quotes, one transactional booking per quote, a server-selected individual rider/hub assignment, ordered event updates, retry protection, and persisted customer/partner views. Other dashboard tools remain design samples. Addresses, rate cards, assigned pilot partners and parcel tracking are synthetic; no funds, real dispatch, or live carrier integration. This is a controlled development release, not production.
 
-Official guides:
-- https://supabase.com/docs/guides/database/postgres/row-level-security
-- https://supabase.com/docs/guides/local-development/cli-workflows
+## 1. Prepare the separate Nearby project
+
+1. In Nearby's dedicated Supabase account, create an isolated project such as `nearby-dev`, not your personal project and not production. Verify organization, region, ownership and billing plan. Use the free plan for eligible development usage. Keep real customer data out of it.
+2. Connect the dedicated account to the development assistant where possible; share only the project ref or dashboard URL. Never paste a password, access token, secret/service-role key, JWT secret, or database connection string into chat or Git.
+3. On a trusted workstation, install the Supabase CLI and an available Docker-compatible container runtime; install PostgreSQL client tools for `psql`. The CI integration uses CLI 3.8.0. Run `supabase init` in the repository if configuration has not yet been generated. Review the non-secret CLI-generated config; never commit local status output or secrets. Start a fresh disposable local project with `supabase start`. The migrations create and test the required schema. Never use a remote reset.
+
+## 2. Verify before linking or applying to hosted development
+
+- `npm ci --ignore-scripts --no-audit --no-fund && npm run verify`
+- CI workflow `Database migration and access tests` executes both migrations on PostgreSQL 16 with a narrowly scoped Auth-claim shim. This checks real SQL, not the hosted Auth platform.
+- CI workflow `Supabase Auth and persistence integration` runs a disposable full stack, real Auth account creation, actual RPC/role authorization, concurrency/retry and API-restart persistence. Verify the current commit result. This neither deploys nor accesses a hosted project.
+- For a manual local full-stack exercise, run from the repository root after applying both migrations to a **fresh disposable local project**:
+
+  ```sh
+  umask 077
+  supabase status -o env > /tmp/nearby-supabase-local.env
+  NEARBY_DISPOSABLE_LOCAL=1 npm run test:supabase:local -- /tmp/nearby-supabase-local.env
+  rm -f /tmp/nearby-supabase-local.env
+  supabase stop --no-backup
+  ```
+
+  The test intentionally creates eight local-only Auth accounts and synthetic records; all local data is disposable. It checks correct role, wrong-role denial, independent sessions, server-authoritative pricing, duplicate booking, sequential handoff and recovery after restart. It refuses non-loopback API/database destinations and already provisioned pilots. Do not run it against hosted or valuable local data.
+
+- After verified migration and access testing, sign in using the official CLI's secure login, verify the dedicated project reference and inspect its migration history. Then use `supabase link --project-ref <nearby-dev-ref>`, `supabase db push --dry-run`, and review the exact two migration files. Apply with `supabase db push` only once the chosen project and intended migration are confirmed. Do not reset or run privileged test fixtures against that hosted database.
+
+## 3. Invite and grant test accounts (only after schema verification)
+
+Invite or create eight distinct confirmed test identities using Supabase Auth in the development project's dashboard. Configure invite-only usage; disable public sign-up for this controlled pilot. Set credentials using the verified Auth flow and share each invite privately with the corresponding tester, not in source or a chat. Supabase Auth user IDs, not email strings or the frontend portal, determine permissions.
+
+For a database administrator, the reviewed helper `supabase/provision/development-pilot.sql` atomically provisions **existing** identities, grants one role per account, creates a synthetic development organization/provider catalog, and designates the exact rider and hub. No account is automatically made an administrator. Fill all eight keys of a local JSON object with their distinct Auth UUIDs: customer, merchant, rider, owner, outlet, carrier, transport_partner, administrator. Use the project connection in a secure local environment:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v accounts_json='<local JSON object of verified Auth user UUIDs>' -f supabase/provision/development-pilot.sql
+```
+
+Use a confirmed development database connection through protected environment variables or your secure SQL client. This helper refuses reprovisioning an existing pilot. For a subsequent test grant/revocation, review individual `public.portal_access` and exact assignment records as a database administrator; clients cannot write them. To pause the entire pilot: `update nearby_private.pilot_config set enabled=false where singleton;`. Role revocation denies new RPCs and direct pilot table reads. Never grant a privileged role merely because a user requests it.
+
+## 4. Run the connected development app
+
+Copy `.env.example` to ignored `.env`. Set `NEARBY_MODE=database`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (the development project's publishable or legacy anon key). No elevated secret key is required or accepted by the app. Keep `HOST=127.0.0.1`.
+
+```sh
+npm run pilot:database
+```
+
+Open `http://127.0.0.1:3000/role-pilot-v1.html?mode=database&portal=customer` or replace customer with another granted role. The application submits email and password only to its same-origin development API, which contacts Supabase Auth and validates portal access through the user's token. It uses short-lived HTTP-only, SameSite=Strict cookies (Secure when using TLS); refresh tokens are not retained. A reload resumes while the token is valid; expiry requires sign-in again. Logout clears local cookies and requests scope-local sign out; already issued access tokens may remain valid until expiry. Server and database never create a role from browser input. The database pilot is loopback-only until the hosted security gate; public Pages cannot collect passwords.
+
+## 5. Physical multi-phone rollout gate
+
+Deploy to eligible Nearby-owned development hosting only after review: HTTPS, secure cookies, trusted host/origin settings, abuse limits, log redaction, verified invite-only Auth, secure recovery/MFA for privileged roles, project isolation, list pagination/capacity and backup/restore. Never put service-role keys in frontend code, Vercel public variables, or this API. The current long-running Node adapter is not yet a validated Vercel/serverless deployment. This phase stores real Auth sessions/records in development but rates and logistics are synthetic.
+
+Then invite the three testers, have the customer compare/book, rider collect, hub receive and rider deliver. Refresh the customer's shipment activity on a separate phone. Validate unrelated accounts cannot see or act on the shipment, expired role access is blocked, and records survive the API restart. Future slices add real address search and routing, operator assignment management, notifications/realtime, provider sandbox/payment integrations and other roadmap modules. No commercial launch until all acceptance gates pass.
+
+Official guidance: https://supabase.com/docs/guides/local-development/cli/getting-started · https://supabase.com/docs/guides/getting-started/api-keys · https://supabase.com/docs/guides/database/functions

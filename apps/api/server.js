@@ -1,3 +1,4 @@
+import { createSupabasePilot } from './supabase-pilot.js';
 import { createRolePilot } from './role-pilot.js';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -30,7 +31,8 @@ const assets = new Map([
   ['/brand-reference.jpg', ['brand-reference.jpg', 'image/jpeg']]
 ]);
 const SESSION_TTL = 8 * 60 * 60 * 1000;
-export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {} } = {}) {
+export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {}, supabaseConfig, supabaseFetch } = {}) {
+  const handleSupabasePilot=createSupabasePilot(supabaseConfig,secureCookies,supabaseFetch);
   const handleRolePilot=createRolePilot(pilotAccounts,secureCookies);
   const sessions = new Map();
   function json(res, status, data, extra = {}) {
@@ -74,6 +76,7 @@ export function makeServer({ logistics = createLogisticsStore(), secureCookies =
     try {
       const { pathname } = new URL(req.url, 'http://localhost');
       const method = req.method;
+      if(await handleSupabasePilot(req,res,pathname,json,readJson))return;
       if(await handleRolePilot(req,res,pathname,json,readJson))return;
       if (method === 'GET' && assets.has(pathname)) {
         const [file, contentType] = assets.get(pathname);
@@ -138,9 +141,11 @@ export function makeServer({ logistics = createLogisticsStore(), secureCookies =
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.env.NEARBY_MODE || 'demo';
-  if (mode !== 'demo') throw new Error('This build supports only demo mode; production must not use this server.');
+  if (!['demo','database'].includes(mode)) throw new Error('This build supports demo and controlled development database mode only.');
   const host = process.env.HOST || '127.0.0.1';
+  if (mode==='database'&&!['127.0.0.1','localhost','::1'].includes(host)) throw new Error('Database development pilot is loopback-only until hosted security review.');
   if (!['127.0.0.1', 'localhost', '::1'].includes(host) && process.env.ALLOW_PUBLIC_DEMO !== 'true') throw new Error('Public demo requires explicit ALLOW_PUBLIC_DEMO=true. No real data allowed.');
   const port = Number(process.env.PORT || 3000);
-  makeServer({ secureCookies: process.env.SECURE_COOKIES === 'true' }).listen(port, host, () => console.log('Nearby DEMO listening on port ' + port));
+  const supabaseConfig=mode==='database'?{url:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY}:undefined;
+  makeServer({supabaseConfig,secureCookies:process.env.SECURE_COOKIES==='true'}).listen(port,host,()=>console.log('Nearby '+mode+' listening on port '+port));
 }

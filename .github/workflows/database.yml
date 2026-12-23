@@ -1,0 +1,36 @@
+name: Database migration and access tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    name: PostgreSQL migrations and RPC isolation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: nearby-ci-ephemeral
+          POSTGRES_DB: nearby_test
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nearby_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Execute additive SQL migrations and isolation tests
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          run_sql() { echo "Executing $1"; docker exec -i "$DB_CONTAINER" psql -X -U postgres -d nearby_test -v ON_ERROR_STOP=1 < "$1"; }
+          run_sql supabase/tests/ci/auth-shim.sql
+          for migration in supabase/migrations/*.sql; do run_sql "$migration"; done
+          run_sql supabase/tests/foundation.sql
+          run_sql supabase/tests/persistent-logistics.sql

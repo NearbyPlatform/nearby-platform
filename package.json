@@ -13,6 +13,9 @@
     "verify": "npm run check && npm test",
     "preview:export": "node scripts/export-preview.js",
     "test:browser": "node scripts/browser-smoke.js",
-    "pilot:local": "node scripts/pilot-local.js"
+    "pilot:local": "node scripts/pilot-local.js",
+    "pilot:database": "node --env-file-if-exists=.env apps/api/server.js",
+    "test:supabase:local": "node scripts/supabase-local-smoke.js",
+    "check:catalog": "node scripts/pilot-catalog.js"
   }
 }

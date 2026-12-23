@@ -537,6 +537,11 @@ try{
   await assertHeading('Track shipment');await visible('Delivered');
   assert.equal(await exec('return document.querySelector(".tracking-estimate").textContent'),'Delivered');
   await visible(trackingRef);await assertNoOverflow('390px role pilot customer tracking');await shot('nearby-role-pilot-delivered');
+  await wd('/session/'+session+'/url','POST',{url:base+'/role-pilot-v1.html?mode=database&portal=rider'});
+  await visible('Database pilot unavailable.');
+  assert.equal(await exec('return !!document.querySelector("#pilot-login-form")'),false,'unconfigured host must not collect credentials');
+  await assertNoOverflow('390px unavailable database pilot');
+  console.log('Database sign-in guard passed: unconfigured server contains no credential form.');
   console.log('Role pilot UI passed: eight sign-in portals, server-assigned role, shared customer/rider/hub handoff and customer re-login.');
   console.log('Glass V3.1 checks passed: device review drafts and report, landscape navigation, narrow sheets,  unique versioned entry, frosted mobile dock, full-width bottom sheets, all eight roles at compact phone size.');
   console.log('Capability sample checks passed: all 42 dedicated sample workspaces, record drill-down, sample review, local state, search, empty state, reset, cancellation and compact reflow.');

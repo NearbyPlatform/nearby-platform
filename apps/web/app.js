@@ -1,5 +1,5 @@
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
-import { createConnectedPreviewStore } from './logistics-client.js?v=role-pilot-v1';
+import { createConnectedPreviewStore } from './logistics-client.js?v=database-pilot-v1';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
@@ -14,15 +14,17 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const deviceReview=createDeviceReview();
 const params=new URLSearchParams(location.search);
-const pilotMode=location.protocol!=='file:'&&params.get('mode')==='pilot';
+const databaseMode=location.protocol!=='file:'&&params.get('mode')==='database';
+const pilotMode=databaseMode||(location.protocol!=='file:'&&params.get('mode')==='pilot');
+let databaseReady=null;
 const serverMode=location.protocol!=='file:'&&(params.get('mode')==='server'||pilotMode);
-const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:'/api/v1/pilot',pilot:true}:{}):createPreviewStore({id:makeId});
+const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:databaseMode?'/api/v1/database':'/api/v1/pilot',pilot:true,database:databaseMode}:{}):createPreviewStore({id:makeId});
 let pilotAssigned=[];
 let store=newStore(),mutationPending=false;
 if(serverMode){
-  document.body.dataset.connectionMode=pilotMode?'pilot':'server';
-  $('.environment').innerHTML='<span class="env-dot"></span> Platform v1 · API demo';
-  $('.preview-pill').innerHTML=pilotMode?'<span></span> Role pilot':'<span></span> API demo';
+  document.body.dataset.connectionMode=databaseMode?'database':pilotMode?'pilot':'server';
+  $('.environment').innerHTML=databaseMode?'<span class="env-dot"></span> Database pilot · Development':'<span class="env-dot"></span> Platform v1 · API demo';
+  $('.preview-pill').innerHTML=databaseMode?'<span></span> DB pilot':pilotMode?'<span></span> Role pilot':'<span></span> API demo';
   $('.preview-pill').setAttribute('aria-label','Platform Preview v1, API-connected demo');
   $('.preview-pill').title='Platform Preview v1 · API-connected demo';
 }else document.body.dataset.connectionMode='offline';
@@ -81,7 +83,12 @@ const entryBrand=()=>'<button class="brand entry-brand" data-entry="welcome" ari
 const feature=(glyph,title,description)=>`<div class="entry-feature"><span class="service-icon green">${icon(glyph)}</span><div><strong>${title}</strong><p>${description}</p></div></div>`;
 function pilotEntryScreen(){
   const login=entryStage==='pilot-login';
-  return `<div class="entry-layout entry-layout-step"><section class="entry-content"><header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Role pilot · Test</span></header><div class="entry-main"><div class="entry-step">${login?`<button class="back-btn" data-entry="pilot-portals">${icon('back')} All tester portals</button><h1>${esc(portalTitle(demoRole))}<br><em>sign-in.</em></h1><p class="entry-lead">Use the dedicated access code issued for this test account. No real customer details are required.</p><form id="pilot-login-form"><label for="pilot-code">Tester access code</label><input id="pilot-code" name="accessCode" type="password" autocomplete="off" required minlength="24" maxlength="256" placeholder="Enter your issued code">${btn('Sign in to '+portalTitle(demoRole),'type="submit"')}</form>`:`<h1>Choose your<br><em>tester portal.</em></h1><p class="entry-lead">Each test role signs in separately and only receives its permitted demo workspace.</p><div class="portal-grid">${portalChoices.map(([id,title,desc,glyph])=>`<button class="entry-role portal-choice" data-pilot-portal="${id}"><span class="service-icon green">${icon(glyph)}</span><span><strong>${esc(title)}</strong><small>${esc(desc)}</small></span>${icon('chevron')}</button>`).join('')}</div>`}</div></div><footer class="entry-footer"><span>${icon('shield')} Local synthetic role pilot · No real delivery</span><span>Nearby · Nigeria</span></footer></section><aside class="entry-art courier" aria-label="Illustrative courier"><div class="entry-art-shade"></div><div class="entry-art-copy"><div class="entry-art-mark" aria-hidden="true"><span class="brand-symbol"></span></div><h2>One platform.<br>Connected roles.</h2><p>Test a shared journey, from sender to rider and hub.</p></div></aside></div>`;
+  // Static Pages cannot collect real passwords: only reveal fields after a
+  // same-origin configured database API confirms availability.
+  if(databaseMode&&databaseReady!==true)return `<div class="entry-layout entry-layout-step"><section class="entry-content"><header class="entry-header">${entryBrand()}<span class="entry-preview">Database pilot</span></header><div class="entry-main"><div class="entry-step"><h1>${databaseReady===null?'Checking connection.':'Database pilot unavailable.'}</h1><p class="entry-lead">${databaseReady===null?'Confirming the dedicated Nearby development API.':'This preview is not a configured database host. Do not enter real account credentials here.'}</p><a class="btn secondary" href="./role-pilot-v1.html">Open design preview</a></div></div></section></div>`;
+  const credentials=databaseMode?`<p class="entry-lead">Sign in with your invited Nearby development account. The database checks your authorized portal.</p><form id="pilot-login-form"><label for="pilot-email">Email address</label><input id="pilot-email" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="Your invited email"><label for="pilot-code">Password</label><input id="pilot-code" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="Your password">${btn('Sign in to '+portalTitle(demoRole),'type="submit"')}</form>`:`<p class="entry-lead">Use the dedicated access code issued for this test account. No real customer details are required.</p><form id="pilot-login-form"><label for="pilot-code">Tester access code</label><input id="pilot-code" name="accessCode" type="password" autocomplete="off" required minlength="24" maxlength="256" placeholder="Enter your issued code">${btn('Sign in to '+portalTitle(demoRole),'type="submit"')}</form>`;
+
+  return `<div class="entry-layout entry-layout-step"><section class="entry-content"><header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> ${databaseMode?'Database pilot · Development':'Role pilot · Test'}</span></header><div class="entry-main"><div class="entry-step">${login?`<button class="back-btn" data-entry="pilot-portals">${icon('back')} All portals</button><h1>${esc(portalTitle(demoRole))}<br><em>sign-in.</em></h1>${credentials}`:`<h1>Choose your<br><em>tester portal.</em></h1><p class="entry-lead">Each test role signs in separately and only receives its permitted demo workspace.</p><div class="portal-grid">${portalChoices.map(([id,title,desc,glyph])=>`<button class="entry-role portal-choice" data-pilot-portal="${id}"><span class="service-icon green">${icon(glyph)}</span><span><strong>${esc(title)}</strong><small>${esc(desc)}</small></span>${icon('chevron')}</button>`).join('')}</div>`}</div></div><footer class="entry-footer"><span>${icon('shield')} ${databaseMode?'Authenticated development pilot · No real delivery':'Local synthetic role pilot · No real delivery'}</span><span>Nearby · Nigeria</span></footer></section><aside class="entry-art courier" aria-label="Illustrative courier"><div class="entry-art-shade"></div><div class="entry-art-copy"><div class="entry-art-mark" aria-hidden="true"><span class="brand-symbol"></span></div><h2>One platform.<br>Connected roles.</h2><p>Test a shared journey, from sender to rider and hub.</p></div></aside></div>`;
 }
 function entryScreen(){
   if(pilotMode)return pilotEntryScreen();
@@ -109,8 +116,8 @@ function entryScreen(){
 function showEntry(stage){
   entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
-async function enterWorkspace(profile,accessCode){
-  await store.setRole(profile?demoRole:'customer',accessCode);
+async function enterWorkspace(profile,accessCode,restored=false){
+  if(!restored)await store.setRole(profile?demoRole:'customer',accessCode);
   pilotAssigned=pilotMode&&['rider','outlet'].includes(store.role)?await store.assigned():[];
   demoProfile=profile;resetRoleWorkspace();
   entryStage=null;step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
@@ -420,7 +427,7 @@ function copyDeviceReview(){
   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>status('Review report copied.')).catch(fallback);else fallback();
 }
 function account(){
-  if(pilotMode)return `<section class="page-heading"><h1>Your tester account</h1></section><section class="panel"><div class="account-profile"><span class="avatar large">N</span><div><h2>${esc(portalTitle(store.role))}</h2><p>Role pilot · server-assigned access</p></div></div><p class="muted">Your access code grants this role only. Sign out before using another test portal. This is an isolated, synthetic local exercise, not production authentication.</p>${btn('Sign out','data-entry="exit"','arrow','secondary')}</section>`;
+  if(pilotMode)return `<section class="page-heading"><h1>${databaseMode?'Your development account':'Your tester account'}</h1></section><section class="panel"><div class="account-profile"><span class="avatar large">N</span><div><h2>${esc(portalTitle(store.role))}</h2><p>${databaseMode?'Supabase Auth · granted portal':'Role pilot · server-assigned access'}</p></div></div><p class="muted">${databaseMode?'Your authenticated identity has this portal grant. Sign out before using a different account. Shipments and rates are synthetic development data; no real delivery or payment.':'Your access code grants this role only. Sign out before using another test portal. This is an isolated, synthetic local exercise, not production authentication.'}</p>${btn('Sign out','data-entry="exit"','arrow','secondary')}</section>`;
   return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">${demoProfile?'A':'N'}</span><div><h2>${demoProfile?'Ada · Demo account':'Guest preview'}</h2><p>${demoProfile?'Sample identity only':'Explore without creating an account'}</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${workspaceOptions('role')}</fieldset><p class="muted">${serverMode?'Switching creates a fresh demo API session. Prior shipments are no longer accessible from this workspace.':'Changing roles resets local sample shipments and workspace records. No records are sent to a server.'}</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>${demoProfile?'Your demo account':'Explore account setup'}</h2><p>${demoProfile?'This sample account is not authenticated. Sign out to return to the welcome screen.':'Preview registration and sign-in using a sample identity. No personal details are needed.'}</p>${demoProfile?btn('Sign out of demo','data-entry="exit"','arrow','secondary'):btn('Preview sign-in','data-entry="sign-in"')}<button class="text-btn" data-entry="exit">Return to welcome ${icon('arrow')}</button><button class="btn secondary device-review-launch" data-action="device-review">${icon('check')} Review this device</button><p class="muted"><strong>Platform Preview v1</strong> · ${serverMode?'API-connected logistics demo':'Local logistics demo'}. No real services connected.</p><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
 }
 function render(){
@@ -532,6 +539,11 @@ async function runStoreTask(button,fn){
   try{await fn();}
   catch(error){
     const message=error.message||'Something went wrong. Try again.';
+    if(databaseMode&&['session_required','forbidden'].includes(error.code)&&!entryStage){
+      if(dialog.open)dialog.close();
+      demoRole=store.role;store=newStore();pilotAssigned=[];quote=null;activeBooking=null;bookingKey=null;demoProfile=false;
+      showEntry('pilot-login');
+    }
     if(dialog.open){
       let inline=dialog.querySelector('.request-error');
       if(!inline){inline=document.createElement('p');inline.className='request-error entry-error';inline.setAttribute('role','alert');dialog.querySelector('#dialog-content').append(inline);}
@@ -584,7 +596,10 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>{
   if(mutationPending){e.preventDefault();return;}
   if(e.target.id==='pilot-login-form'){
-    e.preventDefault();const code=new FormData(e.target).get('accessCode');runStoreTask(e.submitter,()=>enterWorkspace(true,code));
+    e.preventDefault();const data=new FormData(e.target);
+    const code=databaseMode?{email:data.get('email'),password:data.get('password')}:data.get('accessCode');
+    if(databaseMode){if(databaseReady!==true)return;$('#pilot-code').value='';}
+    runStoreTask(e.submitter,()=>enterWorkspace(true,code));
   }else if(e.target.id==='demo-code-form'){
     e.preventDefault();
     if(new FormData(e.target).get('code')==='246810')runStoreTask(e.submitter,()=>enterWorkspace(true));
@@ -699,3 +714,16 @@ dialog.addEventListener('cancel',e=>{if(mutationPending)e.preventDefault();});
 dialog.addEventListener('click',e=>{if(e.target===dialog&&!mutationPending)dialog.close();});
 $('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});
 render();
+// No credential entry on static hosting or when the database transport is absent.
+if(databaseMode)(async()=>{
+  try{
+    const response=await fetch('/api/v1/database/availability',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
+    const config=await response.json();databaseReady=response.ok&&config.mode==='database_pilot'&&config.ready===true;
+  }catch{databaseReady=false;}
+  if(!databaseReady){render();return;}
+  try{
+    const restored=await store.restore();
+    if(restored&&(!knownPortal||knownPortal===restored)){demoRole=restored;await enterWorkspace(true,undefined,true);return;}
+  }catch(error){notify(error.message,true);}
+  render();
+})();

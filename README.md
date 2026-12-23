@@ -20,6 +20,10 @@ Open the [public Nearby preview](https://nearbyplatform.github.io/nearby-platfor
 
 Run `npm run pilot:local` to provision eight independent synthetic tester logins. The local console provides role-specific URLs and private random access codes. The customer, rider and hub can exercise one shared server-side booking and handoff in separate browser profiles. Other role operations remain samples. Tester records are memory-only; the host is loopback-only. Do not share codes publicly or expose this exercise as a commercial hosted service. See [role pilot guide](docs/pilot-architecture.md#role-specific-sign-in-and-shared-handoff-pilot).
 
+## Supabase-connected development mode
+
+Follow [the Supabase integration handoff](docs/supabase-setup.md) for migration validation, eight invited identities, explicit role grants, and `npm run pilot:database`. The database pilot remains disabled until provisioned. The public GitHub Pages preview cannot authenticate real accounts.
+
 ## Repository layout
 
 | Directory | Purpose |
@@ -37,7 +41,7 @@ Run `npm run pilot:local` to provision eight independent synthetic tester logins
 
 - All twelve business lines have detailed roadmap-linked service concepts, and eight role-specific dashboards expose 49 capability areas, including 42 dedicated sample record screens (84 fictional examples) and seven existing demo queues. Logistics is an internal demonstration; eleven are Coming Soon.
 - Core domain, HTTP and connected adapter tests are runnable without external accounts. Browser and API use the same logistics engine.
-- Supabase migration and SQL tests are prepared, not applied or executed. Live identity, persistence, tenant writes and integration adapters remain to be implemented.
+- Additive Supabase development integration: portal grants, durable Logistics quotes/bookings/assignments/tracking and a user-JWT-only adapter. See [Supabase setup](docs/supabase-setup.md) and current CI evidence. No hosted project has been linked or migrated; other modules and commercial provider operations remain unconnected.
 - Real payments, money movement, settlements, ledger posting and carrier integrations are not implemented. Financial data structures are draft-only.
 - Production deployment and native mobile apps are not yet built; a static responsive design preview is hosted on GitHub Pages. Flutter, Next.js and NestJS are the proposed long-term stack; the independent Node/browser preview avoids external package requirements and preserves portable domain boundaries.
 - Browser smoke automation is configured for GitHub-hosted Ubuntu Chrome/ChromeDriver; the local runner has no browser executable. Check the current CI run before claiming browser acceptance.
