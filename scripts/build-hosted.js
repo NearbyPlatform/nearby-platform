@@ -7,7 +7,7 @@ const assets = [
   'app.js','styles.css','logistics-contract.js','logistics-client.js','connected-operations.js',
   'preview-data.js','role-workspaces.js','ecosystem-plan.js','capability-samples.js',
   'location-preview.js','map-provider.js','device-review.js','icons.js',
-  'courier.jpg','merchant.jpg','brand-reference.jpg',
+  'courier.jpg','merchant.jpg','brand-reference.jpg','manifest.webmanifest','install-icon-192.png','install-icon-512.png',
 ];
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });

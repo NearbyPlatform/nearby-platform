@@ -207,3 +207,48 @@ export function ledgerCsv(records,role){
  const cell=value=>{let s=String(value??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
  return [['Tracking reference','Department','Currency','Amount (kobo)','Status','Actual funds moved'],...rows.map(r=>[r.tracking,role,'NGN',r.amount,r.settled?'Simulated settled':'Pending test allocation',0])].map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n';
 }
+
+// Advisory queue: oldest request first within ready/blocked lanes. Allocation
+// is still an explicit, serialized server operation (not a batch reservation).
+export function dispatchQueue(records,fleet,presence,pointFor,anchorFor){
+ const rows=(records||[]).filter(r=>r.status==='booked'&&r.network&&!r.network.allocated&&r.ownTask?.step===1).map(record=>{
+  const recommendation=dispatchRecommendation(record,fleet,presence,pointFor,anchorFor);
+  const created=Date.parse(record.createdAt||record.events?.find(e=>e.status==='booked')?.at||'');
+  return {record,recommendation,created:Number.isFinite(created)?created:Infinity};
+ });
+ rows.sort((a,b)=>Number(!a.recommendation.choice)-Number(!b.recommendation.choice)||(a.created-b.created)||String(a.record.id).localeCompare(String(b.record.id),'en'));
+ return {rows,ready:rows.filter(r=>r.recommendation.choice).length,blocked:rows.filter(r=>!r.recommendation.choice).length};
+}
+
+// Foreground-only sharing, one assignment at a time. A stop drains any pending
+// write before clearing the server position; callbacks from old watches cannot
+// publish. Browser suspension/unload still relies on the server's 5-minute TTL.
+export function createForegroundPositionSharing({geolocation,publish,clearPosition,canRun=()=>true,onError=()=>{},now=Date.now,minInterval=15000}){
+ let active=null,stopping=null;
+ async function stop(){
+  if(stopping)return stopping;
+  const current=active;if(!current)return;
+  active=null;if(current.watch!==null)geolocation.clearWatch(current.watch);
+  stopping=(async()=>{try{await current.pending;await clearPosition(current.id);}finally{stopping=null;}})();
+  return stopping;
+ }
+ function problem(error){onError(error);void stop().catch(onError);}
+ function start(id){
+  if(active||stopping)throw Error('Stop the active position sharing session first.');
+  if(!geolocation?.watchPosition||!canRun(id))throw Error('Foreground device location is unavailable.');
+  const current={id,watch:null,pending:null,last:-Infinity};active=current;
+  try{
+   current.watch=geolocation.watchPosition(position=>{
+    if(active!==current)return;
+    if(!canRun(id)){void stop().catch(onError);return;}
+    const {longitude:lng,latitude:lat}=position.coords||{};
+    if(!Number.isFinite(lng)||!Number.isFinite(lat)||lng<2||lng>15||lat<4||lat>14){problem(Error('Position is outside supported service bounds.'));return;}
+    if(current.pending||now()-current.last<minInterval)return;
+    current.last=now();
+    current.pending=Promise.resolve().then(()=>active===current?publish(id,{lng,lat,source:'device'}):null).catch(problem).finally(()=>{current.pending=null;});
+   },()=>{if(active===current)problem(Error('Location permission or device signal unavailable. Sharing stopped.'));},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+   if(active!==current)geolocation.clearWatch(current.watch);
+  }catch(error){active=null;throw error;}
+ }
+ return {start,stop,get id(){return active?.id||null;}};
+}

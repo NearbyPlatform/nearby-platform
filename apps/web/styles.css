@@ -1579,3 +1579,16 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 .coordinate-preview{display:block;flex:1;min-height:0;max-height:calc(100% - 47px);width:100%;object-fit:contain;border-radius:12px;background:#f3f8f3}
 .map-surface.has-coordinate-preview .map-loading-spinner{width:18px;height:18px}
 .map-surface.has-coordinate-preview:not(.map-live) .map-placeholder strong{font-size:.78rem}
+
+/* Operational readiness — keep labels and controls legible on narrow screens. */
+.network-case{display:grid;gap:10px;min-width:0;padding:15px;border:1px solid #c3ddcf;border-radius:17px;background:#fff}
+.network-case h3,.network-case p{margin:0;overflow-wrap:anywhere}
+.network-case>p,.network-case-response p{white-space:pre-wrap;font-size:.9rem;color:#234b3e}
+.network-case>small{font-size:.75rem;color:#456254}
+.network-case-response{border-left:3px solid #28785a;padding:9px 12px;background:#edf6f0;border-radius:8px;display:grid;gap:5px}
+.network-form textarea{width:100%;min-width:0;resize:vertical;border:1px solid #b9d4c6;border-radius:13px;padding:11px;font:inherit;font-size:16px;color:#173d32;background:white}
+.network-checklist{border:1px solid #b9d4c6;border-radius:13px;padding:12px;display:grid;gap:8px}
+.network-checklist label{display:flex;align-items:center;gap:10px;min-height:44px}
+.network-checklist input[type=checkbox]{width:24px;min-height:24px;accent-color:#28785a;padding:0}
+.network-tabs:has(>button:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:480px){.network-tabs:has(>button:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
