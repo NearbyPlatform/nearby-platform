@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHostedPilotHandler } from '../apps/api/hosted-pilot.js';
+import { createConnectedPreviewStore } from '../apps/web/logistics-client.js';
+
+const origin = 'https://nearby-pilot.example.invalid', base = origin + '/api/v1/database';
+const env = { NEARBY_HOSTED_ORIGIN: origin, NEARBY_HOSTED_ENABLE: 'true', SUPABASE_URL: 'https://nearby-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture' };
+const token = 'fakeheader.fakepayload.fakesignature';
+const json = (body, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status });
+function request(path, { method = 'GET', body, headers = {}, absolute = false } = {}) {
+  return new Request(absolute ? path : base + '/' + path, {
+    method, headers: { ...(method === 'POST' ? { Origin: origin, 'Content-Type': 'application/json' } : {}), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+const never = () => { throw new Error('Unexpected upstream call'); };
+const credentials = { role: 'customer', email: 'fixture@example.invalid', password: 'test-only' };
+
+test('hosted pilot fails closed on disabled, missing, unsafe or privileged configuration', async () => {
+  for (const e of [{ ...env, NEARBY_HOSTED_ENABLE: 'false' }, { ...env, SUPABASE_URL: 'http://localhost:54321' }, { ...env, SUPABASE_PUBLISHABLE_KEY: 'sb_secret_fixture' }]) {
+    const handle = createHostedPilotHandler({ env: e, fetcher: never });
+    assert.deepEqual(await (await handle(request('availability'))).json(), { mode: 'database_pilot', ready: false });
+    assert.equal((await handle(request('login', { method: 'POST', body: credentials }))).status, 503);
+  }
+  const handle = createHostedPilotHandler({ env: { ...env, NEARBY_HOSTED_ORIGIN: '' }, fetcher: never });
+  assert.equal((await handle(request('availability'))).status, 403);
+});
+
+test('approved origin, exact routes, HTTP methods and request validation are mandatory', async () => {
+  const h = createHostedPilotHandler({ env, fetcher: never });
+  for (const r of [
+    request('https://wrong.example.invalid/api/v1/database/availability', { absolute: true }),
+    request('availability', { headers: { Host: 'wrong.example.invalid' } }),
+    request('login', { method: 'POST', body: credentials, headers: { Origin: 'https://other.example.invalid' } }),
+    request('login', { method: 'POST', body: credentials, headers: { Origin: 'null' } }),
+    request('login', { method: 'POST', body: credentials, headers: { 'Sec-Fetch-Site': 'same-site' } }),
+    new Request(base + '/login', { method: 'POST', body: '{}' }),
+    request('session', { headers: { 'Sec-Fetch-Site': 'cross-site' } }),
+  ]) assert.equal((await h(r)).status, 403);
+  for (const r of [
+    request('demo/session'), request('login'), request('availability?mode=demo'),
+    request(origin + '/api/v1/demo/session', { absolute: true }),
+    request(origin + '/api/nearby?nearby_route=availability&nearby_route=session', { absolute: true }),
+    request(origin + '/api/nearby?nearby_route=../demo/session', { absolute: true }),
+  ]) assert.equal((await h(r)).status, 404);
+  const availability = await h(request(origin + '/api/nearby?nearby_route=availability', { absolute: true }));
+  assert.equal(availability.status, 200);
+  assert.equal(availability.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await availability.json(), { mode: 'database_pilot', ready: true });
+  assert.equal((await h(request('login', { method: 'POST', body: [], headers: { 'Content-Type': 'text/plain' } }))).status, 415);
+  assert.equal((await h(request('login', { method: 'POST', body: [] }))).status, 400);
+  assert.equal((await h(request('login', { method: 'POST', body: { password: 'x'.repeat(9000) } }))).status, 413);
+  const stream = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(9000)); c.close(); } });
+  assert.equal((await h(new Request(base + '/login', { method: 'POST', body: stream, duplex: 'half', headers: { Origin: origin, 'Content-Type': 'application/json' } }))).status, 413);
+});
+
+test('real hosted Web adapter preserves secure cookies, error contract and stateless authorization', async () => {
+  const calls = [];
+  const transport = async (url, options) => {
+    const path = url.slice(env.SUPABASE_URL.length), body = JSON.parse(options.body);
+    calls.push({ path, body });
+    assert.equal(options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
+    if (path.startsWith('/auth/v1/token')) {
+      return body.password === 'test-only' ? json({ access_token: token, refresh_token: 'never-retained', expires_in: 3600 }) : json({ message: 'secret upstream detail' }, 400);
+    }
+    assert.equal(options.headers.Authorization, 'Bearer ' + token);
+    if (path.endsWith('_access')) return body.p_role === 'customer' ? json({ mode: 'database_pilot', role: 'customer' }) : json({ message: 'forbidden' }, 403);
+    if (path.endsWith('_quote')) return json({ id: 'quote', offers: [] });
+    if (path.endsWith('_list')) return json([]);
+    if (path.includes('/logout')) return json(null, 204);
+    return json({ message: 'private detail' }, 500);
+  };
+  const jar = new Map();
+  let handler = createHostedPilotHandler({ env, fetcher: transport });
+  let last, loginResponse;
+  const fetcher = async (url, options) => {
+    last = await handler(new Request(url, { ...options, headers: { ...options.headers, ...(options.method === 'POST' ? { Origin: origin } : {}), Cookie: [...jar].map(([k,v]) => k + '=' + v).join('; ') } }));
+    if (url.endsWith("/login")) loginResponse = last;
+    for (const cookie of last.headers.getSetCookie()) {
+      const [key,value] = cookie.split(';')[0].split('=');
+      if (value) jar.set(key, value); else jar.delete(key);
+    }
+    return last;
+  };
+  const store = createConnectedPreviewStore({ base, pilot: true, database: true, fetcher });
+  await assert.rejects(store.setRole('rider', credentials), { code: 'forbidden' });
+  assert.equal(jar.size, 0);
+  await assert.rejects(store.setRole('customer', { ...credentials, password: 'wrong' }), { code: 'invalid_login' });
+  await store.setRole('customer', credentials);
+  assert.equal(loginResponse.status, 201);
+  const cookies = loginResponse.headers.getSetCookie();
+  assert.equal(cookies.length, 2);
+  assert.ok(cookies.every(c => c.includes('Secure') && c.includes('HttpOnly') && c.includes('SameSite=Strict') && c.includes('Path=/api/v1/database')));
+  assert.equal(jar.size, 2);
+
+  handler = createHostedPilotHandler({ env, fetcher: transport });
+  assert.equal(await store.restore(), 'customer');
+  await store.quote({ pickupId: 'abj-wuse', dropoffId: 'abj-garki', parcelType: 'small', p_role: 'administrator' });
+  assert.deepEqual(calls.at(-1).body, { p_role: 'customer', p_pickup_id: 'abj-wuse', p_dropoff_id: 'abj-garki', p_parcel_type: 'small' });
+  await store.logout();
+  assert.equal(jar.size, 0);
+  await assert.rejects(store.refresh(), { code: 'session_required' });
+});
+
+test('hosted instance budget limits bursts and resets, without exposing upstream message', async () => {
+  let t = 0, calls = 0;
+  const h = createHostedPilotHandler({ env, now: () => t, limits: { login: 1, api: 1 }, fetcher: async () => { calls++; return json({ message: 'private upstream detail' }, 500); } });
+  const login = () => request('login', { method: 'POST', body: credentials });
+  const failure = await h(login());
+  assert.equal(failure.status, 503);
+  assert.ok(!(await failure.text()).includes('private upstream detail'));
+  const limited = await h(login());
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '60');
+  assert.equal(calls, 1);
+  t = 60000;
+  assert.equal((await h(login())).status, 503);
+  assert.equal(calls, 2);
+});
+
+test('static hosting output contains only allowed assets and forces database mode', () => {
+  execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
+  const files = readdirSync('dist/hosted').sort();
+  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','courier.jpg','device-review.js','ecosystem-plan.js','icons.js','index.html','location-preview.js','logistics-client.js','logistics-contract.js','map-provider.js','merchant.jpg','preview-data.js','role-workspaces.js','styles.css'].sort());
+  assert.match(readFileSync('dist/hosted/index.html', 'utf8'), /name="nearby-hosted" content="database"/);
+  assert.doesNotMatch(readFileSync('apps/web/index.html', 'utf8'), /nearby-hosted/);
+});

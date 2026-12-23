@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const root = new URL('../', import.meta.url);
-for (const directory of ['apps', 'packages', 'test', 'scripts']) {
+for (const directory of ['api', 'apps', 'packages', 'test', 'scripts']) {
   for (const path of readdirSync(new URL(directory + '/', root), { recursive: true })) {
     if (path.endsWith('.js')) execFileSync(process.execPath, ['--check', new URL(directory + '/' + path, root).pathname], { stdio: 'inherit' });
   }
