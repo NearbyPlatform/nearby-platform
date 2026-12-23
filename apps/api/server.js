@@ -14,6 +14,7 @@ const assets = new Map([
   ['/platform-v1.html', ['platform-v1.html', 'text/html; charset=utf-8']],
   ['/logistics-contract.js', ['logistics-contract.js', 'text/javascript; charset=utf-8']],
   ['/logistics-client.js', ['logistics-client.js', 'text/javascript; charset=utf-8']],
+  ['/connected-operations.js', ['connected-operations.js', 'text/javascript; charset=utf-8']],
   ['/glass-v31.html', ['glass-v31.html', 'text/html; charset=utf-8']],
   ['/device-review.js', ['device-review.js', 'text/javascript; charset=utf-8']],
   ['/glass-v3.html', ['glass-v3.html', 'text/html; charset=utf-8']],

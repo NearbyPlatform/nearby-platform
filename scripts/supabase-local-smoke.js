@@ -27,7 +27,7 @@ const pgEnv={...process.env,PGHOST:db.hostname.replace(/^\[|\]$/g,''),PGPORT:db.
 const sql=(args)=>execFileSync('psql',['-X','-v','ON_ERROR_STOP=1',...args],{env:pgEnv,encoding:'utf8',stdio:['ignore','pipe','pipe']});
 assert.equal(sql(['-Atc','select count(*) from nearby_private.pilot_config']).trim(),'0','Use a fresh disposable project; never replace existing pilot records.');
 // SQL layer verification against genuine Supabase roles and auth.uid().
-sql(['-f','supabase/tests/foundation.sql']);sql(['-f','supabase/tests/persistent-logistics.sql']);
+sql(['-f','supabase/tests/foundation.sql']);sql(['-f','supabase/tests/persistent-logistics.sql']);sql(['-f','supabase/tests/connected-operations.sql']);
 const accounts={},ids={};
 for(const role of Object.keys(DEMO_ROLES)){
   const email='nearby-'+role.replaceAll('_','-')+'-'+randomBytes(8).toString('hex')+'@example.com';

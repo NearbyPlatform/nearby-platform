@@ -132,7 +132,29 @@ test('hosted instance budget limits bursts and resets, without exposing upstream
 test('static hosting output contains only allowed assets and forces database mode', () => {
   execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
   const files = readdirSync('dist/hosted').sort();
-  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','courier.jpg','device-review.js','ecosystem-plan.js','icons.js','index.html','location-preview.js','logistics-client.js','logistics-contract.js','map-provider.js','merchant.jpg','preview-data.js','role-workspaces.js','styles.css'].sort());
+  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','icons.js','index.html','location-preview.js','logistics-client.js','logistics-contract.js','map-provider.js','merchant.jpg','preview-data.js','role-workspaces.js','styles.css'].sort());
   assert.match(readFileSync('dist/hosted/index.html', 'utf8'), /name="nearby-hosted" content="database"/);
   assert.doesNotMatch(readFileSync('apps/web/index.html', 'utf8'), /nearby-hosted/);
+});
+
+test('coordination routes bind the authorized portal and reject unsafe or stale actions', async()=>{
+  const id='10000000-0000-4000-8000-000000000001';
+  const calls=[];
+  const h=createHostedPilotHandler({env,fetcher:async(url,options)=>{
+    const body=JSON.parse(options.body);calls.push(body);
+    assert.equal(options.headers.Authorization,'Bearer '+token);
+    if(url.endsWith('_operations'))return json({enabled:true,items:[]});
+    if(url.endsWith('_operation_advance'))return body.p_expected_step===1?json({message:'operation_blocked'},409):json({id});
+    throw Error('Unexpected RPC');
+  }});
+  const headers={Cookie:'nearby_sb_access='+token+'; nearby_sb_portal=owner'};
+  assert.equal((await h(request('operations'))).status,401);
+  assert.deepEqual(await (await h(request('operations',{headers}))).json(),{enabled:true,items:[]});
+  assert.deepEqual(calls.at(-1),{p_role:'owner'});
+  assert.equal((await h(request('operations/'+id+'/advance',{headers,method:'POST',body:{expectedStep:0,p_role:'administrator'}}))).status,200);
+  assert.deepEqual(calls.at(-1),{p_role:'owner',p_booking_id:id,p_expected_step:0});
+  for(const expectedStep of [2,-1,'0',null])assert.equal((await h(request('operations/'+id+'/advance',{headers,method:'POST',body:{expectedStep}}))).status,400);
+  const blocked=await h(request('operations/'+id+'/advance',{headers,method:'POST',body:{expectedStep:1}}));
+  assert.equal(blocked.status,409);assert.equal((await blocked.json()).error.code,'operation_blocked');
+  assert.equal((await h(request('operations/'+id+'/advance',{headers}))).status,404);
 });
