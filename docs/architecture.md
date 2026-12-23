@@ -30,14 +30,14 @@ The module registry distinguishes planned, coming soon, internal preview, pilot,
 - Real identities will be Supabase Auth users; profiles are distinct from memberships. Organizations can have many staff memberships; grant a role only via authorized backend flows. Individual role selection in the demo is synthetic and never a production identity assertion.
 - Proposed schema includes organizations, memberships, module metadata, coordinates, providers, quotes, bookings, tracking events, draft ledger accounts/batches/entries. Branches, agreements, custody, documents, notifications, support and other aggregates require later migrations.
 - All twelve created tables have RLS enabled. Public access is limited to module metadata; no browser writes. Owner-based reads for profiles/locations/quotes/bookings/events; organization membership reads for organization/provider data; ledger closed to browser clients. Test policies against actual Supabase and review role-specific provider access before activation.
-- The demo uses memory only and scoped random session IDs. Changing role or restarting drops access to demo bookings. There is no real authentication, durable persistence or distributed idempotency.
+- The demo uses memory only and scoped random session IDs. Both the local UI and API import the same browser-safe logistics module; the explicitly selected connected mode uses HTTP, not simulated local results. Changing role or restarting drops access to demo bookings. There is no real authentication, durable persistence or distributed idempotency.
 - Quotes carry source, expiry and components. Monetary values use integer kobo; database bigint values need safe serialization. In-memory bookings use idempotency keys and validate provider/quote ownership. Durable booking acceptance must use transaction + uniqueness checks and server-generated totals.
 - The ledger validation code checks balanced integer debits/credits; the SQL tables accept only draft batches. Implement posting, immutable entries, reconciliation, permissions and approval before any money movement.
 
 ## Environments
 
 Local demo: synthetic data only; default loopback binding.
-Hosted demo: access-controlled isolated demonstration, TLS and abuse limits; not yet deployed.
+Hosted demo: access-controlled isolated demonstration, TLS and abuse limits; not yet deployed. See [pilot architecture](pilot-architecture.md) for eligible hosting plans and the environment ladder.
 Development: dedicated Nearby Supabase project, synthetic fixtures only.
 Staging: separate project and sandbox integrations, system verification.
 Production: separate credentials, restricted administrators, monitoring, recovery and approved release.
@@ -46,7 +46,7 @@ Production: separate credentials, restricted administrators, monitoring, recover
 
 Carrier adapter: availability, quote, booking, tracking, cancel, webhook verification. No actual adapter connected.
 Payment adapter: initialize, verify, reconcile, refund; no client-declared successful payment. No actual adapter connected.
-Map adapter: geocoding, routing, distance, coverage; no live maps connected.
+Map adapter: geocoding, routing, distance, coverage; MapLibre map rendering for sample points exists; live address geocoding and route calculation are not connected.
 Notification adapter: email, SMS, push, retries; no actual adapter connected.
 
 ## Decision record

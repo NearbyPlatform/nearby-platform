@@ -25,25 +25,25 @@ test('frontend mock quote has transparent price and no network dependency',()=>{
 });
 test('preview booking is idempotent and cannot forge quote or fees',()=>{
   const {s}=store(),q=s.quote(route),id=q.offers[0].providerId;
-  const b=s.book(q,id,'key');assert.deepEqual(s.book(q,id,'key'),b);
+  const b=s.book(q,id,'request-key');assert.deepEqual(s.book(q,id,'request-key'),b);
   assert.equal(b.paymentStatus,'not_collected');
-  assert.throws(()=>s.book(q,q.offers[1].providerId,'key'));
-  assert.throws(()=>s.book({id:'unknown'},id,'new'));
-  const mutated={...q,offers:[]};assert.equal(s.book(mutated,id,'other').offer.amount.minor,q.offers[0].amount.minor);
+  assert.throws(()=>s.book(q,q.offers[1].providerId,'request-key'));
+  assert.throws(()=>s.book({id:'unknown'},id,'request-new'));
+  const mutated={...q,offers:[]};assert.equal(s.book(mutated,id,'request-other').offer.amount.minor,q.offers[0].amount.minor);
 });
 test('preview presents sequential tracking and a completed state',()=>{
-  const {s}=store(),q=s.quote(route),b=s.book(q,q.offers[0].providerId,'key');
+  const {s}=store(),q=s.quote(route),b=s.book(q,q.offers[0].providerId,'request-key');
   for(const expected of ['picked_up','in_transit','delivered'])assert.equal(s.advance(b.id).status,expected);
   assert.equal(s.get(b.id).events.length,4);assert.equal(statusText('delivered'),'Delivered');
   assert.throws(()=>s.advance(b.id));
 });
 test('preview role change resets local data and denies partner booking',()=>{
-  const {s}=store(),q=s.quote(route);s.book(q,q.offers[0].providerId,'key');
+  const {s}=store(),q=s.quote(route);s.book(q,q.offers[0].providerId,'request-key');
   s.setRole('rider');assert.equal(s.list().length,0);assert.throws(()=>s.quote(route));
-  s.setRole('customer');assert.throws(()=>s.book(q,q.offers[0].providerId,'new'));
+  s.setRole('customer');assert.throws(()=>s.book(q,q.offers[0].providerId,'request-new'));
 });
 test('expired quotes require a fresh comparison',()=>{
   const {s,advanceTime}=store(),q=s.quote(route);
   advanceTime(15*60*1000);
-  assert.throws(()=>s.book(q,q.offers[0].providerId,'key'));
+  assert.throws(()=>s.book(q,q.offers[0].providerId,'request-key'));
 });

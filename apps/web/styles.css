@@ -1247,3 +1247,10 @@ textarea:focus-visible{outline:3px solid #006c5f;outline-offset:3px}
   .topbar .preview-pill{white-space:normal;line-height:1.15;max-width:108px}
   .header-right{min-width:0}
 }
+
+/* The same glass interface exposes a real, accessible waiting state in API mode. */
+button[aria-busy="true"]{cursor:progress;opacity:.72}
+button[aria-busy="true"]::after{content:"";display:inline-block;flex:0 0 auto;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nearby-request-spin .7s linear infinite}
+@keyframes nearby-request-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){button[aria-busy="true"]::after{animation:none}}
+.request-error{margin:12px 0 0}
