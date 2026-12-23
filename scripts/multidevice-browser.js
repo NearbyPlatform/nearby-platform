@@ -76,8 +76,16 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
     if(!item)throw Error('Missing visible control '+s);return item[Object.keys(item).find(k=>k.includes('element-'))];
   }
   async function click(r,s){
-    await until(()=>has(r,s),r+' control '+s);await evalPage(r,'const e=[...document.querySelectorAll(arguments[0])].find(e=>e.getClientRects().length&&!e.closest("[hidden]")&&!e.disabled);e.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});',[s]);
-    await wd('/session/'+sessions[r]+'/element/'+await element(r,s)+'/click','POST',{});
+    // A live snapshot can legitimately replace a node before WebDriver has
+    // dispatched the physical click. Re-resolve only explicitly stale nodes;
+    // never repeat a successful click or a potentially committed mutation.
+    for(let attempt=0;attempt<5;attempt++){
+      await until(()=>has(r,s),r+' control '+s);
+      try{
+        await evalPage(r,'const e=[...document.querySelectorAll(arguments[0])].find(e=>e.getClientRects().length&&!e.closest("[hidden]")&&!e.disabled);if(e)e.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});',[s]);
+        await wd('/session/'+sessions[r]+'/element/'+await element(r,s)+'/click','POST',{});return;
+      }catch(e){if(attempt===4||!(/stale element reference|Missing visible control/.test(e.message)))throw Error(r+' '+s+': '+e.message);await sleep(80);}
+    }
   }
   async function fill(r,s,value){
     await until(()=>has(r,s),r+' input '+s);const el=await element(r,s);await wd('/session/'+sessions[r]+'/element/'+el+'/clear','POST',{});
@@ -160,7 +168,11 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
       assert.ok(qr,'QR render');await screenshot(sender,type+'-qr');await click(sender,'.dialog-close');
       // PIN exists only in sender UI. Participant actions from separate browsers.
       for(const r of assigned.filter(r=>r!==sender))assert.equal(await evalPage(r,'return document.querySelector(arguments[0])?.querySelector("[data-action=network-pin]")!==null',[card(id)]),false);
-      await Promise.all([act(sender,id,'ops-advance'),act('carrier',id,'ops-advance')]);
+      // Eight independent dashboards remain active. Advance these two independent
+      // human acknowledgements in order to distinguish click delivery from DB
+      // concurrent-write testing (covered separately by the adapter suite).
+      await act(sender,id,'ops-advance');await waitText(sender,'Participant step recorded.');await idle(sender);
+      await act('carrier',id,'ops-advance');await waitText('carrier','Participant step recorded.');await idle('carrier');
       await until(()=>evalPage('carrier','return document.querySelector(arguments[0])?.innerText.includes("Recommended allocation")',[card(id)]),'dispatch recommendation');
       await act('carrier',id,'network-allocate');
       await propagate(id,assigned,r=>evalPage(r,'return document.querySelector(arguments[0])?.innerText.includes("Vehicle:")',[card(id)]),type+' dispatch allocation');
