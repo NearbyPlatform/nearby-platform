@@ -18,5 +18,8 @@
     "test:supabase:local": "node scripts/supabase-local-smoke.js",
     "check:catalog": "node scripts/pilot-catalog.js",
     "build:hosted": "node scripts/build-hosted.js"
+  },
+  "dependencies": {
+    "jsqr": "1.4.0"
   }
 }

@@ -4,8 +4,9 @@ on:
     paths:
       - 'supabase/**'
       - 'apps/api/**'
-      - 'apps/web/logistics-client.js'
+      - 'apps/web/**'
       - 'scripts/supabase-local-smoke.js'
+      - 'scripts/multidevice-browser.js'
       - '.github/workflows/supabase-local.yml'
   workflow_dispatch:
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   local-stack:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -25,6 +26,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb
         with:
           version: '3.8.0'
@@ -38,11 +40,20 @@ jobs:
       - name: Actual local Auth and database integration
         env:
           NEARBY_DISPOSABLE_LOCAL: '1'
+          NEARBY_MULTIDEVICE: '1'
         run: |
           set -euo pipefail
           umask 077
           supabase status -o env > "$RUNNER_TEMP/nearby-supabase.env"
           node scripts/supabase-local-smoke.js "$RUNNER_TEMP/nearby-supabase.env"
+      - name: Retain simultaneous device test evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: nearby-multidevice-review
+          path: dist/multidevice/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Stop disposable stack
         if: always()
         run: |
