@@ -8,6 +8,8 @@ import { createLogisticsStore, DomainError, PROVIDERS } from '../../packages/cor
 const web = new URL('../web/', import.meta.url);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/glass-v31.html', ['glass-v31.html', 'text/html; charset=utf-8']],
+  ['/device-review.js', ['device-review.js', 'text/javascript; charset=utf-8']],
   ['/glass-v3.html', ['glass-v3.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],

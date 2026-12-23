@@ -4,12 +4,14 @@ import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
 import { capabilitySamples, createCapabilityStore } from './capability-samples.js';
 import { defaultLocationPair, getSamplePoint, searchSamplePoints, buildSampleRoute, sampleMapUrl } from './location-preview.js';
+import { REVIEW_DEVICES, REVIEW_CHECKS, createDeviceReview, reviewSummary } from './device-review.js';
 import { mapScene, ensureInteractiveMap, mountInteractiveMap, pruneInteractiveMaps } from './map-provider.js?v=map-default-v1';
 
 const $=selector=>document.querySelector(selector);
 const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedback');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+const deviceReview=createDeviceReview();
 let store=createPreviewStore({id:makeId});
 const customerNav=[['home','Home','home'],['send','Send parcel','package'],['activity','Activity','track'],['explore','Explore','grid'],['account','Account','user']];
 let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=null,filter='all',searchText='',notificationTimer;
@@ -59,7 +61,7 @@ function entryScreen(){
   const heroTitle=welcome?'Good things<br> are closer.':intro?'From here<br>to anywhere.':'Your next move<br>starts here.';
   return `<div class="entry-layout ${welcome?'entry-layout-welcome':'entry-layout-step'}">
     <section class="entry-content">
-      <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Glass V3 · Preview</span></header>
+      <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Glass V3.1 · Preview</span></header>
       <div class="entry-main">
         ${welcome?`<div class="entry-welcome"><div class="entry-tag"><span></span> Built for everyday life in Nigeria</div><h1>Your world.<br><em>Within reach.</em></h1><p class="entry-lead">Send parcels, discover local services and keep your world moving. All from one place.</p>
           <div class="entry-features">${feature('package','Send with confidence','Compare delivery options in seconds.')}${feature('track','Stay in the know','Follow a parcel from pickup to delivery.')}${feature('grid','Discover more','A growing ecosystem of everyday services.')}</div>
@@ -354,8 +356,30 @@ function switchWorkspace(desired){
     navigate('home');notify('Viewing the '+roleName()+' workspace.');
   }else navigate('home');
 }
+function deviceReviewFields(){
+  const draft=deviceReview.snapshot(),summary=reviewSummary(draft.results),enabled=!!draft.device;
+  return `<div class="device-review-status"><div><strong id="device-review-count">${summary.checked} of ${summary.total} checked</strong><small id="device-review-breakdown">${summary.pass} passed · ${summary.issue} issues · ${summary.untested} not tested</small></div><progress id="device-review-progress" value="${summary.checked}" max="${summary.total}" aria-label="Device review progress"></progress></div>
+  <fieldset class="device-review-checks" ${enabled?'':'disabled'}><legend>Review checklist</legend>${REVIEW_CHECKS.map(([id,label,detail])=>`<div class="device-check"><div><label for="review-${id}">${esc(label)}</label><p id="review-detail-${id}">${esc(detail)}</p></div><select id="review-${id}" data-review-check="${id}" aria-describedby="review-detail-${id}"><option value="untested" ${draft.results[id]==='untested'?'selected':''}>Not tested</option><option value="pass" ${draft.results[id]==='pass'?'selected':''}>Pass</option><option value="issue" ${draft.results[id]==='issue'?'selected':''}>Issue</option></select></div>`).join('')}</fieldset>
+  <label for="device-review-notes" class="device-review-label">Issue details (optional)</label><textarea id="device-review-notes" rows="3" maxlength="1000" ${enabled?'':'disabled'} placeholder="Screen, steps and what happened. No personal details.">${esc(draft.notes)}</textarea>
+  <label for="device-review-report" class="device-review-label">Your review report</label><textarea id="device-review-report" rows="5" readonly>${esc(deviceReview.report())}</textarea><div class="device-review-actions">${btn('Copy review report','data-action="copy-device-review"','copy')}${btn('Close and continue testing','data-action="close-dialog"','','secondary')}</div><p id="device-review-copy-status" class="device-review-note" role="status" aria-live="polite"></p><p class="device-review-note">This draft stays in this open tab until refresh. Nothing is sent automatically. Test each item yourself; production approval remains separate.</p>`;
+}
+function openDeviceReview(){
+  const draft=deviceReview.snapshot();
+  planDialog(`<header class="plan-heading switch-heading"><span class="service-icon green">${icon('check')}</span><h2 id="dialog-title">Review this device</h2><p id="dialog-description">Record what you actually test on your phone. Close the sheet to explore Nearby, then reopen it to continue.</p></header><div class="device-review"><label for="device-review-type" class="device-review-label">Device and browser</label><select id="device-review-type"><option value="">Choose your device</option>${REVIEW_DEVICES.map(([id,label])=>`<option value="${id}" ${draft.device===id?'selected':''}>${esc(label)}</option>`).join('')}</select><div id="device-review-fields">${deviceReviewFields()}</div></div>`);
+}
+function refreshDeviceReviewReport(){
+  const draft=deviceReview.snapshot(),summary=reviewSummary(draft.results);
+  $('#device-review-count').textContent=summary.checked+' of '+summary.total+' checked';
+  $('#device-review-breakdown').textContent=summary.pass+' passed · '+summary.issue+' issues · '+summary.untested+' not tested';
+  $('#device-review-progress').value=summary.checked;
+  $('#device-review-report').value=deviceReview.report();
+}
+function copyDeviceReview(){
+  const report=deviceReview.report(),status=message=>{const field=$('#device-review-copy-status');if(field)field.textContent=message;},fallback=()=>{const field=$('#device-review-report');if(field){field.focus();field.select();status('Report selected. Copy it manually.');}};
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>status('Review report copied.')).catch(fallback);else fallback();
+}
 function account(){
-  return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">${demoProfile?'A':'N'}</span><div><h2>${demoProfile?'Ada · Demo account':'Guest preview'}</h2><p>${demoProfile?'Sample identity only':'Explore without creating an account'}</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${workspaceOptions('role')}</fieldset><p class="muted">Changing roles resets local sample shipments and workspace records. No information is sent to a server.</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>${demoProfile?'Your demo account':'Explore account setup'}</h2><p>${demoProfile?'This sample account is not authenticated. Sign out to return to the welcome screen.':'Preview registration and sign-in using a sample identity. No personal details are needed.'}</p>${demoProfile?btn('Sign out of demo','data-entry="exit"','arrow','secondary'):btn('Preview sign-in','data-entry="sign-in"')}<button class="text-btn" data-entry="exit">Return to welcome ${icon('arrow')}</button><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
+  return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">${demoProfile?'A':'N'}</span><div><h2>${demoProfile?'Ada · Demo account':'Guest preview'}</h2><p>${demoProfile?'Sample identity only':'Explore without creating an account'}</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${workspaceOptions('role')}</fieldset><p class="muted">Changing roles resets local sample shipments and workspace records. No information is sent to a server.</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>${demoProfile?'Your demo account':'Explore account setup'}</h2><p>${demoProfile?'This sample account is not authenticated. Sign out to return to the welcome screen.':'Preview registration and sign-in using a sample identity. No personal details are needed.'}</p>${demoProfile?btn('Sign out of demo','data-entry="exit"','arrow','secondary'):btn('Preview sign-in','data-entry="sign-in"')}<button class="text-btn" data-entry="exit">Return to welcome ${icon('arrow')}</button><button class="btn secondary device-review-launch" data-action="device-review">${icon('check')} Review this device</button><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
 }
 function render(){
   entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
@@ -456,13 +480,39 @@ function renderResults(nextFocus){render();focusControl(nextFocus);announceResul
 function safeDo(fn){try{fn();}catch(e){notify(e.message||'Something went wrong. Try again.',true);}}
 function saveRoute(form){if(form)route={...route,...Object.fromEntries(new FormData(form))};}
 window.addEventListener('resize',()=>requestAnimationFrame(drawRouteDiagrams));
+function updateSheetViewport(){
+  const vv=window.visualViewport,field=document.activeElement;
+  const editing=dialog.open&&dialog.contains(field)&&field.matches('input:not([type=radio]):not([type=checkbox]),textarea')&&!field.readOnly;
+  const gap=vv?Math.max(0,window.innerHeight-vv.height-vv.offsetTop):0;
+  const contracted=editing&&vv&&Math.abs(vv.scale-1)<.05&&window.innerHeight-vv.height>100;
+  dialog.classList.toggle('keyboard-contracted',!!contracted);
+  if(contracted){
+    dialog.style.setProperty('--sheet-height',Math.max(150,Math.floor(vv.height-12))+'px');
+    dialog.style.setProperty('--sheet-bottom',Math.floor(gap)+'px');
+  }else{dialog.style.removeProperty('--sheet-height');dialog.style.removeProperty('--sheet-bottom');}
+}
+if(window.visualViewport){
+  let viewportFrame=0;
+  const scheduleSheet=()=>{cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(updateSheetViewport);};
+  window.visualViewport.addEventListener('resize',scheduleSheet);
+  window.visualViewport.addEventListener('scroll',scheduleSheet);
+  document.addEventListener('focusin',scheduleSheet);
+  document.addEventListener('focusout',scheduleSheet);
+  dialog.addEventListener('close',scheduleSheet);
+}
+
 document.addEventListener('input',e=>{
+  if(e.target.id==='device-review-notes'){deviceReview.notes(e.target.value);refreshDeviceReviewReport();return;}
   if(e.target.id!=='picker-search'||!pickerField)return;
   pickerQuery=e.target.value;
   if(!pickerResults().displayed.some(p=>p.id===pickerSelection))pickerSelection=null;
   refreshPicker();
 });
-document.addEventListener('change',e=>{if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));});
+document.addEventListener('change',e=>{
+  if(e.target.id==='device-review-type'){deviceReview.select(e.target.value);$('#device-review-fields').innerHTML=deviceReviewFields();announce('Device review: '+(e.target.selectedOptions[0]?.textContent||'not selected'));return;}
+  if(e.target.dataset.reviewCheck){deviceReview.result(e.target.dataset.reviewCheck,e.target.value);refreshDeviceReviewReport();announce($('#device-review-count').textContent);return;}
+  if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));
+});
 document.addEventListener('submit',e=>{
   if(e.target.id==='demo-code-form'){
     e.preventDefault();
@@ -496,6 +546,8 @@ document.addEventListener('click',e=>{
   safeDo(()=>{
     switch(d.action){
       case 'workspace-picker':openWorkspaceSwitcher();break;
+      case 'device-review':openDeviceReview();break;
+      case 'copy-device-review':copyDeviceReview();break;
       case 'apply-workspace':{const desired=$('input[name="dialog-role"]:checked')?.value;if(!desired)return;dialogOpener=null;dialog.close();switchWorkspace(desired);break;}
       case 'shipments-filter':{activeBooking=null;filter=d.id;searchText='';view='activity';render();focusPage();announceResults();break;}
       case 'role-metric':{roleQueueFilter=d.id;roleSearch='';navigate('role-queue',false,true);announceResults();break;}
