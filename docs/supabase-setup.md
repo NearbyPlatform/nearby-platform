@@ -6,9 +6,32 @@ The public GitHub Pages portal is a static design review, not an authenticated b
 
 Database-backed functionality in this phase is **Logistics only**: sample local/same-state/interstate quotes, one transactional booking per quote, a server-selected individual rider/hub assignment, ordered event updates, retry protection, and persisted customer/partner views. Other dashboard tools remain design samples. Addresses, rate cards, assigned pilot partners and parcel tracking are synthetic; no funds, real dispatch, or live carrier integration. This is a controlled development release, not production.
 
+## Hosted development deployment record — 2026-12-23
+
+The Nearby-owned Free-plan Supabase project in EU West (Ireland) was recovered via the verified Nearby GitHub account. The signed-in dashboard and a read-only SQL preflight confirmed a fresh project (zero public tables, zero Nearby functions/private schema, zero Auth users).
+
+Both migrations were applied manually through that project's SQL Editor, in order, from the exact tested main commit `8286d14fd35c754c05672c378251e9067bf7dedf`. Their SQL Editor selections were checked against the source SHA-256 before execution; both returned success.
+
+| Migration | SHA-256 |
+|---|---|
+| `20261222164100_foundation.sql` | `7372afed33c5a0a2af47ee1aaada4f631c8e3689b8461aa7129fd5c5d6634ed9` |
+| `20261223050000_persistent_logistics.sql` | `c9ae8d282706a26f5345b5cafd8a9e150f13bf61c1a91ec91903976d4826a70d` |
+
+Verified against hosted database catalogs and dashboard:
+
+- 13 public tables, all 13 with RLS enabled; 5 private tables; 10 public policies.
+- 5 pilot RPCs: zero executable by anonymous callers, all 5 available to authenticated callers subject to explicit authorization.
+- Zero client-writable tables across public and Nearby private schemas; neither anonymous nor authenticated callers can execute the privileged provisioning function.
+- 12 module registry entries; zero Auth users, portal grants, bookings, or active pilots.
+- Public signup disabled, email confirmation retained, anonymous sign-in disabled, Email provider enabled. No credentials, personal records, or paid service were created.
+
+**Do not rerun either migration on this project.** SQL Editor execution applies the SQL but does not establish a CLI migration-history record. Before any future `supabase db push`, use the official CLI with the **verified Nearby development project**; inspect migration history and compare the hosted schema with the tested source. If both versions are still missing in history, use the CLI's documented `supabase migration repair --status applied` for exactly these existing versions, confirming the remote target and inspecting history afterward. Do not repair unverified migrations, reset hosted data, or bypass the review. Then run a dry-run for any new migrations. See https://supabase.com/docs/reference/cli/supabase-migration-repair.
+
+**Remaining:** configure secure hosted application runtime; provision authorized distinct test identities; validate actual hosted Auth and logistics across phones. The pilot remains disabled until provisioning is complete. The public GitHub Pages site remains design-only. No paid plan was enabled. The project URL and publishable key can be configured in ignored local environment or authorized Nearby-owned hosting settings; never use an elevated key in the app.
+
 ## 1. Prepare the separate Nearby project
 
-1. In Nearby's dedicated Supabase account, create an isolated project such as `nearby-dev`, not your personal project and not production. Verify organization, region, ownership and billing plan. Use the free plan for eligible development usage. Keep real customer data out of it.
+1. For a **new** deployment, create an isolated project such as `nearby-dev` in Nearby's dedicated Supabase account, not your personal project and not production. For the existing hosted development project, use the deployment record above instead; do not create a duplicate. Verify organization, region, ownership and billing plan. Use the free plan for eligible development usage. Keep real customer data out of it.
 2. Connect the dedicated account to the development assistant where possible; share only the project ref or dashboard URL. Never paste a password, access token, secret/service-role key, JWT secret, or database connection string into chat or Git.
 3. On a trusted workstation, install the Supabase CLI and an available Docker-compatible container runtime; install PostgreSQL client tools for `psql`. The CI integration uses CLI 3.8.0. Run `supabase init` in the repository if configuration has not yet been generated. Review the non-secret CLI-generated config; never commit local status output or secrets. Start a fresh disposable local project with `supabase start`. The migrations create and test the required schema. Never use a remote reset.
 
