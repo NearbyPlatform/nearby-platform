@@ -18,7 +18,7 @@ const pilotAccounts=Object.fromEntries(Object.keys(DEMO_ROLES).map(role=>[role,r
 const server=makeServer({pilotAccounts});server.listen(0,'127.0.0.1');
 const base=await once(server,'listening').then(()=> 'http://127.0.0.1:'+server.address().port);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let session;
+let session,connectedUiServer;
 async function wd(path,method='GET',body){
   const response=await fetch(driverBase+path,{method,headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
   const result=await response.json();
@@ -541,6 +541,74 @@ try{
   await visible('Database pilot unavailable.');
   assert.equal(await exec('return !!document.querySelector("#pilot-login-form")'),false,'unconfigured host must not collect credentials');
   await assertNoOverflow('390px unavailable database pilot');
+  // Exercise the new database-mode DOM with isolated synthetic upstream
+  // responses. Real authorization, custody and persistence run independently
+  // in the PostgreSQL and Supabase integration workflows.
+  const operationsRoles=['customer','merchant','rider','owner','outlet','carrier','transport_partner','administrator'];
+  const operationHeadings=['Sender desk','Fulfilment desk','Dispatch board','Fleet readiness','Hub custody desk','Carrier assignment','Linehaul manifests','Operations oversight'];
+  const fixtureId='20000000-0000-4000-8000-000000000099', fixtureRef='PILOT-MOBILE-FIXTURE';
+  const operationFixtures=Object.fromEntries(operationsRoles.map(role=>{
+    const custody=role==='rider'||role==='outlet';
+    const status=role==='outlet'?'picked_up':role==='administrator'?'delivered':role==='transport_partner'?'in_transit':'booked';
+    const step=role==='transport_partner'?1:0,maxStep=role==='transport_partner'?2:1;
+    return [role,{id:fixtureId,tracking:fixtureRef,route:{origin:'Abuja',destination:'Lagos',type:'interstate',parcelType:'small'},status,
+      tasks:custody?[{role:'owner',step:1,maxStep:1}]:[{role,step,maxStep}],ownTask:custody?null:{role,step,maxStep,actionAllowed:true},handoffAllowed:custody,events:[]}];
+  }));
+  const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
+  const fixtureUpstream=async(url,options)=>{
+    const payload=JSON.parse(options.body),role=payload.p_role;
+    if(url.includes('/auth/v1/token')){
+      const account=payload.email.split('@')[0];
+      return operationsRoles.includes(account)&&payload.password==='mobile-fixture-only'?response({access_token:'fixture.'+account+'.signature',expires_in:3600}):response({message:'invalid'},400);
+    }
+    if(url.includes('/auth/v1/logout'))return response(null,204);
+    if(options.headers.Authorization!=='Bearer fixture.'+role+'.signature'||!operationsRoles.includes(role))return response({message:'forbidden'},403);
+    if(url.endsWith('_access'))return response({role,mode:'database_pilot'});
+    if(url.endsWith('_list'))return response([]);
+    if(url.endsWith('_operations'))return response({enabled:true,items:[operationFixtures[role]]});
+    const record=operationFixtures[role];
+    if(url.endsWith('_operation_advance')){
+      if(payload.p_booking_id!==fixtureId||payload.p_expected_step!==record.ownTask?.step)return response({message:'operation_conflict'},409);
+      record.ownTask.step++;record.ownTask.actionAllowed=false;record.tasks[0].step++;
+      record.events.push({role,step:record.ownTask.step,at:'2026-12-23T12:00:00Z'});
+      return response(record);
+    }
+    if(url.endsWith('_advance')){
+      if(payload.p_booking_id!==fixtureId||payload.p_expected_status!==record.status)return response({message:'tracking_conflict'},409);
+      record.status=role==='outlet'?'in_transit':'picked_up';record.handoffAllowed=false;
+      return response(record);
+    }
+    return response({message:'not_found'},404);
+  };
+  connectedUiServer=makeServer({supabaseConfig:{url:'http://127.0.0.1:54321',publishableKey:'sb_publishable_browser_fixture'},supabaseFetch:fixtureUpstream});
+  connectedUiServer.listen(0,'127.0.0.1');
+  const connectedBase=await once(connectedUiServer,'listening').then(()=> 'http://127.0.0.1:'+connectedUiServer.address().port);
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+  for(const [idx,role] of operationsRoles.entries()){
+    await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal='+role});
+    await visible('Email address');await visible('Password');
+    await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:role+'@example.invalid'});
+    await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
+    await click('#pilot-login-form button[type=submit]');
+    await visible(operationHeadings[idx]);await visible(fixtureRef);
+    assert.equal(await exec('return document.querySelector(".ops-heading h2").textContent'),operationHeadings[idx]);
+    await assertNoOverflow('390px live operations '+role);await assertTouchTargets();
+    await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
+    await assertNoOverflow('320px live operations '+role);
+    await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+    await click('.ops-details summary');
+    assert.equal(await exec('return document.querySelector(".ops-details").open'),true);
+    await exec('document.querySelector(".ops-panel").scrollIntoView({block:"start",behavior:"instant"})');
+    await shot('nearby-connected-'+role);
+    await click('.ops-card [data-action="ops-advance"],.ops-card [data-action="ops-handoff"]');
+    await waitFor(()=>exec('return !document.querySelector("#workspace").hasAttribute("aria-busy") && !document.querySelector(".ops-card [data-action=ops-advance],.ops-card [data-action=ops-handoff]")'),'connected action '+role);
+    await click('[data-action="ops-refresh"]');
+    await waitFor(()=>exec('return !document.querySelector("#workspace").hasAttribute("aria-busy")'),'connected refresh '+role);
+    assert.equal(await exec('return document.querySelectorAll(".ops-card").length'),1);
+    await click('#mobile-nav [data-view="account"]');
+    await click('[data-entry="exit"]');await visible('Choose your');
+  }
+  console.log('Database-mode DOM checks passed: all eight connected panels, 320px and 390px reflow, touch targets, participant details, action, refresh and logout with isolated upstream fixtures.');
   console.log('Database sign-in guard passed: unconfigured server contains no credential form.');
   console.log('Role pilot UI passed: eight sign-in portals, server-assigned role, shared customer/rider/hub handoff and customer re-login.');
   console.log('Glass V3.1 checks passed: device review drafts and report, landscape navigation, narrow sheets,  unique versioned entry, frosted mobile dock, full-width bottom sheets, all eight roles at compact phone size.');
@@ -551,5 +619,6 @@ try{
 }finally{
   if(session)await wd('/session/'+session,'DELETE').catch(()=>{});
   driver.kill();
+  connectedUiServer?.close();
   server.close();
 }
