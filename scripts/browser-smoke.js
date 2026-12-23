@@ -108,10 +108,10 @@ try{
   session=s.sessionId;
   // Test-only clock override installed before the app loads; no app test hook.
   await wd('/session/'+session+'/goog/cdp/execute','POST',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:'const originalNow=Date.now; window.nearbyTestTimeOffset=0; Date.now=()=>originalNow()+window.nearbyTestTimeOffset;'}});
-  await wd('/session/'+session+'/url','POST',{url:base+'/glass-v3.html'});
+  await wd('/session/'+session+'/url','POST',{url:base+'/glass-v31.html'});
   await visible('Your world.');
-  assert.equal(await exec('return document.body.dataset.designVersion'),'glass-v3');
-  await visible('Glass V3 · Preview');
+  assert.equal(await exec('return document.body.dataset.designVersion'),'glass-v31');
+  await visible('Glass V3.1 · Preview');
   await key('\uE004');assert.equal(await active('#skip-link'),true,'First Tab reaches skip link');
   await key('\uE007');assert.equal(await active('#entry h1'),true,'Skip link focuses welcome heading');
   await assertContrast(['.entry-lead','.entry-footer','.entry-main h1 em','.entry-actions .primary']);
@@ -124,7 +124,7 @@ try{
   assert.equal(await exec('return document.querySelector("link[href*=maplibre-gl]")===null'),true,'Welcome does not request map assets');
   await click('[data-entry="guest"]');
   await assertHeading('Good to see you.');
-  await visible('Glass V3 · Demo');
+  await visible('Glass V3.1 · Demo');
   // Fail fast on the critical narrow-sheet and header layouts before the
   // extended workflow pass; restore desktop width for the full suite.
   await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
@@ -138,6 +138,42 @@ try{
   await shot('nearby-glass-v3-picker-early');
   assert.equal(await exec('const d=document.querySelector("#detail-dialog");return d.scrollWidth<=d.clientWidth'),true,'Compact location sheet fits');
   await key('\uE00C');await waitFor(()=>active('[data-field="pickupId"]'),'Early compact picker focus restored');
+  // Device-review state is explicit and independent of demo workspace data.
+  await click('#mobile-nav [data-view="account"]');await click('[data-action="device-review"]');
+  assert.equal(await computedLabel('#detail-dialog'),'Review this device');
+  assert.equal(await exec('return document.querySelector(".device-review-checks").disabled'),true);
+  assert.equal(await exec('const d=document.querySelector("#detail-dialog");return d.scrollWidth<=d.clientWidth'),true);
+  const choose=async(selector,value)=>wd('/session/'+session+'/element/'+await element(selector+' option[value="'+value+'"]')+'/click','POST',{});
+  await choose('#device-review-type','iphone');await choose('#review-welcome','pass');await choose('#review-layout','issue');
+  await visible('2 of 9 checked');await visible('1 passed · 1 issues · 7 not tested');
+  await wd('/session/'+session+'/element/'+await element('#device-review-notes')+'/value','POST',{text:'Synthetic test note.'});
+  assert.match(await exec('return document.querySelector("#device-review-report").value'),/Synthetic test note/);
+  await shot('nearby-v31-device-review-report');
+  await key('\uE00C');await waitFor(()=>active('[data-action="device-review"]'),'Device review focus restored');
+  await click('[data-action="device-review"]');await visible('2 of 9 checked');
+  await choose('#device-review-type','android');await visible('0 of 9 checked');
+  await choose('#device-review-type','iphone');await visible('2 of 9 checked');
+  await click('[data-action="copy-device-review"]');await waitFor(()=>exec('return document.querySelector("#device-review-copy-status").textContent.length>0'),'Copy feedback');
+  await key('\uE00C');await waitFor(()=>active('[data-action="device-review"]'),'Review sheet closed');
+  // Landscape retains access to all navigation and the booking interaction.
+  await wd('/session/'+session+'/window/rect','POST',{width:844,height:390});
+  assert.equal(await exec('return document.documentElement.scrollWidth<=innerWidth'),true,'Landscape tablet rail reflows');
+  assert.equal(await exec('return getComputedStyle(document.querySelector(".sidebar")).overflowY'), 'auto');
+  await click('#desktop-nav [data-view="home"]');await visible('Good to see you.');
+  await shot('nearby-v31-landscape-rail');
+  await wd('/session/'+session+'/window/rect','POST',{width:640,height:390});
+  assert.equal(await exec('return document.documentElement.scrollWidth<=innerWidth'),true,'Short phone landscape reflows');
+  assert.equal(await exec('return getComputedStyle(document.querySelector(".topbar")).position'), 'relative');
+  await click('#mobile-nav [data-view="send"]');await visible('Where are we sending it?');
+  await shot('nearby-v31-landscape-booking');
+  await click('#mobile-nav [data-view="home"]');await visible('Good to see you.');
+  // The device preference controls material only.
+  await wd('/session/'+session+'/goog/cdp/execute','POST',{cmd:'Emulation.setEmulatedMedia',params:{features:[{name:'prefers-reduced-transparency',value:'reduce'}]}});
+  if(await exec('return matchMedia("(prefers-reduced-transparency: reduce)").matches')){
+    assert.equal(await exec('return getComputedStyle(document.querySelector(".mobile-nav")).backdropFilter'),'none');
+    await shot('nearby-v31-reduced-transparency');
+  }
+  await wd('/session/'+session+'/goog/cdp/execute','POST',{cmd:'Emulation.setEmulatedMedia',params:{features:[]}});
   await wd('/session/'+session+'/window/rect','POST',{width:1440,height:1000});await exec('window.scrollTo({top:0,behavior:"instant"})');
   // The glass dashboard gives booking and the live map one shared workspace.
   assert.equal(await exec('const a=document.querySelector(".route-form-fields").getBoundingClientRect(),b=document.querySelector(".quick-card .route-map-card").getBoundingClientRect();return a.right<=b.left&&Math.abs(a.top-b.top)<3'),true,'Desktop booking controls and map sit side by side');
@@ -436,7 +472,7 @@ try{
     assert.ok(await exec('return [...document.querySelectorAll(".role-metric")].every(b=>b.getBoundingClientRect().height>=44)'));
     await click('#mobile-nav [data-view="role-queue"]');await assertNoOverflow('Glass V3 phone queue '+role);
   }
-  console.log('Glass V3 checks passed: unique versioned entry, frosted mobile dock, full-width bottom sheets, all eight roles at compact phone size.');
+  console.log('Glass V3.1 checks passed: device review drafts and report, landscape navigation, narrow sheets,  unique versioned entry, frosted mobile dock, full-width bottom sheets, all eight roles at compact phone size.');
   console.log('Capability sample checks passed: all 42 dedicated sample workspaces, record drill-down, sample review, local state, search, empty state, reset, cancellation and compact reflow.');
   console.log('Roadmap coverage checks passed: all twelve service concepts and all eight role-specific capability groups, including sample workflow links and planned-state labels.');
   console.log('Accessibility checks passed: keyboard skip link, focus placement and restoration, dialog computed name and Escape, named tablet and mobile navigation, result and status announcements, opaque contrast spot checks, quote expiry recovery, 320px reflow and touch targets.');
