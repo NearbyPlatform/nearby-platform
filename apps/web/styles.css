@@ -1461,7 +1461,13 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
  .sender-launch-actions .btn{font-size:.84rem}
  .sender-launch-photo::after{background:linear-gradient(90deg,#176f5c 0%,transparent 55%)}
  .department-ops{padding:13px;gap:13px;border-radius:24px}
- .dept-heading-icon{width:34px;height:34px;border-radius:11px;margin-right:8px}
+ .department-ops .ops-heading{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:7px 8px}
+ .department-ops .ops-heading>div{display:contents}
+ .dept-heading-icon{width:34px;height:34px;border-radius:11px;margin:0;grid-column:1;grid-row:1;float:none}
+ .department-ops .ops-kicker{grid-column:2;grid-row:1;overflow-wrap:anywhere}
+ .department-ops .ops-heading>.btn{grid-column:3;grid-row:1;min-height:44px;padding:9px 12px}
+ .department-ops .ops-heading h2{grid-column:1/-1;grid-row:2;margin:0}
+ .department-ops .ops-heading>div>p:last-child{grid-column:1/-1;grid-row:3;margin:0}
  .dept-heading-icon .icon{width:20px;height:20px}
  .dept-brief{grid-template-columns:1fr;gap:13px;padding:14px;border-radius:20px}
  .dept-dispatch{grid-template-columns:minmax(0,1fr)}

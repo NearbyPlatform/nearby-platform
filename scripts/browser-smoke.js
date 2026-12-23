@@ -621,6 +621,11 @@ try{
     assert.equal(await exec('return document.querySelector(".dept-connection").open'),true);
     await click('.dept-connection summary');
 
+    if(role==='merchant'){
+      assert.equal(await exec('return document.querySelector("#mobile-nav [data-view=activity] span").textContent'),'Track');
+      assert.equal(await computedLabel('#mobile-nav [data-view=activity]'),'Track shipments');
+    }
+    assert.equal(await exec('const h=document.querySelector(".department-ops .ops-heading"),p=h.querySelector("div > p:last-child");return p.getBoundingClientRect().width>=h.getBoundingClientRect().width-2'),true,'Mobile mission spans the full header');
     await assertNoOverflow('390px live operations '+role);await assertTouchTargets();
     await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
     await assertNoOverflow('320px live operations '+role);

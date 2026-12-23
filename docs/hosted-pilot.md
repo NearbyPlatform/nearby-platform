@@ -51,7 +51,7 @@ The connected homepage now puts the authenticated portal's own work first and ke
 
 | Portal | Primary job surface | Operational stage filters |
 |---|---|---|
-| Customer | Quick send and tracking; parcel preparation desk | Prepare parcel / on the move / delivered |
+| Customer | Quick send and tracking; parcel preparation desk | Prepare parcel / ready for pickup / on the move / delivered |
 | Merchant | Packing and fulfilment; new shipment shortcut | To pack / ready for pickup / shipped |
 | Rider | Next actionable assignment, pickup/delivery stops | To collect / hub handover / to deliver / delivered |
 | Vehicle owner | Declared active parcel load and readiness queue (not actual fleet capacity) | Readiness requests / confirmed / journey complete |
