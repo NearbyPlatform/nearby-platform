@@ -1,7 +1,7 @@
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
-import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv } from './connected-operations.js';
+import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv, dispatchQueue, createForegroundPositionSharing } from './connected-operations.js';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
@@ -123,7 +123,7 @@ function entryScreen(){
 function showEntry(stage){
   entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
-function resetOperations(){proofDraft=null;stopDraft={enabled:false,pickup:null,dropoff:null};autoSync?.stop();autoSync=null;liveSignal?.stop();liveSignal=null;liveConnected=false;syncLastKey='';syncDeferred=false;operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
+function resetOperations(){void stopForegroundLocation();proofDraft=null;stopDraft={enabled:false,pickup:null,dropoff:null};autoSync?.stop();autoSync=null;liveSignal?.stop();liveSignal=null;liveConnected=false;syncLastKey='';syncDeferred=false;operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
 async function loadOperations(){
   if(!databaseMode)return;
   try{operationsSnapshot=await store.operations();if(Array.isArray(operationsSnapshot.shipments)){store.acceptShipments(operationsSnapshot.shipments);if(['rider','outlet'].includes(store.role))pilotAssigned=operationsSnapshot.shipments;}operationsError='';operationsSynced=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});syncLastKey=JSON.stringify(operationsSnapshot);}
@@ -207,7 +207,8 @@ document.addEventListener('pointercancel',endInteraction,true);
 window.addEventListener('blur',endInteraction);
 document.addEventListener('keydown',e=>{if(workspace.contains(e.target)&&['Enter',' '].includes(e.key)){beginInteraction();endInteraction();}},true);
 document.addEventListener('focusout',()=>{if(syncDeferred)setTimeout(()=>autoSync?.wake(),0);});
-document.addEventListener('visibilitychange',()=>{maintainLiveSignal();if(!document.hidden)autoSync?.wake();});
+window.addEventListener('pagehide',()=>{void stopForegroundLocation();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)void stopForegroundLocation();maintainLiveSignal();if(!document.hidden)autoSync?.wake();});
 window.addEventListener('online',()=>{maintainLiveSignal();autoSync?.wake();});
 window.addEventListener('offline',()=>{maintainLiveSignal();if(databaseMode&&!entryStage){operationsError='No network connection.';renderSyncedWorkspace();showSyncStatus();}});
 async function enterWorkspace(profile,accessCode,restored=false){
@@ -224,7 +225,7 @@ async function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('intro');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;autoSync?.stop();liveSignal?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
+  if(action==='exit'){await stopForegroundLocation();stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;autoSync?.stop();liveSignal?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
   if(['welcome','intro','verify'].includes(action)){if(action==='welcome')entryMode='register';showEntry(action);}
 }
 
@@ -578,6 +579,20 @@ const networkEnabled=()=>databaseMode&&operationsSnapshot?.networkEnabled===true
 const networkItems=()=>operationsSnapshot?.items?.filter(r=>r.network)||[];
 const networkRecord=id=>networkItems().find(r=>r.id===id);
 const networkNotices=()=>operationsSnapshot?.notifications||[];
+const readinessEnabled=()=>networkEnabled()&&operationsSnapshot?.readinessEnabled===true;
+const foregroundLocation=createForegroundPositionSharing({
+ geolocation:navigator.geolocation,
+ canRun:id=>databaseMode&&store.role==='rider'&&!entryStage&&!document.hidden&&navigator.onLine!==false&&['picked_up','in_transit'].includes(networkRecord(id)?.status),
+ publish:(id,data)=>store.networkAction('location',id,data),
+ clearPosition:(id)=>store.networkAction('stop_location',id,{}),
+ onError:()=>notify('Live location stopped or could not be cleared. Any last shared pin expires within five minutes.')
+});
+function stopForegroundLocation(){return foregroundLocation.stop().catch(()=>notify('Live sharing stopped on this device. Any last shared pin expires within five minutes.'));}
+
+const supportCases=()=>operationsSnapshot?.supportCases||[];
+const supportCategories={delivery_delay:'Delivery delay',parcel_condition:'Parcel condition',address_issue:'Address issue',payment_question:'Payment question',other:'Other'};
+const caseStates={open:'Open',in_review:'In review',resolved:'Resolved'};
+const readinessLabels={legacy:'No check on record',pending:'Check required',passed:'Self-check recorded',hold:'Maintenance hold'};
 let networkTab='work',pinTarget=null,networkMapScene=[],proofDraft=null,stopDraft={enabled:false,pickup:null,dropoff:null};
 const testAreaOptions=(chosen='abj-wuse')=>samplePoints.map(p=>'<option value="'+esc(p.id)+'" '+(chosen===p.id?'selected':'')+'>'+esc(p.area+', '+p.city)+'</option>').join('');
 const networkBtn=(label,action,id='',glyph='arrow',variant='secondary')=>btn(label,'data-action="'+action+'" data-id="'+esc(id)+'"',glyph,variant);
@@ -591,7 +606,7 @@ function vehicleDesk(){
   const fleet=operationsSnapshot?.fleet||[],capacitySummary=fleetCapacity(fleet),reserved=capacitySummary.reserved;
   return '<section class="network-section"><div class="network-section-head"><div><h2>Fleet & capacity</h2><p>'+fleet.length+' registered · '+reserved.toFixed(2)+' kg reserved</p></div>'+(store.role==='owner'&&networkEnabled()?networkBtn('Register vehicle','network-vehicle','','truck','primary'):'')+'</div><div class="network-metrics fleet-metrics"><div><span>Available</span><strong>'+capacitySummary.online+'/'+capacitySummary.total+'</strong></div><div><span>Free online capacity</span><strong>'+capacitySummary.available.toFixed(2)+' kg</strong></div><div><span>Reserved</span><strong>'+capacitySummary.utilization+'%</strong></div></div><div class="network-fleet">'+(fleet.length?fleet.map(v=>{
     const capacity=Number(v.capacityKg),load=Number(v.reservedKg);
-    return '<article class="network-vehicle"><div class="network-vehicle-top"><span class="service-icon green">'+icon(v.kind==='bike'?'bike':'truck')+'</span><div><h3>'+esc(v.label)+'</h3><p>'+esc(v.kind+' · '+(getSamplePoint(v.areaId)?.label||v.areaId))+'</p></div><span class="net-chip '+(v.available?'net-green':'net-wait')+'">'+(v.available?'Available':'Offline')+'</span></div><div class="net-capacity"><strong>'+esc((capacity-load).toFixed(2))+' kg</strong><small>available of '+esc(capacity)+' kg</small><progress value="'+esc(load)+'" max="'+esc(capacity)+'" aria-label="Reserved capacity"></progress></div>'+(store.role==='owner'?btn(v.available?'Take offline':'Set available','data-action="network-vehicle-toggle" data-id="'+esc(v.id)+'" data-stage="'+(!v.available)+'"'+(v.available&&load>0?' disabled title="Active reservations must be completed first"':''),'check','secondary'):'')+'</article>';
+    return '<article class="network-vehicle"><div class="network-vehicle-top"><span class="service-icon green">'+icon(v.kind==='bike'?'bike':'truck')+'</span><div><h3>'+esc(v.label)+'</h3><p>'+esc(v.kind+' · '+(getSamplePoint(v.areaId)?.label||v.areaId))+'</p></div><span class="net-chip '+(v.available?'net-green':'net-wait')+'">'+(v.available?'Available':'Offline')+'</span></div><div class="net-capacity"><strong>'+esc((capacity-load).toFixed(2))+' kg</strong><small>available of '+esc(capacity)+' kg</small><progress value="'+esc(load)+'" max="'+esc(capacity)+'" aria-label="Reserved capacity"></progress></div>'+(store.role==='owner'?btn(v.available?'Take offline':'Set available','data-action="network-vehicle-toggle" data-id="'+esc(v.id)+'" data-stage="'+(!v.available)+'"'+((v.available&&load>0)||(!v.available&&['pending','hold'].includes(v.readiness))?' disabled title="Complete active reservations or the readiness check first"':''),'check','secondary'):'')+(readinessEnabled()?'<p class="net-note">'+esc(readinessLabels[v.readiness]||'No check on record')+(v.checkedAt?' · '+esc(new Date(v.checkedAt).toLocaleDateString()):'')+'</p>'+(store.role==='owner'&&load===0?networkBtn('Readiness & maintenance','network-readiness',v.id,'shield'):''):'')+'</article>';
   }).join(''):'<div class="ops-empty"><strong>No pilot vehicles registered</strong><p>Register a test vehicle and capacity in the vehicle owner portal before allocation.</p></div>')+'</div></section>';
 }
 function riderDesk(){
@@ -620,11 +635,24 @@ function networkFinance(){
  return '<section class="network-section"><div class="net-wallet"><span>'+esc(label)+'</span><h2>'+esc(money(m.pending+m.settled))+'</h2><div class="net-wallet-grid"><div><small>Pending test entries</small><strong>'+money(m.pending)+'</strong></div><div><small>Simulated settlement</small><strong>'+money(m.settled)+'</strong></div></div><p>Development ledger · ₦0 actually collected or paid</p></div><div class="network-section-head"><div><h2>Shipment ledger</h2><p>Amounts recorded from the server quote. No real balance or withdrawal.</p></div>'+networkBtn('Export test CSV','network-export','','chart')+'</div>'+(recon?'<div class="network-metrics"><div><span>Balanced allocations</span><strong>'+recon.balanced+'</strong></div><div><span>Exceptions</span><strong>'+recon.exceptions+'</strong></div></div>'+ (recon.exceptions?'<p class="entry-error">Review ledger exceptions before settling.</p>':''):'')+
  (m.rows.length?m.rows.map(r=>'<article class="network-ledger-row"><div><strong>'+esc(r.tracking)+'</strong><small>'+ (r.settled?'Simulated settled':'Pending test allocation')+'</small></div><strong>'+esc(money(r.amount))+'</strong>'+(role==='administrator'?'<details><summary>Breakdown</summary>'+r.shares.map(s=>'<p>'+esc(s.role==='platform'?'Platform':portalTitle(s.role))+' <strong>'+esc(money(s.amountMinor))+'</strong></p>').join('')+'</details>':'')+'</article>').join(''):'<div class="ops-empty"><strong>No enhanced shipment ledger yet</strong><p>New connected network bookings generate test entries automatically.</p></div>')+'</section>';
 }
+function networkSupport(){
+ const cases=supportCases(),open=cases.filter(c=>c.status!=='resolved').length;
+ return '<section class="network-section"><div class="network-section-head"><div><h2>Shipment support</h2><p>'+open+' active · '+cases.length+' recent cases</p></div></div>'+
+ (cases.length?cases.map(c=>'<article class="network-case"><div class="network-section-head"><div><h3>'+esc(supportCategories[c.category]||c.category)+'</h3><p>'+esc(c.tracking)+' · '+esc(portalTitle(c.reporterRole))+'</p></div><span class="net-chip '+(c.status==='resolved'?'net-green':'net-wait')+'">'+esc(caseStates[c.status]||c.status)+'</span></div><p>'+esc(c.description)+'</p>'+(c.response?'<div class="network-case-response"><strong>Support response</strong><p>'+esc(c.response)+'</p></div>':'')+'<small>'+esc(new Date(c.updatedAt).toLocaleString())+'</small>'+(store.role==='administrator'&&c.status!=='resolved'&&!operationsError?networkBtn(c.status==='open'?'Start review':'Resolve case','network-support-update',c.id,'check','primary'):'')+'</article>').join(''):'<div class="ops-empty"><strong>No visible support cases</strong><p>'+(store.role==='administrator'?'Assigned shipment cases appear here.':'Open a shipment in Operations and select Report an issue.')+'</p></div>')+
+ '<p class="net-note">Only the reporter and the assigned administrator can see a case. This private pilot does not issue refunds, send external messages or handle emergencies.</p></section>';
+}
+function dispatchDesk(){
+ if(store.role!=='carrier'||!networkEnabled())return '';
+ const q=dispatchQueue(networkItems(),operationsSnapshot?.fleet,operationsSnapshot?.presence,getSamplePoint,sampleAnchor);
+ return '<section class="network-section"><div class="network-section-head"><div><h2>Allocation queue</h2><p>'+q.ready+' eligible now · '+q.blocked+' blocked</p></div></div>'+
+ (q.rows.length?q.rows.map(({record,recommendation})=>'<article class="network-case"><div class="network-section-head"><div><h3>'+esc(record.tracking)+'</h3><p>'+esc(record.route.pickup.label||record.route.pickup.id)+' · '+esc(recommendation.choice?'Suggested: '+recommendation.choice.label:recommendation.blocker)+'</p></div><span class="net-chip '+(recommendation.choice?'net-green':'net-wait')+'">'+(recommendation.choice?'Eligible':'Blocked')+'</span></div>'+networkBtn('Open shipment','network-job',record.id,'chevron')+'</article>').join(''):'<p class="net-note">No accepted shipments are awaiting allocation.</p>')+'<p class="net-note">Oldest eligible requests first. Recommendations are not reservations; capacity is verified again on the server.</p></section>';
+}
 function networkPage(){
  if(!databaseMode)return home();
- const tabs=[['work','Operations','grid'],['alerts','Updates','clock'],['finance','Test ledger','chart']];
+ const tabs=[['work','Operations','grid'],['alerts','Updates','clock'],['finance','Test ledger','chart'],...(readinessEnabled()?[['support','Support','shield']]:[])];
+ if(networkTab==='support'&&!readinessEnabled())networkTab='work';
  return '<section class="page-heading"><div><h1>Network desk</h1><p>'+esc(portalTitle(store.role))+' · Connected development</p></div>'+btn('Dashboard','data-view="home"','home','secondary')+'</section><div class="network-tabs" role="group" aria-label="Network desk views">'+tabs.map(([id,label,glyph])=>'<button data-action="network-tab" data-id="'+id+'" aria-pressed="'+(networkTab===id)+'">'+icon(glyph)+esc(label)+'</button>').join('')+'</div>'+
- (networkTab==='alerts'?networkAlerts():networkTab==='finance'?networkFinance():vehicleDesk()+riderDesk()+hubDesk()+connectedOperations('all',true))+(networkEnabled()?'':'<p class="net-note">Enhanced enrollment is not yet enabled. Existing shipments retain their original workflow.</p>');
+ (networkTab==='alerts'?networkAlerts():networkTab==='finance'?networkFinance():networkTab==='support'?networkSupport():dispatchDesk()+vehicleDesk()+riderDesk()+hubDesk()+connectedOperations('all',true))+(networkEnabled()?'':'<p class="net-note">Enhanced enrollment is not yet enabled. Existing shipments retain their original workflow.</p>');
 }
 function dispatchAssessment(record){
  if(store.role!=='carrier'||record.status!=='booked'||record.network?.allocated||record.ownTask?.step!==1)return '';
@@ -640,14 +668,15 @@ function networkJobControls(record){
  if(canBook()&&status!=='delivered')controls.push(networkBtn('Delivery PIN','network-pin',record.id,'shield'));
  if(canBook()||role==='outlet'||role==='rider')controls.push(networkBtn('Parcel QR','network-qr',record.id,'package'));
  controls.push(networkBtn('Journey map','network-map',record.id,'pin'));
+ if(readinessEnabled()&&role!=='administrator'&&!operationsError)controls.push(networkBtn('Report an issue','network-support-open',record.id,'shield'));
  if(role==='carrier'&&status==='booked'&&!n.allocated&&record.ownTask?.step===1&&!operationsError)controls.unshift(networkBtn('Allocate eligible vehicle','network-allocate',record.id,'truck','primary'));
  if(role==='outlet'&&n.hubReceivedAt&&!n.hubReleasedAt&&!operationsError)controls.unshift(networkBtn('Release parcel','network-release',record.id,'check','primary'));
  if(role==='rider'&&['picked_up','in_transit'].includes(status)&&!operationsError){
-   controls.push(networkBtn('Share location','network-share',record.id,'pin'));if(n.location)controls.push(networkBtn('Stop sharing','network-stop-location',record.id,'close'));
+   controls.push(networkBtn('Share location','network-share',record.id,'pin'));if(n.location||foregroundLocation.id===record.id)controls.push(networkBtn('Stop sharing','network-stop-location',record.id,'close'));
  }
  if(n.hasProofPhoto&&['customer','merchant','rider','administrator'].includes(role))controls.push(networkBtn('Delivery evidence','network-proof',record.id,'package'));
- if(role==='administrator'&&status==='delivered'&&record.ownTask?.step===1&&!n.settledAt&&!operationsError)controls.unshift(networkBtn('Record test settlement','network-settle',record.id,'check','primary'));
- return '<div class="net-job">'+dispatchAssessment(record)+'<div class="net-job-states"><span class="net-chip '+(n.allocated?'net-green':'net-wait')+'">'+(n.allocated?'Vehicle: '+esc(n.vehicle?.label||'allocated'):'Awaiting allocation')+'</span><span class="net-chip '+(n.hubReleasedAt?'net-green':'net-wait')+'">'+(n.hubReleasedAt?'Hub released':n.hubReceivedAt?'In hub custody':'Hub pending')+'</span><span class="net-chip '+(n.proofVerifiedAt?'net-green':'net-wait')+'">'+(n.proofVerifiedAt?'PIN verified':'Delivery PIN pending')+'</span></div>'+
+ if(role==='administrator'&&status==='delivered'&&record.ownTask?.step===1&&!n.settledAt&&!record.settlementHold&&!operationsError)controls.unshift(networkBtn('Record test settlement','network-settle',record.id,'check','primary'));
+ return '<div class="net-job">'+(record.settlementHold?'<p class="net-note" role="status">Test settlement blocked by an unresolved parcel or payment dispute.</p>':'')+dispatchAssessment(record)+'<div class="net-job-states"><span class="net-chip '+(n.allocated?'net-green':'net-wait')+'">'+(n.allocated?'Vehicle: '+esc(n.vehicle?.label||'allocated'):'Awaiting allocation')+'</span><span class="net-chip '+(n.hubReleasedAt?'net-green':'net-wait')+'">'+(n.hubReleasedAt?'Hub released':n.hubReceivedAt?'In hub custody':'Hub pending')+'</span><span class="net-chip '+(n.proofVerifiedAt?'net-green':'net-wait')+'">'+(n.proofVerifiedAt?'PIN verified':'Delivery PIN pending')+'</span></div>'+
  (n.location?'<p class="net-note">Last '+(n.location.source==='device'?'shared device location':'test pin')+' · '+esc(new Date(n.location.at).toLocaleTimeString())+'</p>':'')+'<div class="net-job-buttons">'+controls.join('')+'</div></div>';
 }
 function networkReadyAction(record,info){
@@ -708,9 +737,27 @@ function networkModal(action,id){
    '<form class="network-form" id="network-find-form"><label>Parcel reference<input name="tracking" id="network-find-reference" required maxlength="64" autocomplete="off" placeholder="PILOT-…"></label><label>Scan QR image<input id="network-find-file" type="file" accept="image/*"></label><p id="network-find-status" class="net-note">The QR is decoded on this device.</p>'+btn('Find parcel','type="submit"','search')+'</form>');return;
  }
  if(action==='vehicle'){
-   networkDialog('Register a pilot vehicle','Use a fictional vehicle label. The declared capacity becomes available for allocation.', '<form class="network-form" id="network-vehicle-form"><label>Vehicle label<input name="label" minlength="2" maxlength="60" required placeholder="Test van 01"></label><label>Vehicle type<select name="kind"><option value="bike">Motorbike</option><option value="car">Car</option><option value="van">Van</option><option value="truck">Truck</option></select></label><label>Service area<select name="areaId">'+testAreaOptions()+'</select></label><label>Capacity (kg)<input type="number" name="capacityKg" min=".01" max="5000" step=".01" required placeholder="25"></label>'+btn('Register vehicle','type="submit"','check')+'</form>');return;
+   networkDialog('Register a pilot vehicle',readinessEnabled()?'Use a fictional vehicle label. Complete the readiness check before setting it available.':'Use a fictional vehicle label. The declared capacity becomes available for allocation.', '<form class="network-form" id="network-vehicle-form"><label>Vehicle label<input name="label" minlength="2" maxlength="60" required placeholder="Test van 01"></label><label>Vehicle type<select name="kind"><option value="bike">Motorbike</option><option value="car">Car</option><option value="van">Van</option><option value="truck">Truck</option></select></label><label>Service area<select name="areaId">'+testAreaOptions()+'</select></label><label>Capacity (kg)<input type="number" name="capacityKg" min=".01" max="5000" step=".01" required placeholder="25"></label>'+btn('Register vehicle','type="submit"','check')+'</form>');return;
+ }
+ if(action==='readiness'){
+   const vehicle=operationsSnapshot?.fleet?.find(v=>v.id===id);
+   if(!readinessEnabled()||store.role!=='owner'||!vehicle||Number(vehicle.reservedKg)>0)throw Error('Vehicle readiness is unavailable for this record.');
+   const checks=[['brakes','Brakes checked'],['tyres','Tyres checked'],['lights','Lights checked'],['loadSecurity','Parcel restraint checked']];
+   const current=vehicle.readiness;
+   networkDialog('Vehicle readiness',vehicle.label+' · Pilot self-check, not a certified inspection. Record maintenance honestly; a completed check does not set the vehicle online.',
+    '<form class="network-form" id="network-readiness-form" data-id="'+esc(id)+'"><label>Record<select name="state">'+(current==='hold'?'<option value="pending">Maintenance completed — check pending</option>':'<option value="passed">Readiness self-check passed</option><option value="hold">Place on maintenance hold</option><option value="pending">Reset to check pending</option>')+'</select></label>'+(current!=='hold'?'<fieldset class="network-checklist"><legend>Confirm each item before passing</legend>'+checks.map(([name,label])=>'<label><input type="checkbox" name="'+name+'"> '+esc(label)+'</label>').join('')+'</fieldset>':'')+btn('Record readiness','type="submit"','check')+'</form>');return;
+ }
+ if(action==='support-update'){
+   const c=supportCases().find(c=>c.id===id);
+   if(!readinessEnabled()||store.role!=='administrator'||!c||c.status==='resolved')throw Error('Support case unavailable.');
+   networkDialog(c.status==='open'?'Start case review':'Resolve support case',c.tracking+' · '+supportCategories[c.category],'<form class="network-form" id="network-support-update-form" data-id="'+esc(c.bookingId)+'" data-case="'+esc(c.id)+'" data-stage="'+(c.status==='open'?'in_review':'resolved')+'"><p>'+esc(c.description)+'</p><label>Response to reporter<textarea name="response" minlength="8" maxlength="500" required rows="4"></textarea></label>'+btn(c.status==='open'?'Start review':'Resolve case','type="submit"','check')+'</form>');return;
  }
  if(!r||!n)throw Error('Shipment not available. Refresh the network.');
+ if(action==='support-open'){
+   if(!readinessEnabled()||store.role==='administrator')throw Error('Support case unavailable.');
+   networkDialog('Report a shipment issue',r.tracking+' · Visible only to you and the assigned administrator. Use synthetic information; do not enter passwords, PINs or bank details.',
+    '<form class="network-form" id="network-support-open-form" data-id="'+esc(id)+'" data-case="'+crypto.randomUUID()+'"><label>Category<select name="category">'+Object.entries(supportCategories).map(([key,label])=>'<option value="'+key+'">'+esc(label)+'</option>').join('')+'</select></label><label>Describe the issue<textarea name="description" minlength="8" maxlength="500" required rows="4"></textarea></label>'+btn('Submit case','type="submit"','check')+'</form>');return;
+ }
  if(action==='pin'){if(!canBook()||!n.pin)throw Error('PIN unavailable.');networkDialog('Delivery PIN','Share this code only with the intended recipient when they receive the parcel. Do not send it before handover.','<div class="net-pin" aria-label="Six-digit test PIN">'+esc(n.pin)+'</div>'+btn('Close','data-action="close-dialog"','','secondary'));return;}
  if(action==='qr'){networkDialog('Parcel tracking label','Show or print this label for hub intake. It contains the shipment reference only, never the delivery PIN.',qrLabel(r.tracking)+'<p class="net-reference">'+esc(r.tracking)+'</p>'+btn('Close','data-action="close-dialog"','','secondary'));return;}
  if(action==='receive'){
@@ -722,8 +769,8 @@ function networkModal(action,id){
    '<form class="network-form" id="network-deliver-form" data-id="'+esc(id)+'"><label for="network-pin-input">Recipient delivery PIN</label><input id="network-pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"><label for="network-proof-file">Delivery parcel photo (optional)</label><input id="network-proof-file" type="file" accept="image/*"><p class="net-note" id="network-proof-status">No photo selected</p>'+btn('Verify & deliver','type="submit"','check')+'</form>');return;
  }
  if(action==='share'){
-   networkDialog('Share your position','This shares one location with assigned shipment participants for up to five minutes. Use a synthetic test pin when demonstrating; share your device position only with explicit informed consent.',
-   '<div class="network-form">'+btn('Share current device location','data-action="network-device-location" data-id="'+esc(id)+'"','pin')+btn('Share sample pickup pin','data-action="network-test-location" data-id="'+esc(id)+'"','pin','secondary')+btn('Clear shared location','data-action="network-stop-location" data-id="'+esc(id)+'"','','secondary')+'</div>');return;
+   networkDialog('Share your position','Share a test pin or consent to device location with assigned shipment participants. Foreground sharing sends updates at most every 15 seconds and stops when you hide the app. Any last pin expires within five minutes.',
+   '<div class="network-form">'+btn('Start foreground live sharing','data-action="network-live-location" data-id="'+esc(id)+'"','pin')+btn('Share current device location once','data-action="network-device-location" data-id="'+esc(id)+'"','pin')+btn('Share sample pickup pin','data-action="network-test-location" data-id="'+esc(id)+'"','pin','secondary')+btn('Clear shared location','data-action="network-stop-location" data-id="'+esc(id)+'"','','secondary')+'</div>');return;
  }
  if(action==='map'){
    const route=r.route;networkMapScene=networkRouteScene(route,n.location);
@@ -744,6 +791,7 @@ function networkStopSummary(r){
 }
 async function performNetwork(action,id,data={},message='Network record updated.'){
  const result=await store.networkAction(action,id,data);
+ if(action==='deliver'&&result.accepted&&foregroundLocation.id===id)await stopForegroundLocation();
  if(action==='deliver'&&!result.accepted){throw Error(result.lockedUntil?'PIN verification temporarily locked. Try after '+new Date(result.lockedUntil).toLocaleTimeString(): 'PIN did not match. '+result.remaining+' attempts remaining.');}
  if(dialog.open){dialogOpener=null;dialog.close();}await loadOperations();render();focusControl('[data-action="network-tab"][data-id="'+networkTab+'"]');notify(message);
  return result;
@@ -1099,10 +1147,17 @@ document.addEventListener('submit',e=>{
       if(found.status==='picked_up'){networkModal('receive',found.id);$('#network-scan').value=found.tracking;}
       else{operationsSearch=found.tracking;operationsFilter='all';networkTab='work';view='network';render();focusControl('[data-operation-id="'+CSS.escape(found.id)+'"] .btn');notify(found.network.hubReleasedAt?'Parcel already released.':found.network.hubReceivedAt?'Parcel in hub custody.':'Parcel expected; collection still pending.');}
     });
-  }else if(['network-vehicle-form','network-duty-form' ,'network-scan-form','network-deliver-form'].includes(e.target.id)){
+  }else if(['network-vehicle-form','network-duty-form' ,'network-scan-form','network-deliver-form','network-readiness-form','network-support-open-form','network-support-update-form'].includes(e.target.id)){
     e.preventDefault();const form=e.target,fd=new FormData(form),id=form.dataset.id||null;
     runStoreTask(e.submitter,async()=>{
-      if(form.id==='network-vehicle-form')await performNetwork('register_vehicle',null,{label:String(fd.get('label')),kind:String(fd.get('kind')),areaId:String(fd.get('areaId')),capacityKg:Number(fd.get('capacityKg'))},'Pilot vehicle registered.');
+      if(form.id==='network-vehicle-form')await performNetwork('register_vehicle',null,{label:String(fd.get('label')),kind:String(fd.get('kind')),areaId:String(fd.get('areaId')),capacityKg:Number(fd.get('capacityKg'))},readinessEnabled()?'Vehicle registered. Readiness check required.':'Pilot vehicle registered.');
+      else if(form.id==='network-readiness-form'){
+        const state=String(fd.get('state')),checks=Object.fromEntries(['brakes','tyres','lights','loadSecurity'].map(key=>[key,fd.has(key)]));
+        if(state==='passed'&&Object.values(checks).some(v=>!v))throw Error('Confirm every checklist item before recording a pass.');
+        await performNetwork('vehicle_readiness',null,{vehicleId:id,state,...checks},'Readiness saved. Vehicle remains offline until explicitly enabled.');
+      }
+      else if(form.id==='network-support-open-form'){networkTab='support';await performNetwork('support_open',id,{caseId:form.dataset.case,category:String(fd.get('category')),description:String(fd.get('description'))},'Support case submitted.');}
+      else if(form.id==='network-support-update-form')await performNetwork('support_update',id,{caseId:form.dataset.case,status:form.dataset.stage,response:String(fd.get('response'))},'Support case updated.');
       else if(form.id==='network-duty-form')await performNetwork('rider_availability',null,{areaId:String(fd.get('areaId')),available:e.submitter?.value==='true'},'Duty status updated.');
       else if(form.id==='network-scan-form')await performNetwork('hub_receive',id,{tracking:String(fd.get('tracking'))},'Parcel receipt recorded.');
       else await performNetwork('deliver',id,{pin:String(fd.get('pin')),photo:proofDraft},'Delivery PIN verified. Parcel delivered.');
@@ -1139,9 +1194,12 @@ document.addEventListener('click',e=>{
   safeDo(()=>{
     switch(d.action){
       case 'network-pick-pin':precisePinDialog(d.id);break;
-      case 'network-tab':{if(!databaseMode||!['work','alerts','finance'].includes(d.id))break;networkTab=d.id;view='network';render();focusPage();break;}
+      case 'network-tab':{if(!databaseMode||!['work','alerts','finance',...(readinessEnabled()?['support']:[])].includes(d.id))break;networkTab=d.id;view='network';render();focusPage();break;}
       case 'network-job':{operationsFilter='all';operationsSearch='';networkTab='work';view='network';render();focusControl('[data-operation-id="'+CSS.escape(d.id)+'"] .btn', $('[data-operation-id="'+CSS.escape(d.id)+'"]')||workspace);break;}
       case 'network-vehicle':networkModal('vehicle');break;
+      case 'network-readiness':networkModal('readiness',d.id);break;
+      case 'network-support-open':networkModal('support-open',d.id);break;
+      case 'network-support-update':networkModal('support-update',d.id);break;
       case 'network-find':networkModal('find');break;
       case 'network-export':{const data=ledgerCsv(networkItems(),store.role),url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='nearby-'+store.role+'-test-ledger.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Scoped test ledger exported. No real funds.');break;}
       case 'network-vehicle-toggle':runStoreTask(b,()=>performNetwork('vehicle_availability',null,{vehicleId:d.id,available:d.stage==='true'},'Vehicle availability saved.'));break;
@@ -1155,7 +1213,8 @@ document.addEventListener('click',e=>{
       case 'network-receive':networkModal('receive',d.id);break;
       case 'network-deliver':networkModal('deliver',d.id);break;
       case 'network-share':networkModal('share',d.id);break;
-      case 'network-stop-location':runStoreTask(b,()=>performNetwork('stop_location',d.id,{},'Shared location cleared.'));break;
+      case 'network-live-location':runStoreTask(b,async()=>{foregroundLocation.start(d.id);dialogOpener=null;dialog.close();render();notify('Foreground sharing started. Stop anytime in shipment controls.');});break;
+      case 'network-stop-location':runStoreTask(b,async()=>{if(foregroundLocation.id===d.id)await foregroundLocation.stop();await performNetwork('stop_location',d.id,{},'Shared location cleared.');});break;
       case 'network-test-location':runStoreTask(b,()=>{const r=networkRecord(d.id);if(!r)throw Error('Shipment unavailable');const [lng,lat]=sampleAnchor(r.route.pickup.id);return performNetwork('location',d.id,{lng,lat,source:'test_pin'},'Synthetic location shared for five minutes.');});break;
       case 'network-device-location':runStoreTask(b,async()=>{if(!navigator.geolocation)throw Error('Device location is unavailable. Use a test pin.');const p=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,()=>reject(Error('Location not shared. You may use a test pin.')),{enableHighAccuracy:true,timeout:12000,maximumAge:0}));await performNetwork('location',d.id,{lng:p.coords.longitude,lat:p.coords.latitude,source:'device'},'Device position shared for five minutes.');});break;
       case 'network-proof':runStoreTask(b,async()=>{const result=await store.networkAction('proof_photo',d.id,{});if(!isParcelPhoto(result.photo))throw Error('No delivery photo available.');networkDialog('Private delivery evidence','Optional photo captured with the verified handover. It is not independent proof of condition.','<img class="parcel-full-photo" src="'+esc(result.photo)+'" alt="Delivery parcel evidence">'+btn('Close','data-action="close-dialog"','','secondary'));});break;

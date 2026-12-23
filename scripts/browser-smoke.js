@@ -561,7 +561,7 @@ try{
     return [role,{id:fixtureId,tracking:fixtureRef,route:{origin:'Abuja',destination:'Lagos',type:'interstate',parcelType:'small'},status,
       tasks:custody?[{role:'owner',step:1,maxStep:1}]:[{role,step,maxStep}],ownTask:custody?null:{role,step,maxStep,actionAllowed:true},handoffAllowed:custody,events:[]}];
   }));
-  let enhanced=false,fixtureFleet=[],fixturePresence=null;
+  let enhanced=false,fixtureFleet=[],fixturePresence=null,fixtureCases=[];
   const enhancedNotices=Object.fromEntries(operationsRoles.map(role=>[role,[{id:1,bookingId:fixtureId,tracking:fixtureRef,kind:'booked',role:'customer',at:'2026-12-23T12:00:00Z',read:false}]]));
   const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
   const fixtureUpstream=async(url,options)=>{
@@ -578,12 +578,15 @@ try{
     const record=operationFixtures[role];
     if(url.endsWith('_network')){
       if(!enhanced)return response({message:'not_found'},404);
-      return response({enabled:true,networkEnabled:true,items:[record],shipments:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
+      return response({enabled:true,networkEnabled:true,readinessEnabled:true,supportCases:role==='administrator'||role==='customer'?fixtureCases:[],items:[record],shipments:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
     }
     if(url.endsWith('_network_action')&&enhanced){
       const {p_action:action,p_data:data}=payload,n=record.network;
-      if(action==='register_vehicle')fixtureFleet.push({id:'20000000-0000-4000-8000-000000000097',...data,available:true,reservedKg:0});
+      if(action==='register_vehicle')fixtureFleet.push({id:'20000000-0000-4000-8000-000000000097',...data,available:false,reservedKg:0,readiness:'pending'});
       else if(action==='vehicle_availability')fixtureFleet[0].available=data.available;
+      else if(action==='vehicle_readiness'){fixtureFleet[0].readiness=data.state;fixtureFleet[0].available=false;fixtureFleet[0].checkedAt='2026-12-23T12:00:00Z';}
+      else if(action==='support_open')fixtureCases.push({id:data.caseId,bookingId:fixtureId,tracking:fixtureRef,reporterRole:role,category:data.category,description:data.description,status:'open',updatedAt:'2026-12-23T12:00:00Z'});
+      else if(action==='support_update'){const c=fixtureCases.find(x=>x.id===data.caseId);c.status=data.status;c.response=data.response;}
       else if(action==='rider_availability')fixturePresence={...data,updatedAt:'2026-12-23T12:00:00Z'};
       else if(action==='allocate'){n.allocated=true;n.vehicle={label:fixtureFleet[0]?.label||'Test van',kind:'van',capacityKg:25};}
       else if(action==='hub_receive'){if(data.tracking!==fixtureRef)return response({message:'invalid_scan'},400);n.hubReceivedAt='2026-12-23T12:00:00Z';record.status='in_transit';record.handoffAllowed=false;}
@@ -695,7 +698,13 @@ try{
       await click('#mobile-nav [data-view=home]');
     }
     await click('.network-launch [data-action=network-tab][data-id=work]');await visible('Network desk');
-    if(role==='rider'){
+    if(role==='customer'){
+      await click('[data-action=network-support-open]');
+      await wd('/session/'+session+'/element/'+await element('#network-support-open-form textarea')+'/value','POST',{text:'Synthetic support case'});
+      await click('#network-support-open-form button[type=submit]');await visible('Shipment support');await visible('Synthetic support case');
+      assert.equal(fixtureCases.length,1);
+      await click('.network-tabs [data-id=work]');
+    }else if(role==='rider'){
       await click('#network-duty-form button[value=true]');await visible('On duty');
       await click('[data-action=network-share]');await click('[data-action=network-test-location]');await visible('Synthetic location shared');
       await click('[data-action=network-deliver]');
@@ -705,17 +714,30 @@ try{
       await click('[data-action=network-vehicle]');
       await wd('/session/'+session+'/element/'+await element('#network-vehicle-form [name=label]')+'/value','POST',{text:'Fixture van'});
       await wd('/session/'+session+'/element/'+await element('#network-vehicle-form [name=capacityKg]')+'/value','POST',{text:'25'});
-      await click('#network-vehicle-form button[type=submit]');await visible('Fixture van');await click('[data-action=network-vehicle-toggle]');await visible('Offline');await click('[data-action=network-vehicle-toggle]');await visible('Available');
+      await click('#network-vehicle-form button[type=submit]');await visible('Fixture van');await visible('Check required');
+      assert.equal(await exec('return document.querySelector("[data-action=network-vehicle-toggle]").disabled'),true);
+      await click('[data-action=network-readiness]');await visible('Vehicle readiness');
+      for(const name of ['brakes','tyres','lights','loadSecurity'])await click('#network-readiness-form [name='+name+']');
+      await click('#network-readiness-form button[type=submit]');await visible('Self-check recorded');
+      await click('[data-action=network-vehicle-toggle]');await visible('Available');
     }else if(role==='outlet'){
       await click('[data-action=network-receive]');
       await wd('/session/'+session+'/element/'+await element('#network-scan')+'/value','POST',{text:fixtureRef});
       await click('#network-scan-form button[type=submit]');await visible('Release parcel');await click('[data-action=network-release]');await visible('Hub released');
     }else if(role==='carrier'){
-      await click('[data-action=network-allocate]');await visible('Vehicle: Fixture van');
+      await visible('Allocation queue');await click('[data-action=network-allocate]');await visible('Vehicle: Fixture van');
     }else if(role==='transport_partner'){
       await click('.ops-card [data-action=ops-advance]');await visible('Your assigned step is complete.');
     }else if(role==='administrator'){
       await click('[data-action=network-settle]');await visible('Simulated settlement recorded');
+      await click('.network-tabs [data-id=support]');await visible('Synthetic support case');
+      await click('[data-action=network-support-update]');
+      await wd('/session/'+session+'/element/'+await element('#network-support-update-form textarea')+'/value','POST',{text:'Reviewing synthetic case'});
+      await click('#network-support-update-form button[type=submit]');await visible('In review');
+      await click('[data-action=network-support-update]');
+      await wd('/session/'+session+'/element/'+await element('#network-support-update-form textarea')+'/value','POST',{text:'Resolved synthetic case'});
+      await click('#network-support-update-form button[type=submit]');await visible('Resolved synthetic case');
+      assert.equal(fixtureCases[0].status,'resolved');await click('.network-tabs [data-id=work]');
     }
     await assertNoOverflow('390px network desk '+role);await assertTouchTargets();
     await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});await assertNoOverflow('320px network desk '+role);

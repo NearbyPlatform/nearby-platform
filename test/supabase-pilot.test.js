@@ -40,6 +40,7 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     if(path.endsWith('_list'))return revoked?response({code:'PT403',message:'forbidden'},403):response([]);
     if(path.endsWith('_quote_details'))return response({id:quoteId,offers:[{providerId}],mode:'database_pilot'});
     if(path.endsWith('_book'))return response({id:bookingId,status:'booked',mode:'database_pilot'});
+    if(path.endsWith('_network_action'))return response({ok:true});
     return response({message:'unhandled'},500);
   };
   const server=makeServer({supabaseConfig:config,supabaseFetch:transport,secureCookies:true});
@@ -67,6 +68,14 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_pickup_id:'abj-wuse',p_dropoff_id:'abj-garki',p_parcel_type:'small',p_details:parcelFixture});
     assert.equal((await store.book(quote,providerId,'booking-test-1')).id,bookingId);
     assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_request_id:quoteId,p_provider_id:providerId,p_idempotency_key:'booking-test-1'});
+    const support={caseId:quoteId,category:'delivery_delay',description:'Synthetic issue'};
+    assert.deepEqual(await store.networkAction('support_open',bookingId,support),{ok:true});
+    assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_action:'support_open',p_booking_id:bookingId,p_data:support});
+    const count=calls.filter(c=>c.path.endsWith('_network_action')).length;
+    await assert.rejects(store.networkAction('support_update',bookingId,{...support,status:'resolved'}),{code:'forbidden'});
+    await assert.rejects(store.networkAction('vehicle_readiness',null,{vehicleId:providerId,state:'passed'}),{code:'forbidden'});
+    await assert.rejects(store.networkAction('support_open',null,support),{code:'invalid_network'});
+    assert.equal(calls.filter(c=>c.path.endsWith('_network_action')).length,count,'Rejected actions never reach the database RPC');
     revoked=true;await assert.rejects(store.refresh(),{code:'forbidden'});
     assert.equal(await store.restore(),null);assert.equal(jar.size,0);
     revoked=false;await store.setRole('customer',{email:'invited@example.invalid',password:'synthetic-test-password'});

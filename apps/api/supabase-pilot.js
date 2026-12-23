@@ -34,6 +34,10 @@ const errors={
   vehicle_unavailable:[409,'No available vehicle in the pickup region has enough unreserved capacity.'],
   rider_unavailable:[409,'The assigned pilot rider must confirm availability in the pickup region.'],
   vehicle_conflict:[409,'A vehicle with this name already has different details.'],
+  vehicle_check_required:[409,'Complete the vehicle readiness check or clear a maintenance hold first.'],
+  settlement_disputed:[409,'Resolve open parcel or payment disputes before recording a test settlement.'],
+  support_limit:[429,'The daily support case limit has been reached.'],
+  support_conflict:[409,'This support case has changed or must be reviewed before resolution.'],
   vehicle_reserved:[409,'This vehicle has active reserved parcels. Complete those journeys before taking it offline.'],
   network_capacity:[429,'The pilot fleet registration limit has been reached.'],
   invalid_scan:[400,'The scanned or entered reference does not match this shipment.'],
@@ -160,13 +164,13 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     if(method==='POST'&&route==='/network-action'){
       const {action,bookingId=null,data={}}=await readJson(req);
       const roles={
-        register_vehicle:['owner'],vehicle_availability:['owner'],rider_availability:['rider'],allocate:['carrier'],
+        register_vehicle:['owner'],vehicle_availability:['owner'],vehicle_readiness:['owner'],support_open:Object.keys(DEMO_ROLES).filter(role=>role!=='administrator'),support_update:['administrator'],rider_availability:['rider'],allocate:['carrier'],
         hub_receive:['outlet'],hub_release:['outlet'],deliver:['rider'],proof_photo:['customer','merchant','rider','administrator'],
         location:['rider'],stop_location:['rider'],settle:['administrator'],read_notifications:Object.keys(DEMO_ROLES)
       };
       if(typeof action!=='string'||!Object.hasOwn(roles,action)||!data||typeof data!=='object'||Array.isArray(data))fail(400,'invalid_network',errors.invalid_network[1]);
       if(!roles[action].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
-      const global=['register_vehicle','vehicle_availability','rider_availability','read_notifications'].includes(action);
+      const global=['register_vehicle','vehicle_availability','vehicle_readiness','rider_availability','read_notifications'].includes(action);
       if(global?bookingId!==null:typeof bookingId!=='string'||!uuidPattern.test(bookingId))fail(400,'invalid_network',errors.invalid_network[1]);
       json(res,200,await invoke('network_action',{p_action:action,p_booking_id:bookingId,p_data:data}));return true;
     }

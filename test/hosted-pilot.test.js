@@ -134,7 +134,7 @@ test('hosted instance budget limits bursts and resets, without exposing upstream
 test('static hosting output contains only allowed assets and forces database mode', () => {
   execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
   const files = readdirSync('dist/hosted').sort();
-  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','icons.js','index.html','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','map-provider.js','merchant.jpg','preview-data.js','role-workspaces.js','styles.css'].sort());
+  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','icons.js','index.html','install-icon-192.png','install-icon-512.png','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','manifest.webmanifest','map-provider.js','merchant.jpg','preview-data.js','role-workspaces.js','styles.css'].sort());
   assert.deepEqual(readFileSync('dist/hosted/jsQR.js'),readFileSync('node_modules/jsqr/dist/jsQR.js'));
   assert.match(readFileSync('dist/hosted/jsQR-LICENSE.txt','utf8'),/Apache License/);
   assert.match(readFileSync('dist/hosted/index.html', 'utf8'), /name="nearby-hosted" content="database"/);

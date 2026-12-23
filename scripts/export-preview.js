@@ -10,6 +10,8 @@ for (const name of ['courier.jpg','merchant.jpg','brand-reference.jpg']) {
 const clean=source=>source.replace(/^import\s+[^\n]+\n/gm,'').replace(/^export\s+/gm,'');
 const script=['location-preview.js','logistics-contract.js','logistics-client.js','connected-operations.js','map-provider.js','preview-data.js','role-workspaces.js','ecosystem-plan.js','capability-samples.js','icons.js','device-review.js','app.js'].map(name=>clean(read(name))).join('\n');
 const html=read('index.html')
+  .replace(/<link rel="(?:manifest|apple-touch-icon)"[^>]*>\n?/g,'')
+  .replace(/<meta name="apple-mobile-web-app-capable"[^>]*>\n?/g,'')
   .replace(/<link rel="stylesheet" href="\.\/styles\.css(?:\?[^"]*)?">/,'<style>'+css+'</style>')
   .replace(/<script type="module" src="\.\/app\.js(?:\?[^"]*)?"><\/script>/,'<script type="module">'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
 const out=resolve(process.argv[2]||'dist/Nearby_UI_Preview.html');

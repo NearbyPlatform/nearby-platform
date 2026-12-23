@@ -12,6 +12,7 @@ insert into public.portal_access(user_id,role) values('30000000-0000-4000-8000-0
 update nearby_private.connected_config set enroll_new=true where singleton;
 update nearby_private.network_config set enabled=true where singleton;
 update nearby_private.sync_config set enabled=true where singleton;
+update nearby_private.readiness_config set enabled=true where singleton;
 set local role anon;
 do $$begin
  if has_function_privilege(current_user,'public.nearby_pilot_sync_topic(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') then raise exception 'Anonymous network access';end if;
@@ -54,6 +55,8 @@ begin
  r:=public.nearby_pilot_network_action('owner','register_vehicle',null,'{"label":"CI test bike","kind":"bike","areaId":"abj-wuse","capacityKg":2}');
  v:=(r->>'id')::uuid;
  if r<>public.nearby_pilot_network_action('owner','register_vehicle',null,'{"label":"CI test bike","kind":"bike","areaId":"abj-wuse","capacityKg":2}') then raise exception 'Registration retry not idempotent';end if;
+ perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',v,'state','passed','brakes',true,'tyres',true,'lights',true,'loadSecurity',true));
+ perform public.nearby_pilot_network_action('owner','vehicle_availability',null,jsonb_build_object('vehicleId',v,'available',true));
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000006',true);
  perform public.nearby_pilot_operation_advance('carrier',id1,0);perform public.nearby_pilot_operation_advance('carrier',id2,0);
  r:=public.nearby_pilot_network_action('carrier','allocate',id1,'{}');
@@ -61,6 +64,7 @@ begin
  begin perform public.nearby_pilot_network_action('carrier','allocate',id2,'{}');raise exception 'Overbooking vehicle';exception when sqlstate 'PT409' then null;end;
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000004',true);
  if public.nearby_pilot_network('owner')->'fleet'->0->>'reservedKg'<>'1.25' then raise exception 'Capacity reservation';end if;
+ begin perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',v,'state','hold'));raise exception 'Active reservation was placed on hold';exception when sqlstate 'PT409' then null;end;
  begin perform public.nearby_pilot_network_action('owner','vehicle_availability',null,jsonb_build_object('vehicleId',v,'available',false));raise exception 'Active vehicle offlined';exception when sqlstate 'PT409' then null;end;
  perform public.nearby_pilot_operation_advance('owner',id1,0);
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',true);
@@ -105,7 +109,14 @@ begin
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',true);
  perform public.nearby_pilot_network_action('rider','deliver',id2,jsonb_build_object('pin',pin2));
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',true);
- perform public.nearby_pilot_operation_advance('administrator',id2,0);perform public.nearby_pilot_network_action('administrator','settle',id2,'{}');
+ perform public.nearby_pilot_operation_advance('administrator',id2,0);
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',true);
+ perform public.nearby_pilot_network_action('merchant','support_open',id2,'{"caseId":"30000000-0000-4000-8000-000000000098","category":"payment_question","description":"Synthetic disputed settlement"}');
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',true);
+ begin perform public.nearby_pilot_network_action('administrator','settle',id2,'{}');raise exception 'Disputed test settlement was recorded';exception when sqlstate 'PT409' then if sqlerrm<>'settlement_disputed' then raise;end if;end;
+ perform public.nearby_pilot_network_action('administrator','support_update',id2,'{"caseId":"30000000-0000-4000-8000-000000000098","status":"in_review","response":"Reviewing synthetic payment question"}');
+ perform public.nearby_pilot_network_action('administrator','support_update',id2,'{"caseId":"30000000-0000-4000-8000-000000000098","status":"resolved","response":"Synthetic dispute resolved"}');
+ perform public.nearby_pilot_network_action('administrator','settle',id2,'{}');
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',true);
  select jsonb_build_object('ids',jsonb_agg(x->'id')) into r from jsonb_array_elements(public.nearby_pilot_network('merchant')->'notifications') x;
  perform public.nearby_pilot_network_action('merchant','read_notifications',null,r);
@@ -127,4 +138,52 @@ do $$declare bid uuid;
  if exists(select 1 from nearby_private.network_jobs n where n.proof_verified_at is null or n.hub_released_at is null) then raise exception 'Proof or custody incomplete';end if;
  if exists(select 1 from nearby_private.network_vehicles v where nearby_private.network_load(v.id)<>0) then raise exception 'Capacity not released';end if;
 end$$;
+-- The opt-in release preserves the connected journey above and denies raw table/base RPC access.
+update nearby_private.readiness_config set enabled=true where singleton;
+set local role authenticated;
+do $$
+declare bid uuid; cid uuid:='30000000-0000-4000-8000-000000000099'; vehicle uuid; result jsonb; rec jsonb;
+begin
+ if has_table_privilege(current_user,'nearby_private.support_cases','SELECT') or has_table_privilege(current_user,'nearby_private.vehicle_readiness','UPDATE')
+ or has_function_privilege(current_user,'nearby_private.network_action_base(text,text,uuid,jsonb)','EXECUTE') or has_function_privilege(current_user,'nearby_private.network_base(text)','EXECUTE') then raise exception 'Readiness direct access';end if;
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000004',true);
+ result:=public.nearby_pilot_network_action('owner','register_vehicle',null,'{"label":"CI readiness van","kind":"van","areaId":"abj-wuse","capacityKg":20}');
+ vehicle:=(result->>'id')::uuid;
+ select x into rec from jsonb_array_elements(public.nearby_pilot_network('owner')->'fleet') x where x->>'id'=vehicle::text;
+ if rec->>'readiness'<>'pending' or rec->>'available'<>'false' then raise exception 'New vehicle not gated';end if;
+ begin perform public.nearby_pilot_network_action('owner','vehicle_availability',null,jsonb_build_object('vehicleId',vehicle,'available',true));raise exception 'Uninspected vehicle online';exception when sqlstate 'PT409' then null;end;
+ begin perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',vehicle,'state','passed'));raise exception 'Incomplete check passed';exception when sqlstate 'PT400' then null;end;
+ perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',vehicle,'state','passed','brakes',true,'tyres',true,'lights',true,'loadSecurity',true));
+ perform public.nearby_pilot_network_action('owner','vehicle_availability',null,jsonb_build_object('vehicleId',vehicle,'available',true));
+ perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',vehicle,'state','hold'));
+ begin perform public.nearby_pilot_network_action('owner','vehicle_availability',null,jsonb_build_object('vehicleId',vehicle,'available',true));raise exception 'Held vehicle online';exception when sqlstate 'PT409' then null;end;
+ begin perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',vehicle,'state','passed','brakes',true,'tyres',true,'lights',true,'loadSecurity',true));raise exception 'Maintenance bypass';exception when sqlstate 'PT409' then null;end;
+ perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',vehicle,'state','pending'));
+ perform public.nearby_pilot_network_action('owner','vehicle_readiness',null,jsonb_build_object('vehicleId',vehicle,'state','passed','brakes',true,'tyres',true,'lights',true,'loadSecurity',true));
+ perform public.nearby_pilot_network_action('owner','vehicle_availability',null,jsonb_build_object('vehicleId',vehicle,'available',true));
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',true);
+ bid:=(public.nearby_pilot_network('customer')->'items'->0->>'id')::uuid;
+ result:=public.nearby_pilot_network_action('customer','support_open',bid,jsonb_build_object('caseId',cid,'category','parcel_condition','description','Synthetic issue for review'));
+ if result<>public.nearby_pilot_network_action('customer','support_open',bid,jsonb_build_object('caseId',cid,'category','parcel_condition','description','Synthetic issue for review')) then raise exception 'Support retry duplicated';end if;
+ if jsonb_array_length(public.nearby_pilot_network('customer')->'supportCases')<>1 then raise exception 'Reporter cannot read own case';end if;
+ begin perform public.nearby_pilot_network_action('customer','support_update',bid,jsonb_build_object('caseId',cid,'status','resolved','response','Synthetic resolution'));raise exception 'Unauthorized support update';exception when sqlstate 'PT403' then null;end;
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',true);
+ if jsonb_array_length(public.nearby_pilot_network('rider')->'supportCases')<>0 then raise exception 'Case leaked to assigned rider';end if;
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000009',true);
+ if jsonb_array_length(public.nearby_pilot_network('customer')->'supportCases')<>0 then raise exception 'Case leaked to other sender';end if;
+ begin perform public.nearby_pilot_network_action('customer','support_open',bid,jsonb_build_object('caseId',cid,'category','other','description','Unauthorized booking'));raise exception 'Unauthorized case creation';exception when sqlstate 'PT404' then null;end;
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',true);
+ if jsonb_array_length(public.nearby_pilot_network('administrator')->'supportCases')<>2 then raise exception 'Admin missing case';end if;
+ begin perform public.nearby_pilot_network_action('administrator','support_update',bid,jsonb_build_object('caseId',cid,'status','resolved','response','Synthetic resolution'));raise exception 'Resolution without review';exception when sqlstate 'PT409' then null;end;
+ perform public.nearby_pilot_network_action('administrator','support_update',bid,jsonb_build_object('caseId',cid,'status','in_review','response','Reviewing synthetic case'));
+ perform public.nearby_pilot_network_action('administrator','support_update',bid,jsonb_build_object('caseId',cid,'status','resolved','response','Synthetic resolution'));
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',true);
+ if public.nearby_pilot_network('customer')->'supportCases'->0->>'status'<>'resolved' then raise exception 'Case resolution not persisted';end if;
+end $$;
+reset role;
+set local role anon;
+do $$begin
+ if has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') or has_table_privilege(current_user,(select c.oid from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='nearby_private' and c.relname='support_cases'),'SELECT') then raise exception 'Anonymous readiness access';end if;
+end$$;
+reset role;
 rollback;
