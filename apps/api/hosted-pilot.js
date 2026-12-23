@@ -2,7 +2,7 @@ import { createSupabasePilot, validateSupabaseConfig } from './supabase-pilot.js
 import { DomainError } from '../../packages/core/logistics.js';
 
 const base = '/api/v1/database/';
-const maxBody = 8192;
+const maxBody = route => route === 'quotes' ? 132000 : 8192;
 const security = {
   'Cache-Control': 'no-store',
   'Content-Type': 'application/json; charset=utf-8',
@@ -33,20 +33,21 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
-  return method === 'GET' && ['availability', 'session', 'bookings', 'shipments', 'operations'].includes(route) ||
+  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations'].includes(route)||route.startsWith('parcel-photo/')) ||
     method === 'POST' && ['login', 'logout', 'quotes', 'bookings'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
-async function readJson(request) {
+async function readJson(request,route) {
+  const max = maxBody(route);
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
     fail(415, 'unsupported_media_type', 'Use application/json.');
   }
   const length = request.headers.get('content-length');
-  if (length && (!/^\d+$/.test(length) || Number(length) > maxBody)) fail(413, 'body_too_large', 'Request is too large.');
+  if (length && (!/^\d+$/.test(length) || Number(length) > max)) fail(413, 'body_too_large', 'Request is too large.');
   const reader = request.body?.getReader();
   const parts = [];
   let size = 0;
@@ -56,7 +57,7 @@ async function readJson(request) {
         const { value, done } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > maxBody) {
+        if (size > max) {
           await reader.cancel();
           fail(413, 'body_too_large', 'Request is too large.');
         }
@@ -120,7 +121,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       await handle(req, res, base + route, (_res, status, data, extra = {}) => {
         Object.entries(extra).forEach(([key, value]) => setHeader(key, value));
         result = response(status, data, headers);
-      }, () => readJson(request));
+      }, () => readJson(request,route));
       return result || response(404, { error: { code: 'not_found', message: 'Database pilot endpoint not found.' } }, headers);
     } catch (error) {
       return error instanceof DomainError

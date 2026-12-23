@@ -27,11 +27,11 @@ begin
     or has_table_privilege(current_user,'public.bookings','UPDATE') or has_table_privilege(current_user,'nearby_private.pilot_assignments','SELECT')
     or has_function_privilege(current_user,'nearby_private.provision_pilot(jsonb)','EXECUTE') then raise exception 'Privilege leak'; end if;
   begin perform public.nearby_pilot_access('administrator'); raise exception 'Role escalation'; exception when sqlstate 'PT403' then null; end;
-  begin perform public.nearby_pilot_quote('customer','abj-wuse','abj-wuse','small'); raise exception 'Invalid route accepted'; exception when sqlstate 'PT400' then null; end;
-  q:=public.nearby_pilot_quote('customer','abj-wuse','abj-garki','small');
+  begin perform public.nearby_pilot_quote_details('customer','abj-wuse','abj-wuse','small','{"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":null}'::jsonb); raise exception 'Invalid route accepted'; exception when sqlstate 'PT400' then null; end;
+  q:=public.nearby_pilot_quote_details('customer','abj-wuse','abj-garki','small','{"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":null}'::jsonb);
   if q->'route'->>'type'<>'local' or jsonb_array_length(q->'offers')<>3 or (q->'offers'->0->'amount'->>'minor')::integer<>240000 then raise exception 'Local pricing mismatch: %',q; end if;
-  if public.nearby_pilot_quote('customer','abj-wuse','fct-gwagwalada','small')->'route'->>'type'<>'intrastate' then raise exception 'Intrastate classification'; end if;
-  if public.nearby_pilot_quote('customer','abj-wuse','lag-ikeja','small')->'route'->>'type'<>'interstate' then raise exception 'Interstate classification'; end if;
+  if public.nearby_pilot_quote_details('customer','abj-wuse','fct-gwagwalada','small','{"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":null}'::jsonb)->'route'->>'type'<>'intrastate' then raise exception 'Intrastate classification'; end if;
+  if public.nearby_pilot_quote_details('customer','abj-wuse','lag-ikeja','small','{"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":null}'::jsonb)->'route'->>'type'<>'interstate' then raise exception 'Interstate classification'; end if;
   request_id:=(q->>'id')::uuid; provider_id:=(q->'offers'->0->>'providerId')::uuid;
   b:=public.nearby_pilot_book('customer',request_id,provider_id,'ci-booking-one');
   retry:=public.nearby_pilot_book('customer',request_id,provider_id,'ci-booking-one');

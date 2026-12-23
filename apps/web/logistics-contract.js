@@ -11,6 +11,25 @@ export class DomainError extends Error {
 const logisticsFail = (status, code, message) => { throw new DomainError(status, code, message); };
 const supportedCities = new Set(['Lagos','Abuja','Ibadan','Port Harcourt','Enugu','Benin City','Kano','Kaduna','Ikorodu','Gwagwalada','Ogbomoso']);
 const parcelTypes = new Set(['documents', 'small', 'medium']);
+// Pilot capacity is deliberately bounded. Rates remain size-based and illustrative.
+export const PARCEL_PHOTO_MAX = 120000;
+export const PARCEL_HANDLING = Object.freeze(['standard','fragile','keep_upright','keep_dry']);
+export function isParcelPhoto(value) {
+  return typeof value === 'string' && value.length <= PARCEL_PHOTO_MAX &&
+    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value);
+}
+export function validateParcelDetails(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) logisticsFail(400,'invalid_parcel','Enter the parcel weight and description.');
+  const {weightKg,description,handling='standard',instructions='',photo=null}=details;
+  if (typeof weightKg!=='number'||!Number.isFinite(weightKg)||weightKg<0.01||weightKg>25||Math.abs(weightKg*100-Math.round(weightKg*100))>1e-7)
+    logisticsFail(400,'invalid_parcel','Enter a weight from 0.01 to 25 kg (up to two decimal places).');
+  if(typeof description!=='string'||description.trim().length<3||description.trim().length>250)
+    logisticsFail(400,'invalid_parcel','Describe the parcel contents in 3–250 characters.');
+  if(!PARCEL_HANDLING.includes(handling)||typeof instructions!=='string'||instructions.trim().length>250)
+    logisticsFail(400,'invalid_parcel','Choose a handling option and use at most 250 characters for instructions.');
+  if(photo!==null&&!isParcelPhoto(photo))logisticsFail(400,'invalid_parcel_photo','Choose a JPEG photo within the pilot size limit.');
+  return {weightKg,description:description.trim(),handling,instructions:instructions.trim(),photo,hasPhoto:!!photo};
+}
 export const PROVIDERS = Object.freeze([
   Object.freeze({ id: 'demo-flex', name: 'Nearby Flex', icon: 'truck', service: 'Economy', base: 180000, days: '2–3 days' }),
   Object.freeze({ id: 'demo-direct', name: 'Nearby Direct', icon: 'package', service: 'Standard', base: 290000, days: '1–2 days' }),
@@ -20,16 +39,17 @@ export const QUOTE_TTL_MS = 15 * 60 * 1000;
 export const STATUSES = Object.freeze(['booked', 'picked_up', 'in_transit', 'delivered']);
 export function validateRoute(input) {
   if (!input || !parcelTypes.has(input.parcelType)) logisticsFail(400, 'invalid_route', 'Select pickup, destination and parcel size.');
+  const parcelDetails=input.parcelDetails===undefined?{}:{parcelDetails:validateParcelDetails(input.parcelDetails)};
   if (input.pickupId !== undefined || input.dropoffId !== undefined) {
     let resolved;
     try { resolved = buildSampleRoute(input.pickupId, input.dropoffId); }
     catch (error) { logisticsFail(400, 'invalid_route', error.message); }
-    return { origin: resolved.pickup.city, destination: resolved.dropoff.city, parcelType: input.parcelType, ...resolved };
+    return { origin: resolved.pickup.city, destination: resolved.dropoff.city, parcelType: input.parcelType, ...resolved, ...parcelDetails };
   }
   // Legacy city-only clients are still accepted, but cannot claim street-level accuracy.
   if (!supportedCities.has(input.origin) || !supportedCities.has(input.destination)) logisticsFail(400, 'invalid_route', 'Choose supported sample cities.');
   const type = input.origin === input.destination ? 'local' : 'interstate';
-  return { origin: input.origin, destination: input.destination, parcelType: input.parcelType, type, label: type === 'local' ? 'Within city' : 'Interstate delivery' };
+  return { origin: input.origin, destination: input.destination, parcelType: input.parcelType, type, label: type === 'local' ? 'Within city' : 'Interstate delivery', ...parcelDetails };
 }
 export function minorMoney(minor, currency = 'NGN') {
   if (!Number.isSafeInteger(minor) || minor < 0 || currency !== 'NGN') logisticsFail(400, 'invalid_money', 'Expected non-negative integer kobo in NGN.');

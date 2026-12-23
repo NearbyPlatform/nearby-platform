@@ -1336,3 +1336,24 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 }
 @media(prefers-reduced-transparency:reduce){.ops-panel,.ops-card,.ops-metrics>div,#pilot-login-form,.ops-empty{background:#f4faf4;box-shadow:none}}
 @media(forced-colors:active){.ops-panel,.ops-card,.ops-metrics>div,.ops-wait,.ops-empty,.ops-error,.ops-filter button{background:Canvas;color:CanvasText;border:1px solid ButtonText;box-shadow:none}.ops-filter button[aria-pressed=true]{background:Highlight;color:HighlightText}}
+
+/* Parcel declaration — the same accessible controls in desktop and mobile booking. */
+.parcel-fields{min-width:0;margin:14px 0 4px;padding:16px;border:1px solid rgba(20,80,72,.18);border-radius:20px;background:rgba(255,255,255,.74);display:grid;gap:9px}
+.parcel-fields legend{font-size:1rem;font-weight:800;color:#164f4a;padding:0 8px}
+.parcel-label{display:flex;align-items:baseline;gap:6px;font-size:.88rem;font-weight:750;color:#183e39;flex-wrap:wrap;margin-top:5px}
+.parcel-label>span{color:#a34c10}.parcel-label>small{font-size:.72rem;color:#526a64;font-weight:500;margin-left:auto}
+.parcel-hint{font-size:.78rem;line-height:1.5;color:#425e57;margin:0;overflow-wrap:anywhere}
+.parcel-fields input,.parcel-fields select,.parcel-fields textarea{box-sizing:border-box;min-width:0;width:100%;font:inherit;font-size:16px;color:#153f39;min-height:48px;padding:12px;border:1px solid #96b3aa;border-radius:12px;background:#fff}
+.parcel-fields textarea{resize:vertical;line-height:1.5}.parcel-fields input:focus-visible,.parcel-fields textarea:focus-visible,.parcel-fields select:focus-visible{outline:2px solid #176a5c;outline-offset:2px}
+.parcel-unit{display:flex;align-items:center;gap:10px}.parcel-unit span{font-weight:800;color:#164f4a;padding:0 4px}
+.parcel-photo-field{display:grid;gap:8px;margin:4px 0;padding:12px;border:1px dashed #92aaa2;border-radius:14px}
+.parcel-photo-field input[type=file]{padding:8px;font-size:.78rem;min-height:48px;overflow:hidden}
+.parcel-photo-field input::file-selector-button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px;background:#dceee7;color:#154d43;margin-right:6px;cursor:pointer}
+.parcel-image-preview{display:grid;gap:8px;justify-items:start}.parcel-image-preview img,.parcel-record-photo{width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:#eaf2ed}
+.parcel-record{min-width:0;margin:12px 0;padding:14px;background:rgba(255,255,255,.8);border:1px solid #c9ded5;border-radius:16px;display:grid;gap:10px;color:#173e37}
+.parcel-record h3{display:flex;align-items:center;gap:8px;font-size:.95rem;margin:0}.parcel-record h3 svg{width:20px;height:20px;flex:none}
+.parcel-record dl{margin:0;display:grid;gap:9px}.parcel-record dl>div{display:grid;gap:2px;min-width:0}.parcel-record dt{font-size:.73rem;color:#49665d}.parcel-record dd{font-size:.88rem;font-weight:650;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.parcel-record .btn{width:100%;min-height:44px}.parcel-full-photo{display:block;width:100%;max-height:55vh;object-fit:contain;border-radius:14px;margin:12px 0}
+@media(max-width:390px){.parcel-fields{padding:12px}.parcel-photo-field{padding:9px}.parcel-record{padding:12px}}
+@media(prefers-reduced-transparency:reduce){.parcel-fields,.parcel-record{background:#fff}}
+@media(forced-colors:active){.parcel-fields,.parcel-record,.parcel-photo-field{border:1px solid CanvasText}}

@@ -1,6 +1,8 @@
 // Opt-in integration exercise against a fresh, disposable LOCAL Supabase stack.
 // Creates synthetic Auth users and pilot records; never targets hosted projects.
 import {readFileSync} from 'node:fs';
+const parcelFixture={"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":null};
+
 import {parseEnv} from 'node:util';
 import {execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
@@ -63,7 +65,7 @@ try{
   const customer=client(),rider=client(),hub=client(),merchant=client(),wrong=client();
   await assert.rejects(wrong.setRole('administrator',accounts.customer),{code:'forbidden'});
   await Promise.all([customer.setRole('customer',accounts.customer),rider.setRole('rider',accounts.rider),hub.setRole('outlet',accounts.outlet),merchant.setRole('merchant',accounts.merchant)]);
-  const q=await customer.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small'});
+  const q=await customer.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',parcelDetails:parcelFixture});
   assert.equal(q.route.type,'local');assert.equal(q.offers[0].amount.minor,240000);
   const [first,second]=await Promise.all([customer.book(q,q.offers[0].providerId,'local-supabase-book-1'),customer.book(q,q.offers[0].providerId,'local-supabase-book-1')]);
   assert.equal(first.id,second.id);
@@ -111,7 +113,7 @@ try{
   await Promise.all([hostedCustomer.setRole('customer',accounts.customer),hostedRider.setRole('rider',accounts.rider),hostedHub.setRole('outlet',accounts.outlet)]);
   assert.equal(hostedCustomer.get(first.id).status,'delivered');
   await assert.rejects(hostedClient().setRole('administrator',accounts.customer),{code:'forbidden'});
-  const interstate=await hostedCustomer.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small'});
+  const interstate=await hostedCustomer.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',parcelDetails:parcelFixture});
   const hostedBooking=await hostedCustomer.book(interstate,interstate.offers[0].providerId,'hosted-supabase-book-1');
   handler=startHosted();
   assert.equal(await hostedRider.restore(),'rider');

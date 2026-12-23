@@ -1,3 +1,4 @@
+import {validateParcelDetails} from '../web/logistics-contract.js';
 import {DomainError} from '../../packages/core/logistics.js';
 import {DEMO_ROLES} from '../../packages/core/modules.js';
 
@@ -9,6 +10,8 @@ const errors={
   session_required:[401,'Your sign-in expired. Sign in again.'],
   pilot_disabled:[503,'The development database pilot has not been enabled.'],
   invalid_route:[400,'Select two different available sample locations and a parcel size.'],
+  invalid_parcel:[400,'Enter valid parcel weight, contents and handling information.'],
+  invalid_parcel_photo:[400,'Choose a valid compressed JPEG parcel photo.'],
   invalid_booking:[400,'Select a valid quote and delivery option.'],
   not_found:[404,'That shipment or quote is not available to this account.'],
   idempotency_conflict:[409,'This request reference was already used for another booking.'],
@@ -111,9 +114,10 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     if(!s)fail(401,'session_required','Sign in to your invited account.');
     const invoke=(name,args={})=>rpc(name,s.token,{p_role:s.role,...args});
     if(method==='POST'&&route==='/quotes'){
-      const {pickupId,dropoffId,parcelType}=await readJson(req);
+      const {pickupId,dropoffId,parcelType,parcelDetails}=await readJson(req);
       if(![pickupId,dropoffId,parcelType].every(x=>typeof x==='string'&&x.length<=100))fail(400,'invalid_route',errors.invalid_route[1]);
-      json(res,201,await invoke('quote',{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType}));return true;
+      const {hasPhoto,...details}=validateParcelDetails(parcelDetails);
+      json(res,201,await invoke('quote_details',{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType,p_details:details}));return true;
     }
     if(method==='POST'&&route==='/bookings'){
       const {quoteId,providerId}=await readJson(req),key=req.headers['idempotency-key'];
@@ -130,6 +134,11 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     }
     if(method==='GET'&&route==='/operations'){
       json(res,200,await invoke('operations'));return true;
+    }
+    const photo=route.match(/^\/parcel-photo\/([a-fA-F0-9-]+)$/);
+    if(method==='GET'&&photo){
+      if(!uuidPattern.test(photo[1]))fail(404,'not_found',errors.not_found[1]);
+      json(res,200,await invoke('parcel_photo',{p_booking_id:photo[1]}));return true;
     }
     const operation=route.match(/^\/operations\/([a-fA-F0-9-]+)\/advance$/);
     if(method==='POST'&&operation){
