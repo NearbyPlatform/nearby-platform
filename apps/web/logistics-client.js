@@ -58,6 +58,7 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     async refresh(){bookings=await request('/bookings');return structuredClone(bookings);},
     parcelPhoto:id=>request('/parcel-photo/'+encodeURIComponent(id)),
     operations:()=>readOperations(),
+    roadRoute:bookingId=>request('/road-route',{method:'POST',data:{bookingId,consent:true}}),
     networkAction:(action,bookingId=null,data={})=>request('/network-action',{method:'POST',data:{action,bookingId,data}}),
     async syncSnapshot(){
       // Read-only until the caller accepts the generation. A stale in-flight

@@ -1,3 +1,4 @@
+import { createRoadRouting } from './road-routing.js';
 import { createSupabasePilot, validateSupabaseConfig } from './supabase-pilot.js';
 import { privateSyncStream } from './private-sync.js';
 import { DomainError } from '../../packages/core/logistics.js';
@@ -34,12 +35,12 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
   return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
-    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action'].includes(route) ||
+    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request,route) {
@@ -86,7 +87,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
     } catch { /* Fail closed; never expose configuration or secrets. */ }
   }
   const realtime = env.NEARBY_REALTIME_ENABLE === 'true';
-  const handle = createSupabasePilot(config, true, fetcher);
+  const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher));
   let windowStart = -1, attempts = { login: 0, api: 0 };
   return async request => {
     const headers = new Headers(security);

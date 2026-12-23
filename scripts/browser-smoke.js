@@ -611,7 +611,7 @@ try{
     }
     return response({message:'not_found'},404);
   };
-  connectedUiServer=makeServer({supabaseConfig:{url:'http://127.0.0.1:54321',publishableKey:'sb_publishable_browser_fixture'},supabaseFetch:fixtureUpstream});
+  connectedUiServer=makeServer({supabaseConfig:{url:'http://127.0.0.1:54321',publishableKey:'sb_publishable_browser_fixture'},supabaseFetch:fixtureUpstream,roadRouting:async stops=>{assert.equal(stops.pickup.address,'Synthetic pickup');return {provider:'OSRM',distanceMeters:5801,durationSeconds:640,estimated:true,trafficAware:false};}});
   connectedUiServer.listen(0,'127.0.0.1');
   const connectedBase=await once(connectedUiServer,'listening').then(()=> 'http://127.0.0.1:'+connectedUiServer.address().port);
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
@@ -674,6 +674,7 @@ try{
     r.status=role==='outlet'?'picked_up':role==='rider'||role==='transport_partner'?'in_transit':role==='administrator'?'delivered':'booked';
     r.route.pickup={id:'abj-wuse',area:'Wuse 2',city:'Abuja',region:'FCT',label:'Wuse 2, Abuja'};
     r.route.dropoff={id:'lag-ikeja',area:'Ikeja',city:'Lagos',region:'Lagos State',label:'Ikeja, Lagos'};
+    if(role==='customer')r.route.stops={pickup:{address:'Synthetic pickup',lng:7.49512,lat:9.06123},dropoff:{address:'Synthetic delivery',lng:7.52456,lat:9.08912},straightLineKm:4.5};
     r.route.parcelDetails={weightKg:1.25,description:'Test carton',handling:'standard',instructions:'',hasPhoto:false};
     r.network={allocated:role!=='carrier'&&role!=='owner',vehicle:{label:'Test van',kind:'van',capacityKg:25},hubReceivedAt:role==='rider'||role==='transport_partner'?'2026-12-23T12:00:00Z':null,
       hubReleasedAt:role==='rider'||role==='transport_partner'?'2026-12-23T12:00:00Z':null,proofVerifiedAt:role==='administrator'?'2026-12-23T12:00:00Z':null,
@@ -699,7 +700,13 @@ try{
     }
     await click('.network-launch [data-action=network-tab][data-id=work]');await visible('Network desk');
     if(role==='customer'){
-      await click('[data-action=network-support-open]');
+      await click('[data-action=network-map]');await visible('Dashed line gives direction only');
+      await visible('Requesting an estimate shares only the two declared pins');
+      await click('[data-action=network-road-estimate]');await visible('5.8 km by road');await visible('not live traffic');
+      await assertNoOverflow('Road estimate dialogue');await click('.dialog-close');
+      // Closing a modal deliberately wakes deferred background synchronization.
+      // Reacquire the element if that refresh replaces it before the native click.
+      await waitFor(async()=>{await click('[data-action=network-support-open]');return true;},'Support button after synchronized map close');
       await wd('/session/'+session+'/element/'+await element('#network-support-open-form textarea')+'/value','POST',{text:'Synthetic support case'});
       await click('#network-support-open-form button[type=submit]');await visible('Shipment support');await visible('Synthetic support case');
       assert.equal(fixtureCases.length,1);

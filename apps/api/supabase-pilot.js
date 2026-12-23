@@ -62,7 +62,7 @@ export function validateSupabaseConfig({url,publishableKey}={}){
 
 // Uses the individual user's Auth JWT and a low-privilege application key.
 // Every read/write is an authorized RPC; no service role or privileged DB connection.
-export function createSupabasePilot(config,secureCookies=false,fetcher=globalThis.fetch){
+export function createSupabasePilot(config,secureCookies=false,fetcher=globalThis.fetch,roadRouting=null){
   const settings=config?validateSupabaseConfig(config):null;
   const path='/api/v1/database';
   const cookie=(name,value,age)=>name+'='+value+'; Path='+path+'; HttpOnly; SameSite=Strict; Max-Age='+age+(secureCookies?'; Secure':'');
@@ -160,7 +160,21 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       if(!['rider','outlet'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
       json(res,200,await invoke('list'));return true;
     }
-    if(method==='GET'&&route==='/network'){json(res,200,await invoke('network'));return true;}
+    if(method==='GET'&&route==='/network'){
+      const snapshot=await invoke('network');
+      json(res,200,roadRouting?{...snapshot,roadRoutingAvailable:true}:snapshot);return true;
+    }
+    if(method==='POST'&&route==='/road-route'){
+      if(!roadRouting)fail(503,'routing_disabled','Road estimates have not been enabled.');
+      const body=await readJson(req);
+      if(!body||Object.keys(body).some(k=>!['bookingId','consent'].includes(k))||typeof body.bookingId!=='string'||!uuidPattern.test(body.bookingId)||body.consent!==true)fail(400,'routing_consent','Confirm permission to request an estimate using the declared pickup and delivery pins.');
+      // Use the same database-authorized, role-scoped read as the journey map.
+      // No external call is possible until the database confirms visibility.
+      const snapshot=await invoke('network');
+      const record=snapshot?.items?.find(item=>item.id===body.bookingId&&item.network);
+      if(!record)fail(404,'not_found',errors.not_found[1]);
+      json(res,200,await roadRouting(record.route?.stops));return true;
+    }
     if(method==='POST'&&route==='/network-action'){
       const {action,bookingId=null,data={}}=await readJson(req);
       const roles={

@@ -775,7 +775,7 @@ function networkModal(action,id){
  if(action==='map'){
    const route=r.route;networkMapScene=networkRouteScene(route,n.location);
    networkDialog('Journey map',n.location?'Last shared position: '+new Date(n.location.at).toLocaleString():'No current shared rider position. Pickup and delivery pins are shown.',
-   '<div class="route-diagram network-dialog-map">'+mapSurface('route','data-network-map="true" data-precise="'+(!!route.stops)+'"')+mapProviderFooter()+'</div>'+networkStopSummary(route)+'<p class="net-note">Dashed line gives direction only, not road routing or ETA.</p>');
+   '<div class="route-diagram network-dialog-map">'+mapSurface('route','data-network-map="true" data-precise="'+(!!route.stops)+'"')+mapProviderFooter()+'</div>'+networkStopSummary(route)+'<p class="net-note">Dashed line gives direction only, not road routing or ETA.</p>'+(operationsSnapshot?.roadRoutingAvailable&&route.stops?'<p class="net-note">Requesting an estimate shares only the two declared pins with the configured OSRM routing service, not addresses or account details.</p><div class="network-form">'+networkBtn('Share pins & estimate road journey','network-road-estimate',id,'pin')+'<p class="net-note" data-road-result role="status" aria-live="polite"></p></div>':''));
    ensureInteractiveMap($('[data-network-map]'),networkMapScene,{connectRoute:true});return;
  }
 }
@@ -1210,6 +1210,10 @@ document.addEventListener('click',e=>{
       case 'network-pin':networkModal('pin',d.id);break;
       case 'network-qr':networkModal('qr',d.id);break;
       case 'network-map':networkModal('map',d.id);break;
+      case 'network-road-estimate':runStoreTask(b,async()=>{
+        const target=$('[data-road-result]');const estimate=await store.roadRoute(d.id);
+        if(target?.isConnected&&dialog.open)target.textContent=(estimate.distanceMeters/1000).toFixed(1)+' km by road · about '+Math.max(1,Math.round(estimate.durationSeconds/60))+' min driving. OSRM estimate; not live traffic, a fare, a guaranteed arrival time or road geometry.';
+      });break;
       case 'network-receive':networkModal('receive',d.id);break;
       case 'network-deliver':networkModal('deliver',d.id);break;
       case 'network-share':networkModal('share',d.id);break;
