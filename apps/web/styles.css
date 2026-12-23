@@ -1486,3 +1486,7 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 @media(prefers-reduced-motion:reduce){.dept-metric,.department-ops .btn,.sender-launch-actions .btn{transition:none;transform:none!important}}
 @media(prefers-reduced-transparency:reduce){.department-ops,.dept-brief,.dept-metric,.dept-connection{background:#fff;box-shadow:none}}
 @media(forced-colors:active){.sender-launch,.sender-launch-text,.department-ops,.dept-brief,.dept-metric,.dept-card-context,.dept-connection,.dept-gates,.dept-review-count,.dept-lanes>div,.dept-dispatch-count,.dept-custody-stamp{background:Canvas!important;color:CanvasText!important;border:1px solid CanvasText!important;box-shadow:none!important}.sender-launch h2,.sender-launch p{color:CanvasText!important}.dept-metric[aria-pressed=true]{outline:3px solid Highlight}}
+[data-sync-status]{display:inline-flex;align-items:center;gap:6px;font-weight:650;font-variant-numeric:tabular-nums}
+[data-sync-status]::before{content:'';width:8px;height:8px;border-radius:50%;background:#27815b;box-shadow:0 0 0 3px #27815b22}
+[data-sync-status][data-sync-state=stale]{color:#96531c}
+[data-sync-status][data-sync-state=stale]::before{background:#b76829;box-shadow:0 0 0 3px #b7682922}

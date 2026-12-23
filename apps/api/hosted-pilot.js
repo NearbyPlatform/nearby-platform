@@ -2,7 +2,7 @@ import { createSupabasePilot, validateSupabaseConfig } from './supabase-pilot.js
 import { DomainError } from '../../packages/core/logistics.js';
 
 const base = '/api/v1/database/';
-const maxBody = route => route === 'quotes' ? 132000 : 8192;
+const maxBody = route => ['quotes','network-action'].includes(route) ? 132000 : 8192;
 const security = {
   'Cache-Control': 'no-store',
   'Content-Type': 'application/json; charset=utf-8',
@@ -33,12 +33,12 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
-  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations'].includes(route)||route.startsWith('parcel-photo/')) ||
-    method === 'POST' && ['login', 'logout', 'quotes', 'bookings'].includes(route) ||
+  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network'].includes(route)||route.startsWith('parcel-photo/')) ||
+    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request,route) {

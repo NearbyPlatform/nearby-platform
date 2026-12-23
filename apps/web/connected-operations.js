@@ -74,3 +74,30 @@ export function departmentModel(role,records){
  }
  return {spec,views:ordered,counts,ready:ready.length,waiting:waiting.length,done:views.filter(v=>v.info.done).length,active:active.length,weightKg,declaredCount:known.length,unknownWeight:active.length-known.length,routes:[...routes.values()],next:ready[0]||null};
 }
+
+// Single-flight, visibility-aware auto synchronization. Generations discard
+// stale replies after logout, a manual mutation or a workspace change.
+export function createOperationSync({read,apply,onError=()=>{},canRun=()=>true,interval=12000,maxDelay=60000,schedule=setTimeout,cancel=clearTimeout}){
+ let started=false,timer=null,flight=false,generation=0,failures=0;
+ const clear=()=>{if(timer!==null)cancel(timer);timer=null;};
+ function arm(delay=interval){
+   clear();if(!started)return;
+   timer=schedule(()=>{timer=null;void tick();},delay);
+ }
+ async function tick(){
+   if(!started)return;
+   if(flight||!canRun()){arm();return;}
+   flight=true;const g=generation;
+   try{const result=await read();if(started&&g===generation){failures=0;apply(result);}}
+   catch(e){if(started&&g===generation){failures++;onError(e);}}
+   finally{flight=false;if(started)arm(Math.min(maxDelay,interval*2**Math.min(failures,3)));}
+ }
+ return {
+   start(){if(started)return;started=true;failures=0;arm();},
+   stop(){started=false;generation++;clear();},
+   invalidate(){generation++;clear();if(started)arm();},
+   wake(){if(started&&!flight){arm(0);}},
+   get running(){return started;},
+   get inFlight(){return flight;}
+ };
+}

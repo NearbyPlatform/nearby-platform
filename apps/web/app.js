@@ -1,7 +1,7 @@
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
-import { operationView, operationTitle, departmentSpec, departmentModel } from './connected-operations.js';
+import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync } from './connected-operations.js';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
@@ -23,7 +23,7 @@ let databaseReady=null;
 const serverMode=location.protocol!=='file:'&&(params.get('mode')==='server'||pilotMode);
 const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:databaseMode?'/api/v1/database':'/api/v1/pilot',pilot:true,database:databaseMode,hosted:hostedMode}:{}):createPreviewStore({id:makeId});
 let pilotAssigned=[],operationsSnapshot=null,operationsError='',operationsSynced='',operationsFilter='all',operationsSearch='';
-let store=newStore(),mutationPending=false;
+let store=newStore(),mutationPending=false,autoSync=null,syncLastKey='',syncDeferred=false;
 if(serverMode){
   document.body.dataset.connectionMode=databaseMode?'database':pilotMode?'pilot':'server';
   $('.environment').innerHTML=databaseMode?'<span class="env-dot"></span> Database pilot · Development':'<span class="env-dot"></span> Platform v1 · API demo';
@@ -123,10 +123,10 @@ function entryScreen(){
 function showEntry(stage){
   entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
-function resetOperations(){operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
+function resetOperations(){autoSync?.stop();autoSync=null;syncLastKey='';syncDeferred=false;operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
 async function loadOperations(){
   if(!databaseMode)return;
-  try{operationsSnapshot=await store.operations();operationsError='';operationsSynced=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});}
+  try{operationsSnapshot=await store.operations();operationsError='';operationsSynced=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});syncLastKey=JSON.stringify(operationsSnapshot);}
   catch(error){operationsError=error.message||'Unable to refresh connected operations.';}
 }
 async function refreshConnected(){
@@ -134,13 +134,64 @@ async function refreshConnected(){
   if(['rider','outlet'].includes(store.role))pilotAssigned=await store.assigned();
   await loadOperations();
 }
+function syncSurfaceActive(){
+  return !entryStage&&!document.hidden&&navigator.onLine!==false&&!mutationPending&&!dialog.open&&['home','activity','role-queue','role-history','network'].includes(view)
+    && !document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
+}
+function showSyncStatus(){
+  for(const label of document.querySelectorAll('[data-sync-status]')){
+    label.textContent=operationsError?'Connection interrupted · refresh':operationsSynced?'Auto-sync · '+operationsSynced:'Connecting…';
+    label.dataset.syncState=operationsError?'stale':'ok';
+  }
+}
+function renderSyncedWorkspace(){
+  // Restore focused controls and open disclosures; never rerender a booking
+  // form, a modal, or an input in which someone is typing.
+  if(!syncSurfaceActive()){syncDeferred=true;return;}
+  const old=document.activeElement, selectors=['data-action','data-view','data-id','data-stage','data-network'];
+  const attrs=old&&workspace.contains(old)?selectors.filter(a=>old.hasAttribute(a)).map(a=>'['+a+'="'+CSS.escape(old.getAttribute(a))+'"]'):[];
+  const open=[...workspace.querySelectorAll('.ops-card details[open]')].map(el=>el.closest('[data-operation-id]')?.dataset.operationId).filter(Boolean);
+  const connectionOpen=!!$('.dept-connection[open]');
+  const y=window.scrollY;
+  render();for(const id of open){const details=$('[data-operation-id="'+CSS.escape(id)+'"] .ops-details');if(details)details.open=true;}
+  if(connectionOpen&&$('.dept-connection'))$('.dept-connection').open=true;
+  const next=attrs.length?workspace.querySelector(attrs.join('')):null;
+  if(next&&!next.disabled)next.focus({preventScroll:true});
+  window.scrollTo({top:y,behavior:'instant'});syncDeferred=false;
+}
+function startOperationSync(){
+  if(!databaseMode)return;
+  autoSync?.stop();
+  const sessionStore=store;
+  autoSync=createOperationSync({
+    canRun:()=>sessionStore===store&&syncSurfaceActive(),
+    read:()=>sessionStore.syncSnapshot(),
+    apply:result=>{
+      if(sessionStore!==store||entryStage)return;
+      // Defer the entire result if a user started an edit while fetching.
+      if(!syncSurfaceActive()){syncDeferred=true;return;}
+      const changed=syncDeferred||operationsError||syncLastKey!==JSON.stringify(result.operations)||JSON.stringify(canBook()?store.list():pilotAssigned)!==JSON.stringify(result.shipments);
+      operationsSnapshot=result.operations;operationsError='';syncLastKey=JSON.stringify(result.operations);operationsSynced=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+      sessionStore.acceptShipments(result.shipments);if(['rider','outlet'].includes(store.role))pilotAssigned=result.shipments;
+      if(changed){renderSyncedWorkspace();announce('Assigned shipment information updated.');}else showSyncStatus();
+    },
+    onError:error=>{
+      if(['session_required','forbidden'].includes(error.code)){const oldRole=store.role;resetOperations();store=newStore();pilotAssigned=[];activeBooking=null;quote=null;parcelDraft=emptyParcel();demoRole=oldRole;showEntry('pilot-login');announce('Your session ended. Sign in again.',true);return;}
+      const first=!operationsError;operationsError=error.message||'Unable to synchronize operations.';if(first){renderSyncedWorkspace();announce('Connection interrupted. Shipment data may be outdated.',true);}else showSyncStatus();
+    }
+  });
+  autoSync.start();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync?.wake();});
+window.addEventListener('online',()=>autoSync?.wake());
+window.addEventListener('offline',()=>{if(databaseMode&&!entryStage){operationsError='No network connection.';renderSyncedWorkspace();showSyncStatus();}});
 async function enterWorkspace(profile,accessCode,restored=false){
   if(!restored)await store.setRole(profile?demoRole:'customer',accessCode);
   pilotAssigned=pilotMode&&['rider','outlet'].includes(store.role)?await store.assigned():[];
   resetOperations();await loadOperations();
   demoProfile=profile;resetRoleWorkspace();
   entryStage=null;parcelDraft=emptyParcel();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
-  navigate('home');
+  navigate('home');startOperationSync();
 }
 async function handleEntry(action){
   if(pilotMode&&action!=='exit'){showEntry('pilot-portals');return;}
@@ -148,7 +199,7 @@ async function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('intro');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
+  if(action==='exit'){autoSync?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
   if(['welcome','intro','verify'].includes(action)){if(action==='welcome')entryMode='register';showEntry(action);}
 }
 
@@ -474,7 +525,7 @@ function connectedOperations(mode='all',full=false,onlyId=null){
     <details class="ops-details"><summary>Participant steps ${icon('chevron')}</summary><ol>${tasks.map(t=>`<li><span class="ops-task-state ${t.step===t.maxStep?'is-done':''}">${icon(t.step===t.maxStep?'check':'clock')}</span><span>${esc(i.taskNames[t.role]||t.role)}</span><strong>${t.step}/${t.maxStep}</strong></li>`).join('')}</ol>${events.length?`<h4>Recorded updates</h4><ul>${events.slice(-6).reverse().map(e=>`<li><span>${esc(i.taskNames[e.role]||e.role)} · step ${esc(e.step)}</span><small>${esc(new Date(e.at).toLocaleString())}</small></li>`).join('')}</ul>`:''}</details></article>`;
   }).join('');
   const lanes=`<div class="dept-metrics" role="group" aria-label="${esc(heading)} stages">${spec.lanes.map(([id,label,glyph])=>`<button class="dept-metric" data-action="ops-filter" data-id="lane:${id}" aria-pressed="${operationsFilter==='lane:'+id}"><span class="dept-metric-icon">${icon(glyph)}</span><strong>${model.counts[id]}</strong><small>${esc(label)}</small></button>`).join('')}</div>`;
-  const filters=`<div class="ops-toolbar"><div class="ops-filter" role="group" aria-label="Filter connected shipments">${[['all','All '+views.length],['ready','Ready '+ready],['complete','My steps done '+done]].map(([k,label])=>`<button data-action="ops-filter" data-id="${k}" aria-pressed="${operationsFilter===k}">${label}</button>`).join('')}</div><small>${operationsSynced?'Synced '+esc(operationsSynced):'Not yet synced'}</small></div>
+  const filters=`<div class="ops-toolbar"><div class="ops-filter" role="group" aria-label="Filter connected shipments">${[['all','All '+views.length],['ready','Ready '+ready],['complete','My steps done '+done]].map(([k,label])=>`<button data-action="ops-filter" data-id="${k}" aria-pressed="${operationsFilter===k}">${label}</button>`).join('')}</div><small data-sync-status data-sync-state="${operationsError?'stale':'ok'}">${operationsError?'Connection interrupted · refresh':operationsSynced?'Auto-sync · '+esc(operationsSynced):'Connecting…'}</small></div>
     <form class="search-form dept-search" id="ops-search-form">${icon('search')}<input name="search" value="${esc(operationsSearch)}" placeholder="Tracking ID, area or contents" aria-label="Search assigned shipments"><button type="submit" class="text-btn">Search</button></form>`;
   return `<section class="ops-panel department-ops" data-department-layout="${spec.layout}" aria-label="Connected operations"><header class="ops-heading"><div><span class="dept-heading-icon">${icon(spec.icon)}</span><p class="ops-kicker"><span></span> CONNECTED PILOT</p><h2>${esc(heading)}</h2><p>${esc(spec.mission)}</p></div>${refresh}</header>
     ${operationsError?`<p class="ops-error" role="status">${esc(operationsError)} — refresh to retry. Shown records may be outdated.</p>`:''}
@@ -688,7 +739,7 @@ function renderResults(nextFocus){render();focusControl(nextFocus);announceResul
 function safeDo(fn){try{fn();}catch(e){notify(e.message||'Something went wrong. Try again.',true);}}
 async function runStoreTask(button,fn){
   if(mutationPending)return;
-  mutationPending=true;
+  mutationPending=true;autoSync?.invalidate();
   const root=entryStage?entryRoot:workspace;
   if(serverMode){
     root.setAttribute('aria-busy','true');
@@ -713,7 +764,7 @@ async function runStoreTask(button,fn){
     }
     notify(message,true);
   }finally{
-    mutationPending=false;root.removeAttribute('aria-busy');
+    mutationPending=false;root.removeAttribute('aria-busy');autoSync?.wake();
     if(button?.isConnected){button.disabled=false;button.removeAttribute('aria-busy');}
   }
 }
