@@ -13,6 +13,7 @@ import {makeServer} from '../apps/api/server.js';
 import {createHostedPilotHandler} from '../apps/api/hosted-pilot.js';
 import {validateSupabaseConfig} from '../apps/api/supabase-pilot.js';
 import {createConnectedPreviewStore} from '../apps/web/logistics-client.js';
+import {runMultiDeviceBrowser} from './multidevice-browser.js';
 
 if(process.env.NEARBY_DISPOSABLE_LOCAL!=='1')throw new Error('Set NEARBY_DISPOSABLE_LOCAL=1 only for a fresh disposable local stack.');
 const statusFile=process.argv[2];
@@ -151,4 +152,5 @@ try{
   assert.ok((await sender.operations()).notifications.every(n=>n.read));
   for(const r of Object.values(network))await r.logout();
   console.log('Enhanced actual Supabase + hosted adapter: all eight accounts, scoped sync, vehicle reservation, exact declared pins, custody scan/release, location, private PIN, notifications and reconciled simulated ledger passed.');
+  if(process.env.NEARBY_MULTIDEVICE==='1')await runMultiDeviceBrowser({accounts,handler:startHosted(),origin});
 }finally{await close();}
