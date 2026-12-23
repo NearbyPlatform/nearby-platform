@@ -1,6 +1,6 @@
 // Opt-in same-origin API adapter. The offline preview never silently takes over
 // after a network failure, and the API is authoritative for quotes and bookings.
-export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/api/v1',pilot=false,database=false}={}) {
+export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/api/v1',pilot=false,database=false,hosted=false}={}) {
   let role='customer', bookings=[];
   async function request(path,{method='GET',data,key}={}) {
     const headers={Accept:'application/json'};
@@ -9,7 +9,8 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),database?28000:12000);
     try {
-      const response=await fetcher(base+path,{method,headers,credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:controller.signal});
+      const endpoint=hosted?base+'/dispatch?nearby_route='+encodeURIComponent(path.slice(1)):base+path;
+      const response=await fetcher(endpoint,{method,headers,credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:controller.signal});
       let result;
       try {result=await response.json();} catch {throw new Error(database?'The database API returned an invalid response. Try again.':'The demo API returned an invalid response. Try again.');}
       if(!response.ok){

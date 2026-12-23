@@ -19,7 +19,7 @@ const databaseMode=location.protocol!=='file:'&&(hostedMode||params.get('mode')=
 const pilotMode=databaseMode||(location.protocol!=='file:'&&params.get('mode')==='pilot');
 let databaseReady=null;
 const serverMode=location.protocol!=='file:'&&(params.get('mode')==='server'||pilotMode);
-const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:databaseMode?'/api/v1/database':'/api/v1/pilot',pilot:true,database:databaseMode}:{}):createPreviewStore({id:makeId});
+const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:databaseMode?'/api/v1/database':'/api/v1/pilot',pilot:true,database:databaseMode,hosted:hostedMode}:{}):createPreviewStore({id:makeId});
 let pilotAssigned=[];
 let store=newStore(),mutationPending=false;
 if(serverMode){
@@ -718,7 +718,7 @@ render();
 // No credential entry on static hosting or when the database transport is absent.
 if(databaseMode)(async()=>{
   try{
-    const response=await fetch('/api/v1/database/availability',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
+    const response=await fetch(hostedMode?'/api/v1/database/dispatch?nearby_route=availability':'/api/v1/database/availability',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
     const config=await response.json();databaseReady=response.ok&&config.mode==='database_pilot'&&config.ready===true;
   }catch{databaseReady=false;}
   if(!databaseReady){render();return;}
