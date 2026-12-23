@@ -1,7 +1,7 @@
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
-import { operationView, operationTitle } from './connected-operations.js';
+import { operationView, operationTitle, departmentSpec, departmentModel } from './connected-operations.js';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
@@ -22,7 +22,7 @@ const pilotMode=databaseMode||(location.protocol!=='file:'&&params.get('mode')==
 let databaseReady=null;
 const serverMode=location.protocol!=='file:'&&(params.get('mode')==='server'||pilotMode);
 const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:databaseMode?'/api/v1/database':'/api/v1/pilot',pilot:true,database:databaseMode,hosted:hostedMode}:{}):createPreviewStore({id:makeId});
-let pilotAssigned=[],operationsSnapshot=null,operationsError='',operationsSynced='',operationsFilter='all';
+let pilotAssigned=[],operationsSnapshot=null,operationsError='',operationsSynced='',operationsFilter='all',operationsSearch='';
 let store=newStore(),mutationPending=false;
 if(serverMode){
   document.body.dataset.connectionMode=databaseMode?'database':pilotMode?'pilot':'server';
@@ -123,7 +123,7 @@ function entryScreen(){
 function showEntry(stage){
   entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
-function resetOperations(){operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';}
+function resetOperations(){operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
 async function loadOperations(){
   if(!databaseMode)return;
   try{operationsSnapshot=await store.operations();operationsError='';operationsSynced=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});}
@@ -174,6 +174,7 @@ function navigate(next,reset=false,preserveFilters=false){
   if(!nav.some(n=>n[0]===next)&&!(store.role==='merchant'&&['explore','role-history'].includes(next))&&next!=='send')return;
   if(next==='send'&&!canBook()){notify('Choose the customer or merchant workspace to send a sample parcel.',true);next='account';}
   if(!preserveFilters&&['role-queue','role-history'].includes(next)){roleQueueFilter='all';roleSearch='';}
+  if(databaseMode&&view!==next&&['home','activity','role-queue','role-history'].includes(next)){operationsFilter='all';operationsSearch='';}
   if(reset&&next==='send'){step=1;quote=null;selected=null;bookingKey=null;quoteProblem='';}
   if(next==='activity'){activeBooking=null;filter='all';searchText='';}
   view=next;render();
@@ -325,6 +326,11 @@ function shipmentSnapshot(list){
 function home(){
   if(store.role!=='customer')return partnerHome();
   const list=store.list(),latest=list[0];
+  if(databaseMode)return `<section class="page-heading home-heading"><div><h1>Good to see you.</h1><p>Send and follow your parcels in one place.</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
+    <section class="sender-launch"><div class="sender-launch-text"><span class="sender-launch-icon">${icon('package')}</span><h2>Send it.<br>Stay close.</h2><p>Within your city or across states.</p><div class="sender-launch-actions">${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}${btn('Track shipments','data-view="activity"','track','secondary')}</div></div><div class="sender-launch-photo" role="img" aria-label="Courier carrying a parcel"></div></section>
+    ${connectedOperations()}
+    <section class="activity-section">${sectionTitle('Your shipments','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${shipmentSnapshot(list)}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>No bookings yet</h3><p>Create a test shipment to follow its journey.</p></div></div>`}</section>
+    ${workspaceAreas()}`;
   return `<section class="page-heading home-heading"><div><h1>Good to see you${demoProfile&&!pilotMode?', Ada': ''}.</h1><p>What are we moving today?</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
     <div class="home-grid">
       <section class="hero"><div class="hero-copy"><h2>Send it. <br>Stay close.</h2><p>Local or interstate, from pickup to delivery.</p></div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
@@ -403,24 +409,82 @@ function workOverview(p,records){
   return `<section class="work-overview"><span class="work-overview-icon">${icon(p.icon)}</span><div class="work-overview-content"><h2>Workflow progress</h2><div class="work-progress-label"><span>${completed} of ${total} sample records complete</span><strong>${total?Math.round(completed/total*100):0}%</strong></div><progress class="work-progress" value="${completed}" max="${total||1}" aria-label="${completed} of ${total} sample records complete"></progress></div>${btn('View '+p.queue.toLowerCase(),'data-view="role-queue"','arrow','light')}</section>`;
 }
 const handoffLabel=status=>({booked:'Confirm collection',picked_up:'Confirm hub receipt',in_transit:'Confirm delivery'}[status]||'Complete');
+function departmentBrief(model,role){
+  const {spec,next,active,ready,waiting,weightKg,declaredCount,unknownWeight,routes}=model;
+  const readyNote=next?btn('Open next assignment','data-action="ops-focus" data-id="'+esc(next.record.id)+'"','arrow','secondary'):'';
+  const route=next?.record?.route||{};
+  const source=route.pickup?pointLabel(route.pickup):route.origin,destination=route.dropoff?pointLabel(route.dropoff):route.destination;
+  const shortRoute=next?`<div class="dept-route"><div><span>A</span><div><small>Pickup</small><strong>${esc(source)}</strong></div></div><div><span>B</span><div><small>Delivery</small><strong>${esc(destination)}</strong></div></div></div>`:'';
+  const quiet='<p class="dept-quiet">Nothing is ready for you right now. Refresh after the preceding participant updates the shipment.</p>';
+  const shortcut=(area,label,glyph)=>btn(label,'data-area="'+esc(area)+'"','arrow','secondary');
+  switch(role){
+    case 'customer':return `<div class="dept-brief dept-sender"><div><span class="dept-eyebrow">${icon('track')} YOUR PARCELS</span><h3>${active} active ${active===1?'shipment':'shipments'}</h3><p>${ready?ready+' ready for you to confirm preparation.':'Follow the shared handover record from preparation to delivery.'}</p></div><div class="dept-btn-pair">${readyNote||btn('Shipment activity','data-view="activity"','track','secondary')}</div></div>`;
+    case 'merchant':return `<div class="dept-brief dept-fulfilment"><div><span class="dept-eyebrow">${icon('market')} FULFILMENT</span><h3>${ready} ${ready===1?'order':'orders'} ready to prepare</h3><p>Declare package contents, verify packing, then confirm readiness before collection.</p></div><div class="dept-btn-pair">${btn('Create shipment','data-view="send" data-reset="true"','package')}${shortcut('warehouse','Stock & packing preview','warehouse')}</div></div>`;
+    case 'rider':return `<div class="dept-brief dept-dispatch"><div><span class="dept-eyebrow">${icon('bike')} NEXT ACTIONABLE JOB</span><h3>${next?esc(next.info.action):'No ready jobs'}</h3>${next?`<p>${esc(next.record.tracking)}</p>${shortRoute}${readyNote}`:quiet}</div><div class="dept-dispatch-count"><strong>${ready}</strong><span>Ready jobs</span><small>${waiting} waiting for a handover</small></div></div>`;
+    case 'owner':return `<div class="dept-brief dept-fleet"><div><span class="dept-eyebrow">${icon('truck')} LOAD REQUIREMENTS</span><h3><strong>${declaredCount?esc(weightKg)+' kg':'—'}</strong></h3><p>Declared total for ${declaredCount} active ${declaredCount===1?'parcel':'parcels'}${unknownWeight?' · '+unknownWeight+' without a declared weight':''}. This is not vehicle capacity.</p></div><div class="dept-btn-pair">${readyNote||shortcut('fleet','Fleet records preview','bike')}${shortcut('agreements','Agreements preview','business')}</div></div>`;
+    case 'outlet':return `<div class="dept-brief dept-custody"><div><span class="dept-eyebrow">${icon('warehouse')} INTAKE DESK</span><h3>${ready} ${ready===1?'parcel':'parcels'} ready for receipt</h3><p>Compare parcel description, handling and photo before recording custody.</p>${next?`<div class="dept-reference"><strong>${esc(next.record.tracking)}</strong><small>${esc(source)} → ${esc(destination)}</small></div>${readyNote}`:quiet}</div><div class="dept-custody-stamp">${icon('package')}<strong>Receipt</strong><small>Recorded by the assigned hub only</small></div></div>`;
+    case 'carrier':{
+      const record=next?.record||model.views.find(v=>v.record.status!=='delivered')?.record;
+      const gates=(record?.tasks||[]).filter(t=>['customer','merchant','owner','carrier','transport_partner'].includes(t.role));
+      return `<div class="dept-brief dept-coordination"><div><span class="dept-eyebrow">${icon('truck')} DISPATCH READINESS</span><h3>${ready} ${ready===1?'shipment needs':'shipments need'} acceptance</h3><p>${record?'Shared participant steps for '+esc(record.tracking):'No active assignment to coordinate.'}</p>${readyNote}</div>${gates.length?`<ul class="dept-gates">${gates.map(t=>`<li><span class="dept-gate-dot ${t.step===t.maxStep?'done':''}"></span><span>${esc(operationView(role).taskNames[t.role]||t.role)}</span><strong>${t.step===t.maxStep?'Done':'Pending'}</strong></li>`).join('')}</ul>`:''}</div>`;
+    }
+    case 'transport_partner':return `<div class="dept-brief dept-linehaul"><div><span class="dept-eyebrow">${icon('truck')} ASSIGNED ROUTES</span><h3>${routes.length} ${routes.length===1?'interstate lane':'interstate lanes'}</h3><p>Manifest confirmation precedes collection; arrival follows hub receipt.</p>${readyNote}</div>${routes.length?`<div class="dept-lanes">${routes.slice(0,5).map(r=>`<div><div><strong>${esc(r.origin)} → ${esc(r.destination)}</strong><small>${r.completed} of ${r.total} arrivals confirmed</small></div><progress aria-label="Confirmed arrivals" value="${r.completed}" max="${r.total}"></progress></div>`).join('')}</div>`:''}</div>`;
+    case 'administrator':return `<div class="dept-brief dept-oversight"><div><span class="dept-eyebrow">${icon('shield')} REVIEW DESK</span><h3>${ready} ${ready===1?'delivery':'deliveries'} awaiting review</h3><p>${waiting} assigned journeys not yet ready for closing review. Waiting is not an exception or incident.</p>${readyNote}</div><div class="dept-review-count"><span>${icon('track')} In progress</span><strong>${active}</strong><span>${icon('check')} Reviewed</span><strong>${model.done}</strong></div></div>`;
+    default:return '';
+  }
+}
+function operationCardContext(role,record,info,lane){
+  const r=record.route||{},p=r.parcelDetails,task=record.ownTask;
+  const laneLabel=departmentSpec(role).lanes.find(x=>x[0]===lane)?.[1]||'Shipment';
+  const pickup=r.pickup?pointLabel(r.pickup):r.origin,destination=r.dropoff?pointLabel(r.dropoff):r.destination;
+  const context={
+    customer:['Your shipment',info.done?'Parcel preparation recorded; track the journey.':'Confirm packing before the rider collects.'],
+    merchant:['Order fulfilment',info.done?'Packing readiness recorded.':'Check packing and contents before marking ready.'],
+    rider:[record.status==='booked'?'Pickup stop':record.status==='in_transit'?'Delivery stop':'Custody stage',record.status==='booked'?pickup:record.status==='in_transit'?destination:record.status==='delivered'?'Delivery recorded':'Awaiting the hub’s receipt'],
+    owner:['Declared load',p?`${p.weightKg} kg · ${labelForSize(r.parcelType)}`:'Weight not declared on this earlier booking'],
+    outlet:['Hub custody',record.status==='booked'?'Parcel is expected after collection.':record.status==='picked_up'?'Collection recorded; verify against parcel record.':'Hub receipt recorded.'],
+    carrier:['Coordination',task&&task.step===task.maxStep?'Acceptance recorded.':'Review the shipment and accept when authorized.'],
+    transport_partner:['Manifest / arrival',task?.step===0?'Confirm manifest after fleet and courier readiness.':task?.step===1?'Confirm arrival after hub receipt.':'Arrival recorded.'],
+    administrator:['Review evidence',record.status==='delivered'?'Check participant steps and parcel declaration.':'Review available after confirmed delivery.']
+  }[role];
+  return `<div class="dept-card-context"><span class="dept-lane-tag">${esc(laneLabel)}</span><div><strong>${esc(context[0])}</strong><small>${esc(context[1])}</small></div></div>`;
+}
 function connectedOperations(mode='all',full=false,onlyId=null){
   if(!databaseMode)return '';
-  const list=(operationsSnapshot?.items||[]).filter(r=>!onlyId||r.id===onlyId);
-  const views=list.map(record=>({record,info:operationView(store.role,record)}));
-  const ready=views.filter(r=>r.info.ready&&!r.info.done).length;
-  const done=views.filter(r=>r.info.done).length;
-  const selected=views.filter(r=>mode==='history'?r.info.done:operationsFilter==='ready'?r.info.ready&&!r.info.done:operationsFilter==='complete'?r.info.done:true);
+  const role=store.role,spec=departmentSpec(role);
+  const all=(operationsSnapshot?.items||[]).filter(r=>!onlyId||r.id===onlyId);
+  const list=mode==='history'?all.filter(r=>operationView(role,r).done):all;
+  const model=departmentModel(role,list);
+  const {views,ready,waiting,done}=model;
+  const term=operationsSearch.trim().toLowerCase();
+  const selected=views.filter(v=>(onlyId||operationsFilter==='all'||operationsFilter==='ready'&&v.info.ready&&!v.info.done||operationsFilter==='complete'&&v.info.done||operationsFilter==='lane:'+v.lane)&&
+    (onlyId||!term||[v.record.tracking,v.record.route?.origin,v.record.route?.destination,v.record.route?.pickup?.label,v.record.route?.dropoff?.label,v.record.route?.parcelDetails?.description].some(x=>String(x||'').toLowerCase().includes(term))));
   const visible=full?selected:selected.slice(0,3);
-  const heading=operationTitle(store.role);
+  const heading=operationTitle(role);
   const refresh=btn('Refresh','data-action="ops-refresh"','arrow','secondary');
-  const cards=visible.map(({record:r,info:i})=>{
+  const cards=visible.map(({record:r,info:i,lane})=>{
     const route=r.route||{},source=route.pickup?pointLabel(route.pickup):route.origin,destination=route.dropoff?pointLabel(route.dropoff):route.destination;
     const own=r.ownTask,events=Array.isArray(r.events)?r.events:[];
     const tasks=Array.isArray(r.tasks)?r.tasks:[];
-    const action=i.ready&&!i.done?btn(i.action,own?'data-action="ops-advance" data-id="'+esc(r.id)+'" data-stage="'+esc(own.step)+'"':'data-action="ops-handoff" data-id="'+esc(r.id)+'" data-stage="'+esc(r.status)+'"','check'):'<p class="ops-wait">'+icon(i.done?'check':'clock')+esc(i.done?'Your assigned step is complete.':i.waiting)+'</p>';
-    return `<article class="ops-card"><div class="ops-card-top"><span class="ops-ref">${esc(r.tracking)}</span><span class="status-chip ${esc(r.status)}">${esc(statusText(r.status))}</span></div><h3>${esc(source)} <span aria-hidden="true">→</span> ${esc(destination)}</h3><p class="ops-route-type">${esc(route.type==='interstate'?'Interstate':route.type==='intrastate'?'Within state':'Local delivery')} · Shared test shipment</p>${parcelRecord(route,r.id)}<div class="ops-progress"><span>Journey progress</span><strong>${i.completedSteps}/${i.totalSteps} steps</strong><progress value="${i.completedSteps}" max="${i.totalSteps}" aria-label="Journey progress"></progress></div>${action}<details class="ops-details"><summary>Participant steps ${icon('chevron')}</summary><ol>${tasks.map(t=>`<li><span class="ops-task-state ${t.step===t.maxStep?'is-done':''}">${icon(t.step===t.maxStep?'check':'clock')}</span><span>${esc(i.taskNames[t.role]||t.role)}</span><strong>${t.step}/${t.maxStep}</strong></li>`).join('')}</ol>${events.length?`<h4>Recorded updates</h4><ul>${events.slice(-6).reverse().map(e=>`<li><span>${esc(i.taskNames[e.role]||e.role)} · step ${esc(e.step)}</span><small>${esc(new Date(e.at).toLocaleString())}</small></li>`).join('')}</ul>`:''}</details></article>`;
+    const action=i.ready&&!i.done&&!operationsError?btn(i.action,own?'data-action="ops-advance" data-id="'+esc(r.id)+'" data-stage="'+esc(own.step)+'"':'data-action="ops-handoff" data-id="'+esc(r.id)+'" data-stage="'+esc(r.status)+'"','check'):'<p class="ops-wait">'+icon(i.done?'check':'clock')+esc(i.done?'Your assigned step is complete.':operationsError?'Refresh to confirm current readiness.':i.waiting)+'</p>';
+    return `<article class="ops-card" data-operation-id="${esc(r.id)}" data-lane="${esc(lane)}" data-ready="${i.ready&&!i.done}"><div class="ops-card-top"><span class="ops-ref">${esc(r.tracking)}</span><span class="status-chip ${esc(r.status)}">${esc(statusText(r.status))}</span></div>
+    <h3>${esc(source)} <span aria-hidden="true">→</span> ${esc(destination)}</h3><p class="ops-route-type">${esc(route.type==='interstate'?'Interstate':route.type==='intrastate'?'Within state':'Local delivery')} · Shared test shipment</p>
+    ${operationCardContext(role,r,i,lane)}${parcelRecord(route,r.id)}
+    ${action}<div class="ops-progress"><span>Journey progress</span><strong>${i.completedSteps}/${i.totalSteps} steps</strong><progress value="${i.completedSteps}" max="${i.totalSteps}" aria-label="Journey progress"></progress></div>
+    <details class="ops-details"><summary>Participant steps ${icon('chevron')}</summary><ol>${tasks.map(t=>`<li><span class="ops-task-state ${t.step===t.maxStep?'is-done':''}">${icon(t.step===t.maxStep?'check':'clock')}</span><span>${esc(i.taskNames[t.role]||t.role)}</span><strong>${t.step}/${t.maxStep}</strong></li>`).join('')}</ol>${events.length?`<h4>Recorded updates</h4><ul>${events.slice(-6).reverse().map(e=>`<li><span>${esc(i.taskNames[e.role]||e.role)} · step ${esc(e.step)}</span><small>${esc(new Date(e.at).toLocaleString())}</small></li>`).join('')}</ul>`:''}</details></article>`;
   }).join('');
-  return `<section class="ops-panel" aria-label="Connected operations"><header class="ops-heading"><div><p class="ops-kicker"><span></span> SHARED DEVELOPMENT DATA</p><h2>${esc(heading)}</h2><p>${esc(operationView(store.role).description)}</p></div>${refresh}</header>${operationsError?`<p class="ops-error" role="status">${esc(operationsError)} — refresh to retry. Shown records may be outdated.</p>`:''}${!operationsSnapshot?.enabled?`<div class="ops-empty"><strong>${operationsError?'Connection needs attention':'Coordination not enabled yet'}</strong><p>The existing logistics pilot remains available. New participant coordination appears after activation.</p></div>`:`<div class="ops-metrics"><div><strong>${views.length}</strong><span>Assigned</span></div><div><strong>${ready}</strong><span>Ready for you</span></div><div><strong>${done}</strong><span>Your steps done</span></div></div><div class="ops-toolbar"><div class="ops-filter" role="group" aria-label="Filter connected shipments">${mode==='history'?'':[['all','All'],['ready','Ready'],['complete','Done']].map(([k,label])=>`<button data-action="ops-filter" data-id="${k}" aria-pressed="${operationsFilter===k}">${label}</button>`).join('')}</div><small>${operationsSynced?'Synced '+esc(operationsSynced):'Not yet synced'}</small></div><div class="ops-list">${cards||'<div class="ops-empty"><strong>No matching shipments</strong><p>New eligible bookings appear here. Refresh after another participant makes a change.</p></div>'}</div>${!full&&selected.length>3?btn('View all connected shipments','data-view="'+(canBook()?'activity':'role-queue')+'"','arrow','secondary'):''}${canBook()&&!onlyId?btn('Create a test shipment','data-view="send" data-reset="true"','package','secondary'):''}`}</section>`;
+  const lanes=`<div class="dept-metrics" role="group" aria-label="${esc(heading)} stages">${spec.lanes.map(([id,label,glyph])=>`<button class="dept-metric" data-action="ops-filter" data-id="lane:${id}" aria-pressed="${operationsFilter==='lane:'+id}"><span class="dept-metric-icon">${icon(glyph)}</span><strong>${model.counts[id]}</strong><small>${esc(label)}</small></button>`).join('')}</div>`;
+  const filters=`<div class="ops-toolbar"><div class="ops-filter" role="group" aria-label="Filter connected shipments">${[['all','All '+views.length],['ready','Ready '+ready],['complete','My steps done '+done]].map(([k,label])=>`<button data-action="ops-filter" data-id="${k}" aria-pressed="${operationsFilter===k}">${label}</button>`).join('')}</div><small>${operationsSynced?'Synced '+esc(operationsSynced):'Not yet synced'}</small></div>
+    <form class="search-form dept-search" id="ops-search-form">${icon('search')}<input name="search" value="${esc(operationsSearch)}" placeholder="Tracking ID, area or contents" aria-label="Search assigned shipments"><button type="submit" class="text-btn">Search</button></form>`;
+  return `<section class="ops-panel department-ops" data-department-layout="${spec.layout}" aria-label="Connected operations"><header class="ops-heading"><div><span class="dept-heading-icon">${icon(spec.icon)}</span><p class="ops-kicker"><span></span> CONNECTED DEVELOPMENT WORKSPACE</p><h2>${esc(heading)}</h2><p>${esc(spec.mission)}</p></div>${refresh}</header>
+    ${operationsError?`<p class="ops-error" role="status">${esc(operationsError)} — refresh to retry. Shown records may be outdated.</p>`:''}
+    ${!operationsSnapshot?.enabled?`<div class="ops-empty"><strong>${operationsError?'Connection needs attention':'Coordination not available'}</strong><p>Existing pilot records remain available where assigned.</p></div>`:''}
+    ${operationsSnapshot?.enabled?`${!onlyId&&mode!=='history'?departmentBrief(model,role):''}${!onlyId?lanes+filters:''}
+      <div class="dept-list-heading"><h3>${onlyId?'Shared shipment record':mode==='history'?'Completed steps':role==='rider'?'Assigned jobs':role==='outlet'?'Intake and receipts':role==='transport_partner'?'Manifest shipments':role==='administrator'?'Review queue':'Assigned shipments'}</h3><small>${selected.length} matching${!full&&selected.length>3?' · showing '+visible.length:''}</small></div>
+      <div class="ops-list">${cards||'<div class="ops-empty"><strong>No matching shipments</strong><p>Try All or refresh after another participant updates the shipment.</p></div>'}</div>
+      ${!full&&selected.length>3?btn('View all connected shipments','data-view="'+(canBook()?'activity':'role-queue')+'"','arrow','secondary'):''}
+      ${!onlyId?`<details class="dept-connection"><summary>${icon('track')} How this department connects ${icon('chevron')}</summary><ol>${spec.handoff.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p>Progress is shared by shipment reference. Only assigned participants can record their own authorized step.</p></details>`:''}`:''
+    }</section>`;
 }
 function pilotHandoffs(){
   if(!pilotMode||!['rider','outlet'].includes(store.role))return '';
@@ -434,9 +498,10 @@ function partnerHome(){
   if(!p)return home();
   const records=roleRecords(),open=records.filter(r=>!r.complete);
   const next=open[0];
-  return `<section class="page-heading role-heading"><div><h1>${esc(p.title)}</h1><p>${esc(p.subtitle)}</p></div><span class="workspace-sample">${icon('info')} ${databaseMode?'Development workspace':'Sample workspace'}</span></section>
+  return `<section class="page-heading role-heading"><div><h1>${esc(p.title)}</h1><p>${esc(databaseMode?departmentSpec(store.role).mission:p.subtitle)}</p></div><span class="workspace-sample">${icon('info')} ${databaseMode?'Development workspace':'Sample workspace'}</span></section>
     ${connectedOperations()}
     ${pilotHandoffs()}
+    ${databaseMode?'<div class="dept-practice-heading"><h2>Practice & planned tools</h2><p>Independent sample records for capabilities not yet connected to live logistics operations.</p></div>':''}
     ${roleMetrics(p,records)}
     ${workOverview(p,records)}
     <div class="role-columns"><section class="role-panel"><div class="role-panel-heading"><div><h2>${esc(p.queue)} needing attention</h2><p>Sample records · ${open.length} open</p></div><button class="text-btn" data-view="role-queue">View all ${icon('arrow')}</button></div>
@@ -464,8 +529,9 @@ function roleQueue(history=false){
   const all=roleRecords();
   const filtered=all.filter(r=>(!history||r.complete)&&(history||roleQueueFilter==='all'||r.category===roleQueueFilter)&&[r.title,r.id,r.subtitle,r.status].some(t=>t.toLowerCase().includes(roleSearch.trim().toLowerCase())));
   const tabs=[['all','All'],['new','New'],['active','In progress'],['complete','Completed']];
-  return `<section class="page-heading role-heading"><div><h1>${esc(history?p.history:p.queue)}</h1><p>${history?'Completed sample workflows.':'Review and advance your sample '+p.queue.toLowerCase()+'.'}</p></div>${btn('Dashboard','data-view="home"','home','secondary')}</section>
+  return `<section class="page-heading role-heading"><div><h1>${esc(history?p.history:p.queue)}</h1><p>${databaseMode?(history?'Review completed assigned steps and practice history.':'Work through your assigned shipments first; practice examples appear below.'):(history?'Completed sample workflows.':'Review and advance your sample '+p.queue.toLowerCase()+'.')}</p></div>${btn('Dashboard','data-view="home"','home','secondary')}</section>
     ${connectedOperations(history?'history':'all',true)}
+    ${databaseMode?'<div class="dept-practice-heading"><h2>Practice records</h2><p>These examples are independent of the connected shipment queue.</p></div>':''}
     <section class="role-panel role-queue-panel"><div class="role-queue-toolbar">${history?'':`<div class="tabs" role="group" aria-label="Filter work records">${tabs.map(([id,label])=>`<button data-work-filter="${id}" class="${roleQueueFilter===id?'chosen':''}" aria-pressed="${roleQueueFilter===id}">${label}</button>`).join('')}</div>`}<form class="search-form role-search" id="role-search-form">${icon('search')}<input name="search" value="${esc(roleSearch)}" placeholder="Search reference or title" aria-label="Search sample work records"><button type="submit" class="text-btn">Search</button></form></div>
     <div class="role-results"><p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'record':'records'}</p>${filtered.length?filtered.map(roleRecordCard).join(''):`<div class="role-empty"><span class="service-icon green">${icon('search')}</span><h3>No matching sample records</h3><p>Try another search or clear the filter.</p>${btn('Clear filters','data-action="role-clear"','','secondary')}</div>`}</div></section>`;
 }
@@ -580,15 +646,16 @@ function capState(record){
   return `<span class="cap-state ${record.status==='reviewed'?'cap-done':'cap-ready'}">${icon(record.status==='reviewed'?'check':'clock')}${record.status==='reviewed'?'Sample reviewed':'Awaiting review'}</span>`;
 }
 function capRecordCard(r,a){
-  return `<button class="cap-record" data-cap-record="${esc(r.id)}"><span class="service-icon green">${icon(a.icon)}</span><span class="cap-record-info"><strong>${esc(r.title)}</strong><small>${esc(r.subtitle)}</small></span>${capState(r)}${icon('chevron','chevron')}</button>`;
+  const facts=r.details.slice(0,2);
+  return `<button class="cap-record" data-cap-record="${esc(r.id)}"><span class="service-icon green">${icon(a.icon)}</span><span class="cap-record-info"><strong>${esc(r.title)}</strong><small>${esc(r.subtitle)}</small><span class="cap-record-facts">${facts.map(([k,v])=>`<span><small>${esc(k)}</small><strong>${esc(v)}</strong></span>`).join('')}</span></span>${capState(r)}${icon('chevron','chevron')}</button>`;
 }
 function capabilityPage(){
   const a=currentArea(),spec=currentSample();if(!a||!spec)return home();
   const all=capabilityStore.list(store.role,a.id),ready=all.filter(r=>r.status==='ready').length,reviewed=all.length-ready;
   const term=capSearch.trim().toLowerCase();
   const filtered=all.filter(r=>(capFilter==='all'||r.status===capFilter)&&[r.title,r.subtitle,r.id,...r.details.flat()].some(t=>t.toLowerCase().includes(term)));
-  const module=modules.find(m=>m.id===a.serviceId);
-  return `<section class="cap-page"><button class="back-btn" data-action="cap-home">${icon('back')} Dashboard</button>
+  const module=modules.find(m=>m.id===a.serviceId),plan=servicePlans[a.serviceId];
+  return `<section class="cap-page" data-service="${esc(a.serviceId)}"><button class="back-btn" data-action="cap-home">${icon('back')} Dashboard</button>
     <header class="page-heading cap-heading"><div><h1>${esc(a.title)}</h1><p>${esc(roleName())} workspace · Nearby ${esc(module.name)}</p></div><span class="workspace-sample">${icon('info')} Demo records only</span></header>
     <div class="cap-overview"><div class="cap-overview-copy"><span class="service-icon ${module.tone}">${icon(a.icon)}</span><div><h2>${esc(spec.kind)} workspace</h2><p>${esc(a.summary)}</p></div></div><button class="text-btn cap-plan-link" data-area="${esc(a.id)}">View service concept ${icon('arrow')}</button></div>
     <div class="cap-metrics"><article><span>Sample records</span><strong>${all.length}</strong></article><article><span>Awaiting review</span><strong>${ready}</strong></article><article><span>Sample reviewed</span><strong>${reviewed}</strong></article></div>
@@ -596,7 +663,7 @@ function capabilityPage(){
     <div class="cap-toolbar"><div class="tabs" role="group" aria-label="Filter sample records">${[['all','All'],['ready','To review'],['reviewed','Reviewed']].map(([id,label])=>`<button data-cap-filter="${id}" aria-pressed="${capFilter===id}" class="${capFilter===id?'chosen':''}">${label}</button>`).join('')}</div><form class="search-form" id="cap-search-form" role="search">${icon('search')}<input name="search" value="${esc(capSearch)}" placeholder="Search sample records" aria-label="Search sample records"><button class="text-btn" type="submit">Search</button></form></div>
     <p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'record':'records'}</p>
     ${filtered.length?filtered.map(r=>capRecordCard(r,a)).join(''):`<div class="role-empty"><span class="service-icon sand">${icon('search')}</span><h3>No matching sample records</h3><p>Clear your search or filter.</p>${btn('Clear filters','data-action="cap-clear"','','secondary')}</div>`}
-    </section><aside class="role-panel cap-aside"><div class="role-panel-heading"><div><h2>Planned capabilities</h2><p>Design scope · not operational</p></div><span class="service-icon sand">${icon('info')}</span></div>${planList(a.tasks,true)}<div class="cap-notice">${icon('shield')}<p>Changes are local to this browser session. No payment, real record, verification or service is created.</p></div></aside></div>
+    </section><aside class="role-panel cap-aside"><div class="role-panel-heading"><div><h2>Planned capabilities</h2><p>Design scope · not operational</p></div><span class="service-icon sand">${icon('info')}</span></div>${planList(a.tasks,true)}<div class="cap-connected-roles"><h3>Connected departments</h3><div class="plan-roles">${plan.participants.map(id=>`<span>${esc(portalTitle(id))}</span>`).join('')}</div></div><div class="cap-notice">${icon('shield')}<p>Changes are local to this browser session. No payment, real record, verification or service is created.</p></div></aside></div>
   </section>`;
 }
 function capabilityDetail(){
@@ -712,6 +779,8 @@ document.addEventListener('submit',e=>{
     else{codeError=true;render();$('#demo-code').focus();}
   }else if(e.target.id==='route-form'){
     e.preventDefault();runStoreTask(e.submitter,async()=>{saveRoute(e.target);const details=validateParcelDetails({...parcelDraft,weightKg:Number(parcelDraft.weightKg)});quote=await store.quote({...route,parcelDetails:details});quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
+  }else if(e.target.id==='ops-search-form'){
+    e.preventDefault();operationsSearch=String(new FormData(e.target).get('search')||'');render();focusControl('#ops-search-form input');announce('Matching connected shipments updated.');
   }else if(e.target.id==='role-search-form'){
     e.preventDefault();roleSearch=String(new FormData(e.target).get('search')||'');renderResults('#role-search-form input');
   }else if(e.target.id==='cap-search-form'){
@@ -739,6 +808,7 @@ document.addEventListener('click',e=>{
   if(!d.action)return;
   safeDo(()=>{
     switch(d.action){
+      case 'ops-focus':{operationsFilter='all';operationsSearch='';render();const target='[data-operation-id="'+CSS.escape(d.id)+'"]';focusControl(target+' .btn.primary',$(target)||workspace);break;}
       case 'ops-filter':{operationsFilter=d.id;render();focusControl('[data-action="ops-filter"][data-id="'+CSS.escape(d.id)+'"]');break;}
       case 'ops-refresh':{runStoreTask(b,async()=>{await refreshConnected();render();focusControl('[data-action=ops-refresh]');notify(operationsError?'Unable to refresh all connected data.':'Connected data refreshed.',!!operationsError);});break;}
       case 'ops-advance':{runStoreTask(b,async()=>{const updated=await store.advanceOperation(d.id,Number(d.stage));operationsSnapshot.items=operationsSnapshot.items.map(x=>x.id===updated.id?updated:x);await loadOperations();render();focusControl('[data-action=ops-refresh]');notify('Participant step recorded.');});break;}

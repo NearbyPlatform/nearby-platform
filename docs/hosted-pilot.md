@@ -44,3 +44,22 @@ The customer and merchant booking forms require actual weight (0.01–25 kg, two
 An optional mobile-selected image is decoded and re-encoded to a bounded JPEG in the browser (15 MB original limit, approximately 90 KB compressed maximum, metadata removed). The quote RPC accepts validated parcel information, stores the photo in the private quote row, and only exposes `hasPhoto` in ordinary booking and operation payloads. The separate photo RPC checks active portal grants and shipment-specific assignment/ownership; no public object URL is generated. A quote request may store a photo before booking; use synthetic packed-parcel images only during the pilot and never include IDs, address labels or private documents. A photo is a sender declaration, not verification, insurance, or proof of condition.
 
 Deploy the additive parcel migration alongside the new API/UI and refresh any old browser tab: the old four-argument quote RPC is intentionally no longer callable by authenticated users. Existing bookings remain readable without a declaration. Production requires retention/expiry policy for abandoned quote evidence, file scanning, larger-payload storage and carrier-specific weight/size eligibility and tariffs.
+
+### Department-specific operational command centres
+
+The connected homepage now puts the authenticated portal's own work first and keeps disconnected practice records visually separate. The database remains authoritative; no new permissions or workflow transitions were introduced.
+
+| Portal | Primary job surface | Operational stage filters |
+|---|---|---|
+| Customer | Quick send and tracking; parcel preparation desk | Prepare parcel / on the move / delivered |
+| Merchant | Packing and fulfilment; new shipment shortcut | To pack / ready for pickup / shipped |
+| Rider | Next actionable assignment, pickup/delivery stops | To collect / hub handover / to deliver / delivered |
+| Vehicle owner | Declared active parcel load and readiness queue (not actual fleet capacity) | Readiness requests / confirmed / journey complete |
+| Hub / outlet | Intake and parcel evidence | Expected / awaiting receipt / receipt recorded |
+| Courier / carrier | Dispatch acceptance and participant readiness | To accept / active coordination / delivered |
+| Transport partner | Interstate route groups with actual manifest/arrival progress | Manifest pending / arrival pending / arrival confirmed |
+| Administrator | Assigned shipment reviews, not global production analytics | In journey / review due / reviewed |
+
+All stages and metrics come from the existing scoped operations response. Ready actions are derived only from server-authorized action flags, sorted first; old records without declared weight are counted separately. Each queue supports stage filters, search by shipment reference, area or description, refresh, and opening its next assignment. The connection panel explains the handover sequence. For interstate, manifest confirmation occurs before pickup; linehaul arrival after hub receipt. The original sample records and service concept areas remain accessible and explicitly labeled non-operational; sample capabilities use their relevant record facts and participating departments, rather than pretending to be fully integrated services.
+
+Mobile/desktop browser acceptance covers all eight layouts, actual stage filtering, reference search, focus, participant actions, photo evidence, role isolation, and 42 existing sample capabilities. Physical device acceptance is still required.
