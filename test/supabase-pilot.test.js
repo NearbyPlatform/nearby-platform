@@ -1,4 +1,6 @@
 import test from 'node:test';
+const parcelFixture={"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":null};
+
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
@@ -36,7 +38,7 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     if(path==='/auth/v1/logout?scope=local')return response(null,204);
     if(path.endsWith('_access'))return revoked||body.p_role!=='customer'?response({code:'PT403',message:'forbidden'},403):response({role:'customer',mode:'database_pilot'});
     if(path.endsWith('_list'))return revoked?response({code:'PT403',message:'forbidden'},403):response([]);
-    if(path.endsWith('_quote'))return response({id:quoteId,offers:[{providerId}],mode:'database_pilot'});
+    if(path.endsWith('_quote_details'))return response({id:quoteId,offers:[{providerId}],mode:'database_pilot'});
     if(path.endsWith('_book'))return response({id:bookingId,status:'booked',mode:'database_pilot'});
     return response({message:'unhandled'},500);
   };
@@ -61,8 +63,8 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     const payload=await login.json();assert.deepEqual(payload,{role:'customer',mode:'database_pilot',expiresIn:3600});
     assert.equal(lastCookies.length,2);assert.ok(lastCookies.every(c=>c.includes('HttpOnly')&&c.includes('SameSite=Strict')&&c.includes('Secure')&&c.includes('Path=/api/v1/database')));
     assert.equal(await store.restore(),'customer');
-    const quote=await store.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',p_role:'administrator',amount:1});
-    assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_pickup_id:'abj-wuse',p_dropoff_id:'abj-garki',p_parcel_type:'small'});
+    const quote=await store.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',parcelDetails:parcelFixture,p_role:'administrator',amount:1});
+    assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_pickup_id:'abj-wuse',p_dropoff_id:'abj-garki',p_parcel_type:'small',p_details:parcelFixture});
     assert.equal((await store.book(quote,providerId,'booking-test-1')).id,bookingId);
     assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_request_id:quoteId,p_provider_id:providerId,p_idempotency_key:'booking-test-1'});
     revoked=true;await assert.rejects(store.refresh(),{code:'forbidden'});

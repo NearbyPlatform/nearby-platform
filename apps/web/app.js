@@ -1,5 +1,6 @@
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
-import { createConnectedPreviewStore } from './logistics-client.js?v=connected-v2';
+import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
+import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
 import { operationView, operationTitle } from './connected-operations.js';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
@@ -36,6 +37,10 @@ let quoteProblem='', announcementTimer;
 let roleWorkspaceStore=createRoleWorkspaceStore('customer'),roleQueueFilter='all',roleSearch='',roleRecordId=null,roleReturnView='role-queue';
 let capabilityStore=createCapabilityStore('customer'),capabilityId=null,capRecordId=null,capFilter='all',capSearch='';
 let route={...defaultLocationPair,parcelType:'small'};
+const emptyParcel=()=>({weightKg:'',description:'',handling:'standard',instructions:'',photo:null});
+let parcelDraft=emptyParcel();
+const handlingLabels={standard:'Standard care',fragile:'Fragile · handle with care',keep_upright:'Keep upright',keep_dry:'Keep dry'};
+
 let pickerField=null,pickerQuery='',pickerSelection=null;
 const canBook=()=>['customer','merchant'].includes(store.role);
 const roleName=()=>roles.find(r=>r[0]===store.role)?.[1]||'Customer';
@@ -134,7 +139,7 @@ async function enterWorkspace(profile,accessCode,restored=false){
   pilotAssigned=pilotMode&&['rider','outlet'].includes(store.role)?await store.assigned():[];
   resetOperations();await loadOperations();
   demoProfile=profile;resetRoleWorkspace();
-  entryStage=null;step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
+  entryStage=null;parcelDraft=emptyParcel();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
   navigate('home');
 }
 async function handleEntry(action){
@@ -143,7 +148,7 @@ async function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('intro');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
+  if(action==='exit'){await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
   if(['welcome','intro','verify'].includes(action)){if(action==='welcome')entryMode='register';showEntry(action);}
 }
 
@@ -193,6 +198,53 @@ function routeDiagram(r,compact=false){
   const url=sampleMapUrl(r.pickup.id,r.dropoff.id);
   return `<section class="route-map-card ${compact?'map-compact':''}" aria-label="Route map preview"><div class="route-map-heading"><div><h3>${esc(r.label)}</h3><p>${esc(r.pickup.region===r.dropoff.region?r.pickup.region:r.pickup.region+' → '+r.dropoff.region)}</p></div><span class="map-demo-label">Sample</span></div><div class="route-diagram">${mapSurface('route',`data-pickup="${esc(r.pickup.id)}" data-dropoff="${esc(r.dropoff.id)}"`)}<div class="map-legend"><span><i>A</i>Pickup</span><span><i>B</i>Delivery</span></div>${mapProviderFooter()}</div><div class="map-caption"><small>No road route or live distance</small><a class="map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">External directions ${icon('arrow')}</a></div></section>`;
 }
+function parcelFields(){
+  const p=parcelDraft;
+  return `<fieldset class="parcel-fields"><legend>Parcel information</legend>
+    <p class="parcel-hint">Tell us what will be handed over. All test parcels must weigh 0.01–25 kg.</p>
+    <label class="parcel-label" for="parcel-weight">Actual weight <span>*</span></label>
+    <div class="parcel-unit"><input id="parcel-weight" name="parcelWeight" type="number" inputmode="decimal" min="0.01" max="25" step="0.01" required value="${esc(p.weightKg)}" placeholder="e.g. 1.50"><span>kg</span></div>
+    <label class="parcel-label" for="parcel-description">Contents / description <span>*</span></label>
+    <textarea id="parcel-description" name="parcelDescription" rows="3" minlength="3" maxlength="250" required placeholder="e.g. Two shirts packed in a sealed carton">${esc(p.description)}</textarea>
+    <label class="parcel-label" for="parcel-handling">Special handling</label>
+    <select id="parcel-handling" name="parcelHandling">${Object.entries(handlingLabels).map(([key,label])=>`<option value="${key}" ${p.handling===key?'selected':''}>${esc(label)}</option>`).join('')}</select>
+    <label class="parcel-label" for="parcel-instructions">Packaging or handling notes <small>Optional</small></label>
+    <textarea id="parcel-instructions" name="parcelInstructions" rows="2" maxlength="250" placeholder="e.g. Sealed carton, do not stack">${esc(p.instructions)}</textarea>
+    <div class="parcel-photo-field"><label class="parcel-label" for="parcel-image">Parcel photo <small>Optional</small></label><p class="parcel-hint">Photograph the packed parcel for reference at handovers. Do not include IDs, private documents or address labels.</p>
+      <input id="parcel-image" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-describedby="parcel-photo-status">
+      <div id="parcel-photo-preview">${parcelPhotoPreview()}</div><p id="parcel-photo-status" class="parcel-hint" role="status">${p.photo?'Photo ready · submitted when you compare options.':'Choose a photo or use your phone camera if available.'}</p></div>
+    <p class="parcel-hint">The declared weight is for handling and verification. Pilot prices still use parcel size.</p>
+  </fieldset>`;
+}
+function parcelPhotoPreview(){
+  return isParcelPhoto(parcelDraft.photo)?`<div class="parcel-image-preview"><img src="${esc(parcelDraft.photo)}" alt="Selected parcel photo"><button type="button" class="btn secondary" data-action="remove-parcel-photo">Remove photo</button></div>`:'';
+}
+function parcelRecord(r,bookingId=null){
+  const p=r?.parcelDetails;
+  if(!p)return '';
+  const picture=isParcelPhoto(p.photo)?p.photo:(!bookingId&&p.hasPhoto&&isParcelPhoto(parcelDraft.photo)?parcelDraft.photo:null);
+  return `<section class="parcel-record" aria-label="Declared parcel details"><h3>${icon('package')} Declared parcel details</h3><dl><div><dt>Actual weight</dt><dd>${esc(p.weightKg)} kg</dd></div><div><dt>Contents</dt><dd>${esc(p.description)}</dd></div><div><dt>Handling</dt><dd>${esc(handlingLabels[p.handling]||p.handling)}</dd></div>${p.instructions?`<div><dt>Instructions</dt><dd>${esc(p.instructions)}</dd></div>`:''}</dl>${picture?`<img class="parcel-record-photo" src="${esc(picture)}" alt="Sender's packed parcel photo">`:p.hasPhoto&&bookingId&&databaseMode?btn('View parcel photo','data-action="view-parcel-photo" data-id="'+esc(bookingId)+'"','arrow','secondary'):''}</section>`;
+}
+async function compressParcelPhoto(file){
+  if(!file||file.size>15*1024*1024||!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type))throw Error('Choose a JPEG, PNG, WebP or supported iPhone photo up to 15 MB.');
+  const url=URL.createObjectURL(file);
+  try{
+    const image=new Image();image.src=url;await image.decode();
+    if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>60000000)throw Error('Choose a smaller photo.');
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    for(const size of [1000,800,640,480,360]){
+      const scale=Math.min(1,size/Math.max(image.naturalWidth,image.naturalHeight));
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      for(const quality of [0.82,0.65,0.5]){
+        const jpeg=canvas.toDataURL('image/jpeg',quality);
+        if(jpeg.length<=PARCEL_PHOTO_MAX&&isParcelPhoto(jpeg))return jpeg;
+      }
+    }
+    throw Error('Could not compress this picture. Choose a smaller one.');
+  }catch(e){throw Error(e.message==='Choose a smaller photo.'||e.message==='Could not compress this picture. Choose a smaller one.'?e.message:'This image format could not be opened. Try JPEG or PNG.');}
+  finally{URL.revokeObjectURL(url);}
+}
 function routeForm(compact=false){
   const r=selectedRoute();
   const controls=`
@@ -201,6 +253,7 @@ function routeForm(compact=false){
       <button class="swap" type="button" data-action="swap" aria-label="Swap pickup and destination">${icon('swap')}</button></div>
     <input type="hidden" name="pickupId" value="${esc(route.pickupId)}"><input type="hidden" name="dropoffId" value="${esc(route.dropoffId)}">
     <fieldset class="size-options"><legend>Parcel size</legend><div class="size-grid">${sizes.map(s=>`<label class="size-option"><input type="radio" name="parcelType" value="${s.id}" ${s.id===route.parcelType?'checked':''}><span class="size-content">${icon(s.id==='documents'?'box':'package')}<strong>${esc(s.name)}</strong>${compact?'':`<small>${esc(s.detail)}</small>`}</span></label>`).join('')}</div></fieldset>
+    ${parcelFields()}
     ${btn('Compare delivery options','type="submit"')}
   `;
   return `<form id="route-form" class="route-form ${compact?'compact':''}">${compact?`<div class="route-form-fields">${controls}</div>${routeDiagram(r,true)}`:controls}</form>`;
@@ -286,7 +339,7 @@ function steps(){
 function routeSummary(){return routeSummaryFor(quote?.route||{...selectedRoute(),parcelType:route.parcelType});}
 function flow(){
   if(!canBook())return partnerHome();
-  const headings={1:['Where are we sending it?','Choose pickup and delivery addresses, then parcel size.'],2:['Choose your delivery','Compare sample prices, options and estimated delivery times.'],3:['Review your shipment','Check the details before confirming your sample booking.']};
+  const headings={1:['Where are we sending it?','Choose addresses, then declare parcel weight, contents and handling.'],2:['Choose your delivery','Compare sample prices, options and estimated delivery times.'],3:['Review your shipment','Check the details before confirming your sample booking.']};
   const [heading,sub]=headings[step];
   return `<div class="flow-container"><div class="flow-top"><button class="back-btn" data-action="back">${icon('back')} ${step===1?'Home':'Back'}</button>${steps()}</div><section class="page-heading"><div><h1>${heading}</h1><p>${sub}</p></div></section>
   ${step===1?`<div class="flow-layout"><section class="panel"><h2>Parcel details</h2>${routeForm()}</section><aside class="flow-aside map-aside">${routeDiagram(selectedRoute())}<p>Local, within-state and interstate routes use illustrative rates. No actual distance or journey time has been calculated.</p><div class="aside-tip">${icon('shield')}<span>Nothing is sent and no payment is collected in this preview.</span></div></aside></div>`:step===2?compare():review()}</div>`;
@@ -314,10 +367,10 @@ function tracking(id){
   const b=store.get(id);
   if(!b){activeBooking=null;return activity();}
   const current=statuses.findIndex(s=>s[0]===b.status);
-  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route)}${routeDiagram(b.route,true)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':pilotMode?'Your assigned rider and hub advance this shared test shipment. Refresh to see their recorded handoffs.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${pilotMode?btn('Refresh shipment status','data-action="pilot-refresh-bookings"','arrow','secondary'):b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>${connectedOperations('all',true,id)}`;
+  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route,b.id)}${routeDiagram(b.route,true)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':pilotMode?'Your assigned rider and hub advance this shared test shipment. Refresh to see their recorded handoffs.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${pilotMode?btn('Refresh shipment status','data-action="pilot-refresh-bookings"','arrow','secondary'):b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>${connectedOperations('all',true,id)}`;
 }
-function routeSummaryFor(r){
-  return `<div class="route-summary address-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.pickup?pointLabel(r.pickup):r.origin)}</strong>${r.pickup?`<small>${esc(r.pickup.region)}</small>`:''}</div>${icon('arrow')}<div><span class="summary-label">Delivery</span><strong>${esc(r.dropoff?pointLabel(r.dropoff):r.destination)}</strong>${r.dropoff?`<small>${esc(r.dropoff.region)}</small>`:''}</div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>`;
+function routeSummaryFor(r,bookingId=null){
+  return `<div class="route-summary address-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.pickup?pointLabel(r.pickup):r.origin)}</strong>${r.pickup?`<small>${esc(r.pickup.region)}</small>`:''}</div>${icon('arrow')}<div><span class="summary-label">Delivery</span><strong>${esc(r.dropoff?pointLabel(r.dropoff):r.destination)}</strong>${r.dropoff?`<small>${esc(r.dropoff.region)}</small>`:''}</div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>${parcelRecord(r,bookingId)}`;
 }
 function explore(){
   if(store.role==='administrator')return `<section class="page-heading"><div><h1>Module registry</h1><p>Review planned services and their current preview states.</p></div></section>${adminModulesPreview()}<section class="service-section">${sectionTitle('All services')}<div class="explore-grid">${modules.map(serviceCard).join('')}</div></section>`;
@@ -365,7 +418,7 @@ function connectedOperations(mode='all',full=false,onlyId=null){
     const own=r.ownTask,events=Array.isArray(r.events)?r.events:[];
     const tasks=Array.isArray(r.tasks)?r.tasks:[];
     const action=i.ready&&!i.done?btn(i.action,own?'data-action="ops-advance" data-id="'+esc(r.id)+'" data-stage="'+esc(own.step)+'"':'data-action="ops-handoff" data-id="'+esc(r.id)+'" data-stage="'+esc(r.status)+'"','check'):'<p class="ops-wait">'+icon(i.done?'check':'clock')+esc(i.done?'Your assigned step is complete.':i.waiting)+'</p>';
-    return `<article class="ops-card"><div class="ops-card-top"><span class="ops-ref">${esc(r.tracking)}</span><span class="status-chip ${esc(r.status)}">${esc(statusText(r.status))}</span></div><h3>${esc(source)} <span aria-hidden="true">→</span> ${esc(destination)}</h3><p class="ops-route-type">${esc(route.type==='interstate'?'Interstate':route.type==='intrastate'?'Within state':'Local delivery')} · Shared test shipment</p><div class="ops-progress"><span>Journey progress</span><strong>${i.completedSteps}/${i.totalSteps} steps</strong><progress value="${i.completedSteps}" max="${i.totalSteps}" aria-label="Journey progress"></progress></div>${action}<details class="ops-details"><summary>Participant steps ${icon('chevron')}</summary><ol>${tasks.map(t=>`<li><span class="ops-task-state ${t.step===t.maxStep?'is-done':''}">${icon(t.step===t.maxStep?'check':'clock')}</span><span>${esc(i.taskNames[t.role]||t.role)}</span><strong>${t.step}/${t.maxStep}</strong></li>`).join('')}</ol>${events.length?`<h4>Recorded updates</h4><ul>${events.slice(-6).reverse().map(e=>`<li><span>${esc(i.taskNames[e.role]||e.role)} · step ${esc(e.step)}</span><small>${esc(new Date(e.at).toLocaleString())}</small></li>`).join('')}</ul>`:''}</details></article>`;
+    return `<article class="ops-card"><div class="ops-card-top"><span class="ops-ref">${esc(r.tracking)}</span><span class="status-chip ${esc(r.status)}">${esc(statusText(r.status))}</span></div><h3>${esc(source)} <span aria-hidden="true">→</span> ${esc(destination)}</h3><p class="ops-route-type">${esc(route.type==='interstate'?'Interstate':route.type==='intrastate'?'Within state':'Local delivery')} · Shared test shipment</p>${parcelRecord(route,r.id)}<div class="ops-progress"><span>Journey progress</span><strong>${i.completedSteps}/${i.totalSteps} steps</strong><progress value="${i.completedSteps}" max="${i.totalSteps}" aria-label="Journey progress"></progress></div>${action}<details class="ops-details"><summary>Participant steps ${icon('chevron')}</summary><ol>${tasks.map(t=>`<li><span class="ops-task-state ${t.step===t.maxStep?'is-done':''}">${icon(t.step===t.maxStep?'check':'clock')}</span><span>${esc(i.taskNames[t.role]||t.role)}</span><strong>${t.step}/${t.maxStep}</strong></li>`).join('')}</ol>${events.length?`<h4>Recorded updates</h4><ul>${events.slice(-6).reverse().map(e=>`<li><span>${esc(i.taskNames[e.role]||e.role)} · step ${esc(e.step)}</span><small>${esc(new Date(e.at).toLocaleString())}</small></li>`).join('')}</ul>`:''}</details></article>`;
   }).join('');
   return `<section class="ops-panel" aria-label="Connected operations"><header class="ops-heading"><div><p class="ops-kicker"><span></span> SHARED DEVELOPMENT DATA</p><h2>${esc(heading)}</h2><p>${esc(operationView(store.role).description)}</p></div>${refresh}</header>${operationsError?`<p class="ops-error" role="status">${esc(operationsError)} — refresh to retry. Shown records may be outdated.</p>`:''}${!operationsSnapshot?.enabled?`<div class="ops-empty"><strong>${operationsError?'Connection needs attention':'Coordination not enabled yet'}</strong><p>The existing logistics pilot remains available. New participant coordination appears after activation.</p></div>`:`<div class="ops-metrics"><div><strong>${views.length}</strong><span>Assigned</span></div><div><strong>${ready}</strong><span>Ready for you</span></div><div><strong>${done}</strong><span>Your steps done</span></div></div><div class="ops-toolbar"><div class="ops-filter" role="group" aria-label="Filter connected shipments">${mode==='history'?'':[['all','All'],['ready','Ready'],['complete','Done']].map(([k,label])=>`<button data-action="ops-filter" data-id="${k}" aria-pressed="${operationsFilter===k}">${label}</button>`).join('')}</div><small>${operationsSynced?'Synced '+esc(operationsSynced):'Not yet synced'}</small></div><div class="ops-list">${cards||'<div class="ops-empty"><strong>No matching shipments</strong><p>New eligible bookings appear here. Refresh after another participant makes a change.</p></div>'}</div>${!full&&selected.length>3?btn('View all connected shipments','data-view="'+(canBook()?'activity':'role-queue')+'"','arrow','secondary'):''}${canBook()&&!onlyId?btn('Create a test shipment','data-view="send" data-reset="true"','package','secondary'):''}`}</section>`;
 }
@@ -374,7 +427,7 @@ function pilotHandoffs(){
   const ids=new Set((operationsSnapshot?.items||[]).map(x=>x.id));
   const remaining=pilotAssigned.filter(x=>!ids.has(x.id));
   if(operationsSnapshot?.enabled&&!remaining.length)return '';
-  return `<section class="panel pilot-handoffs"><div class="role-panel-heading"><div><h2>${operationsSnapshot?.enabled?'Earlier pilot shipments':'Connected shipments'}</h2><p>Shared with the sender and other assigned tester.</p></div>${btn('Refresh','data-action="pilot-refresh-assigned"','','secondary')}</div>${remaining.length?remaining.map(b=>`<article class="pilot-shipment"><div><strong>${esc(b.tracking)}</strong><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></div>${routeSummaryFor(b.route)}${b.actionAllowed?btn(handoffLabel(b.status),'data-action="pilot-handoff" data-id="'+esc(b.id)+'" data-stage="'+esc(b.status)+'"'): '<p class="muted">'+(b.status==='delivered'?'Handoff complete.':'Waiting for the other tester to complete their stage.')+'</p>'}</article>`).join(''):'<p class="muted">No assigned test shipments yet. Ask the customer tester to book a parcel, then refresh this list.</p>'}</section>`;
+  return `<section class="panel pilot-handoffs"><div class="role-panel-heading"><div><h2>${operationsSnapshot?.enabled?'Earlier pilot shipments':'Connected shipments'}</h2><p>Shared with the sender and other assigned tester.</p></div>${btn('Refresh','data-action="pilot-refresh-assigned"','','secondary')}</div>${remaining.length?remaining.map(b=>`<article class="pilot-shipment"><div><strong>${esc(b.tracking)}</strong><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></div>${routeSummaryFor(b.route,b.id)}${b.actionAllowed?btn(handoffLabel(b.status),'data-action="pilot-handoff" data-id="'+esc(b.id)+'" data-stage="'+esc(b.status)+'"'): '<p class="muted">'+(b.status==='delivered'?'Handoff complete.':'Waiting for the other tester to complete their stage.')+'</p>'}</article>`).join(''):'<p class="muted">No assigned test shipments yet. Ask the customer tester to book a parcel, then refresh this list.</p>'}</section>`;
 }
 function partnerHome(){
   const p=roleDefinition(store.role);
@@ -438,7 +491,7 @@ async function switchWorkspace(desired,closeSheet=false){
   if(pilotMode)throw new Error('Sign out before using another tester portal.');
   if(!roles.some(([id])=>id===desired))return;
   if(desired!==store.role){
-    await store.setRole(desired);if(closeSheet){dialogOpener=null;dialog.close();}resetRoleWorkspace();route={...defaultLocationPair,parcelType:'small'};step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
+    await store.setRole(desired);if(closeSheet){dialogOpener=null;dialog.close();}resetRoleWorkspace();route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
     navigate('home');notify('Viewing the '+roleName()+' workspace.');
   }else{if(closeSheet){dialogOpener=null;dialog.close();}navigate('home');}
 }
@@ -580,7 +633,7 @@ async function runStoreTask(button,fn){
     const message=error.message||'Something went wrong. Try again.';
     if(databaseMode&&['session_required','forbidden'].includes(error.code)&&!entryStage){
       if(dialog.open)dialog.close();
-      demoRole=store.role;store=newStore();pilotAssigned=[];resetOperations();quote=null;activeBooking=null;bookingKey=null;demoProfile=false;
+      demoRole=store.role;store=newStore();parcelDraft=emptyParcel();pilotAssigned=[];resetOperations();quote=null;activeBooking=null;bookingKey=null;demoProfile=false;
       showEntry('pilot-login');
     }
     if(dialog.open){
@@ -597,7 +650,12 @@ async function runStoreTask(button,fn){
     if(button?.isConnected){button.disabled=false;button.removeAttribute('aria-busy');}
   }
 }
-function saveRoute(form){if(form)route={...route,...Object.fromEntries(new FormData(form))};}
+function saveRoute(form){
+  if(!form)return;
+  const data=new FormData(form);
+  route={...route,pickupId:data.get('pickupId'),dropoffId:data.get('dropoffId'),parcelType:data.get('parcelType')};
+  parcelDraft={...parcelDraft,weightKg:String(data.get('parcelWeight')||''),description:String(data.get('parcelDescription')||''),handling:String(data.get('parcelHandling')||'standard'),instructions:String(data.get('parcelInstructions')||'')};
+}
 window.addEventListener('resize',()=>requestAnimationFrame(drawRouteDiagrams));
 function updateSheetViewport(){
   const vv=window.visualViewport,field=document.activeElement;
@@ -621,6 +679,7 @@ if(window.visualViewport){
 }
 
 document.addEventListener('input',e=>{
+  if(e.target.closest('#route-form')&&e.target.id!=='parcel-image')saveRoute(e.target.closest('#route-form'));
   if(e.target.id==='device-review-notes'){deviceReview.notes(e.target.value);refreshDeviceReviewReport();return;}
   if(e.target.id!=='picker-search'||!pickerField)return;
   pickerQuery=e.target.value;
@@ -628,6 +687,14 @@ document.addEventListener('input',e=>{
   refreshPicker();
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='parcel-image'){
+    const file=e.target.files?.[0];if(!file)return;
+    runStoreTask($('#route-form button[type=submit]'),async()=>{
+      const photo=await compressParcelPhoto(file);parcelDraft.photo=photo;
+      $('#parcel-photo-preview').innerHTML=parcelPhotoPreview();$('#parcel-photo-status').textContent='Photo ready · submitted when you compare options.';announce('Parcel photo attached.');
+    });
+    e.target.value='';return;
+  }
   if(e.target.id==='device-review-type'){deviceReview.select(e.target.value);$('#device-review-fields').innerHTML=deviceReviewFields();announce('Device review: '+(e.target.selectedOptions[0]?.textContent||'not selected'));return;}
   if(e.target.dataset.reviewCheck){deviceReview.result(e.target.dataset.reviewCheck,e.target.value);refreshDeviceReviewReport();announce($('#device-review-count').textContent);return;}
   if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));
@@ -644,7 +711,7 @@ document.addEventListener('submit',e=>{
     if(new FormData(e.target).get('code')==='246810')runStoreTask(e.submitter,()=>enterWorkspace(true));
     else{codeError=true;render();$('#demo-code').focus();}
   }else if(e.target.id==='route-form'){
-    e.preventDefault();runStoreTask(e.submitter,async()=>{saveRoute(e.target);quote=await store.quote(route);quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
+    e.preventDefault();runStoreTask(e.submitter,async()=>{saveRoute(e.target);const details=validateParcelDetails({...parcelDraft,weightKg:Number(parcelDraft.weightKg)});quote=await store.quote({...route,parcelDetails:details});quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
   }else if(e.target.id==='role-search-form'){
     e.preventDefault();roleSearch=String(new FormData(e.target).get('search')||'');renderResults('#role-search-form input');
   }else if(e.target.id==='cap-search-form'){
@@ -695,7 +762,13 @@ document.addEventListener('click',e=>{
       case 'role-clear':roleQueueFilter='all';roleSearch='';renderResults('#role-search-form input');break;
       case 'role-back':{const id=roleRecordId;const previous=roleReturnView;navigate(previous,false,true);if($('[data-work-record="'+CSS.escape(id)+'"]'))focusControl('[data-work-record="'+CSS.escape(id)+'"]');break;}
       case 'role-advance':{const r=roleWorkspaceStore.advance(store.role,d.id,Number(d.stage));render();focusControl('[data-action=role-advance]');notify('Sample status: '+r.status+'. No real action occurred.');break;}
-      case 'pick-location':openLocationPicker(d.field);break;
+      case 'remove-parcel-photo':parcelDraft.photo=null;$('#parcel-photo-preview').innerHTML='';$('#parcel-photo-status').textContent='Photo removed.';focusControl('#parcel-image');break;
+      case 'view-parcel-photo':runStoreTask(b,async()=>{
+        const result=await store.parcelPhoto(d.id);
+        if(!isParcelPhoto(result?.photo))throw Error('No photo is available for this shipment.');
+        planDialog(`<header class="plan-heading"><h2 id="dialog-title">Sender’s parcel photo</h2><p id="dialog-description">Photo provided with the booking, not independent proof of contents or condition.</p></header><img class="parcel-full-photo" src="${esc(result.photo)}" alt="Sender’s packed parcel photo">${btn('Close','data-action="close-dialog"','','secondary')}`);
+      });break;
+      case 'pick-location':saveRoute($('#route-form'));openLocationPicker(d.field);break;
       case 'retry-live-map':{
         const surface=b.closest('.route-diagram,.picker-map-wrap')?.querySelector('.map-surface');
         if(!surface||surface.dataset.mapState!=='fallback')return;
@@ -723,7 +796,7 @@ document.addEventListener('click',e=>{
       case 'edit-offer':step=2;render();focusPage();break;
       case 'select-offer':selected=d.id;bookingKey='review-'+quote.id+'-'+selected;step=3;render();focusPage();break;
       case 'confirm':{runStoreTask(b,async()=>{
-        let result;try{result=await store.book(quote,selected,bookingKey);}catch(error){if(!String(error.message).includes('expired'))throw error;quoteProblem='This sample quote expired. Compare delivery options again for a fresh quote.';step=1;quote=null;selected=null;bookingKey=null;render();focusPage();announce(quoteProblem,true);return;}await loadOperations();activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();focusPage();notify('Sample booking confirmed. No payment collected.');});break;
+        let result;try{result=await store.book(quote,selected,bookingKey);}catch(error){if(!String(error.message).includes('expired'))throw error;quoteProblem='This sample quote expired. Compare delivery options again for a fresh quote.';step=1;quote=null;selected=null;bookingKey=null;render();focusPage();announce(quoteProblem,true);return;}await loadOperations();parcelDraft=emptyParcel();activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();focusPage();notify('Sample booking confirmed. No payment collected.');});break;
       }
       case 'advance':{if(pilotMode)break;runStoreTask(b,async()=>{const updated=await store.advance(activeBooking);render();focusControl('[data-action=advance]');notify('Sample tracking: '+statusText(updated.status)+'.');});break;}
       case 'activity-back':{const id=activeBooking;activeBooking=null;render();focusPage();if($('[data-booking="'+CSS.escape(id)+'"]'))focusControl('[data-booking="'+CSS.escape(id)+'"]');break;}

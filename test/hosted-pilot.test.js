@@ -1,4 +1,6 @@
 import test from 'node:test';
+const parcelFixture={"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":null};
+
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -76,7 +78,7 @@ test('real hosted Web adapter preserves secure cookies, error contract and state
     }
     assert.equal(options.headers.Authorization, 'Bearer ' + token);
     if (path.endsWith('_access')) return body.p_role === 'customer' ? json({ mode: 'database_pilot', role: 'customer' }) : json({ message: 'forbidden' }, 403);
-    if (path.endsWith('_quote')) return json({ id: 'quote', offers: [] });
+    if (path.endsWith('_quote_details')) return json({ id: 'quote', offers: [] });
     if (path.endsWith('_list')) return json([]);
     if (path.includes('/logout')) return json(null, 204);
     return json({ message: 'private detail' }, 500);
@@ -106,8 +108,8 @@ test('real hosted Web adapter preserves secure cookies, error contract and state
 
   handler = createHostedPilotHandler({ env, fetcher: transport });
   assert.equal(await store.restore(), 'customer');
-  await store.quote({ pickupId: 'abj-wuse', dropoffId: 'abj-garki', parcelType: 'small', p_role: 'administrator' });
-  assert.deepEqual(calls.at(-1).body, { p_role: 'customer', p_pickup_id: 'abj-wuse', p_dropoff_id: 'abj-garki', p_parcel_type: 'small' });
+  await store.quote({ pickupId: 'abj-wuse', dropoffId: 'abj-garki', parcelType: 'small', parcelDetails:parcelFixture, p_role: 'administrator' });
+  assert.deepEqual(calls.at(-1).body, { p_role: 'customer', p_pickup_id: 'abj-wuse', p_dropoff_id: 'abj-garki', p_parcel_type: 'small',p_details:parcelFixture });
   await store.logout();
   assert.equal(jar.size, 0);
   await assert.rejects(store.refresh(), { code: 'session_required' });
