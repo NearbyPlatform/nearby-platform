@@ -33,13 +33,13 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|shipments\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
-  return method === 'GET' && ['availability', 'session', 'bookings', 'shipments'].includes(route) ||
+  return method === 'GET' && ['availability', 'session', 'bookings', 'shipments', 'operations'].includes(route) ||
     method === 'POST' && ['login', 'logout', 'quotes', 'bookings'].includes(route) ||
-    method === 'POST' && /^shipments\//.test(route);
+    method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {

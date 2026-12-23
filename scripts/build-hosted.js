@@ -4,7 +4,7 @@ const web = new URL('apps/web/', root), out = new URL('dist/hosted/', root);
 // Only publish the runtime UI assets. No repository, schema, local API,
 // environment files or legacy demo entry points are included.
 const assets = [
-  'app.js','styles.css','logistics-contract.js','logistics-client.js',
+  'app.js','styles.css','logistics-contract.js','logistics-client.js','connected-operations.js',
   'preview-data.js','role-workspaces.js','ecosystem-plan.js','capability-samples.js',
   'location-preview.js','map-provider.js','device-review.js','icons.js',
   'courier.jpg','merchant.jpg','brand-reference.jpg',

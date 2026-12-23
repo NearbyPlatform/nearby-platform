@@ -19,6 +19,9 @@ const errors={
   provider_unavailable:[503,'No development providers are enabled.'],
   invalid_status:[400,'Select a valid tracking stage.'],
   tracking_conflict:[409,'Tracking has changed. Refresh the shipment.'],
+  invalid_operation:[400,'Select a valid coordination step.'],
+  operation_conflict:[409,'This step has changed. Refresh the connected shipment.'],
+  operation_blocked:[409,'Another participant must complete their step first. Refresh and try again.'],
   quote_capacity:[429,'Too many recent quote requests. Try again shortly.']
 };
 function isPublishable(key){
@@ -124,6 +127,15 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     if(method==='GET'&&route==='/shipments'){
       if(!['rider','outlet'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
       json(res,200,await invoke('list'));return true;
+    }
+    if(method==='GET'&&route==='/operations'){
+      json(res,200,await invoke('operations'));return true;
+    }
+    const operation=route.match(/^\/operations\/([a-fA-F0-9-]+)\/advance$/);
+    if(method==='POST'&&operation){
+      const {expectedStep}=await readJson(req);
+      if(!uuidPattern.test(operation[1])||![0,1].includes(expectedStep))fail(400,'invalid_operation',errors.invalid_operation[1]);
+      json(res,200,await invoke('operation_advance',{p_booking_id:operation[1],p_expected_step:expectedStep}));return true;
     }
     const match=route.match(/^\/shipments\/([a-fA-F0-9-]+)\/advance$/);
     if(method==='POST'&&match){

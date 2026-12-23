@@ -49,6 +49,8 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     async book(q,providerId,key){return saveBooking(await request('/bookings',{method:'POST',data:{quoteId:q.id,providerId},key}));},
     async advance(id){const record=bookings.find(b=>b.id===id);if(!record)throw new Error('Shipment not found in this session.');return saveBooking(await request('/demo/bookings/'+encodeURIComponent(id)+'/advance',{method:'POST',data:{expectedStatus:record.status}}));},
     async refresh(){bookings=await request('/bookings');return structuredClone(bookings);},
+    operations:()=>request('/operations'),
+    advanceOperation:(id,expectedStep)=>request('/operations/'+encodeURIComponent(id)+'/advance',{method:'POST',data:{expectedStep}}),
     assigned:()=>request('/shipments'),
     handoff:(id,expectedStatus)=>request('/shipments/'+encodeURIComponent(id)+'/advance',{method:'POST',data:{expectedStatus}}),
     list:()=>structuredClone(bookings),

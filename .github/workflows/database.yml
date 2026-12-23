@@ -34,3 +34,4 @@ jobs:
           for migration in supabase/migrations/*.sql; do run_sql "$migration"; done
           run_sql supabase/tests/foundation.sql
           run_sql supabase/tests/persistent-logistics.sql
+          run_sql supabase/tests/connected-operations.sql
