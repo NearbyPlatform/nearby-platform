@@ -10,7 +10,8 @@ const migration = readFileSync(new URL('supabase/migrations/20261222164100_found
 for (const table of ['profiles', 'organizations', 'memberships', 'modules', 'locations', 'providers', 'quotes', 'bookings', 'tracking_events', 'ledger_accounts', 'ledger_batches', 'ledger_entries']) {
   if (!migration.includes('alter table public.' + table + ' enable row level security')) throw new Error('Missing RLS baseline: ' + table);
 }
-console.log('JavaScript syntax and migration RLS presence checks passed (not a SQL execution test).');
+execFileSync(process.execPath, ['scripts/pilot-catalog.js'], {stdio:'inherit'});
+console.log('JavaScript syntax, catalog parity and RLS presence checks passed (actual SQL tested separately in CI).');
 
 const canonical = readFileSync(new URL('apps/web/index.html', root), 'utf8');
 const release = readFileSync(new URL('apps/web/glass-v31.html', root), 'utf8');

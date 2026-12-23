@@ -90,4 +90,11 @@ do $$begin
   begin perform public.nearby_pilot_list('rider'); raise exception 'Revoked portal still works'; exception when sqlstate 'PT403' then null; end;
 end$$;
 reset role;
+update public.portal_access set active=false where user_id='10000000-0000-4000-8000-000000000001' and role='customer';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+do $$begin
+  if (select count(*) from public.bookings)<>0 or (select count(*) from public.quotes)<>0 or (select count(*) from public.tracking_events)<>0 then raise exception 'Revoked customer direct data read'; end if;
+end$$;
+reset role;
 rollback;

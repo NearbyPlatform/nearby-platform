@@ -1,0 +1,50 @@
+name: Supabase Auth and persistence integration
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - 'apps/api/**'
+      - 'apps/web/logistics-client.js'
+      - 'scripts/supabase-local-smoke.js'
+      - '.github/workflows/supabase-local.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: supabase-local-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb
+        with:
+          version: '3.8.0'
+      - name: Initialize disposable stack
+        run: |
+          supabase init
+          if ! supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/nearby-local-start.log" 2>&1; then
+            grep -Ei "error|failed|unhealthy|fatal|denied|unsupported" "$RUNNER_TEMP/nearby-local-start.log" | tail -30 || true
+            exit 1
+          fi
+      - name: Actual local Auth and database integration
+        env:
+          NEARBY_DISPOSABLE_LOCAL: '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          supabase status -o env > "$RUNNER_TEMP/nearby-supabase.env"
+          node scripts/supabase-local-smoke.js "$RUNNER_TEMP/nearby-supabase.env"
+      - name: Stop disposable stack
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/nearby-supabase.env"
+          supabase stop --no-backup || true

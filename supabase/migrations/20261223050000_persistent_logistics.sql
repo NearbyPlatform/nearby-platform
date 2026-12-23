@@ -224,6 +224,28 @@ end $$;
 revoke all on function public.nearby_pilot_advance(text,uuid,text) from public,anon,authenticated;
 grant execute on function public.nearby_pilot_advance(text,uuid,text) to authenticated;
 
+-- Preserve baseline reads for non-pilot data, but revoke direct pilot reads
+-- when the corresponding portal is disabled. RPC checks alone are insufficient.
+create function nearby_private.can_read_pilot_request(p_id uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+  select exists(
+    select 1 from nearby_private.pilot_quote_requests r join public.portal_access a
+      on a.user_id=r.customer_id and a.role=r.portal_role and a.active
+    where r.id=p_id and r.customer_id=(select auth.uid())
+      and exists(select 1 from nearby_private.pilot_config where singleton and enabled)
+  )
+$$;
+revoke all on function nearby_private.can_read_pilot_request(uuid) from public,anon,authenticated;
+grant execute on function nearby_private.can_read_pilot_request(uuid) to authenticated;
+drop policy quotes_customer_read on public.quotes;
+create policy quotes_customer_read on public.quotes for select to authenticated using (
+  customer_id=(select auth.uid()) and (pilot_request_id is null or nearby_private.can_read_pilot_request(pilot_request_id))
+);
+drop policy bookings_customer_read on public.bookings;
+create policy bookings_customer_read on public.bookings for select to authenticated using (
+  customer_id=(select auth.uid()) and (pilot_request_id is null or nearby_private.can_read_pilot_request(pilot_request_id))
+);
+
 -- Explicit development-only provisioning. Called by a database administrator,
 -- never an exposed RPC. Existing invited Auth users are required.
 create function nearby_private.provision_pilot(p_accounts jsonb)

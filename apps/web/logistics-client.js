@@ -1,6 +1,6 @@
 // Opt-in same-origin API adapter. The offline preview never silently takes over
 // after a network failure, and the API is authoritative for quotes and bookings.
-export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/api/v1',pilot=false}={}) {
+export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/api/v1',pilot=false,database=false}={}) {
   let role='customer', bookings=[];
   async function request(path,{method='GET',data,key}={}) {
     const headers={Accept:'application/json'};
@@ -11,15 +11,15 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     try {
       const response=await fetcher(base+path,{method,headers,credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:controller.signal});
       let result;
-      try {result=await response.json();} catch {throw new Error('The demo API returned an invalid response. Try again.');}
+      try {result=await response.json();} catch {throw new Error(database?'The database API returned an invalid response. Try again.':'The demo API returned an invalid response. Try again.');}
       if(!response.ok){
-        const error=new Error(result?.error?.message||'The demo API could not complete the request.');
+        const error=new Error(result?.error?.message||(database?'The database API could not complete the request.':'The demo API could not complete the request.'));
         error.code=result?.error?.code;
         throw error;
       }
       return result;
     } catch(error) {
-      if(error.name==='AbortError'||error instanceof TypeError)throw new Error('Could not reach the demo API. Your request may have been received; retry the same action.');
+      if(error.name==='AbortError'||error instanceof TypeError)throw new Error(database?'Could not reach the database API. Your request may have been received; retry the same action.':'Could not reach the demo API. Your request may have been received; retry the same action.');
       throw error;
     } finally {clearTimeout(timer);}
   }
@@ -31,9 +31,16 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
   return {
     get role(){return role;},
     async setRole(value,accessCode) {
-      const session=await request(pilot?'/login':'/demo/session',{method:'POST',data:pilot?{role:value,accessCode}:{role:value}});
+      const session=await request(pilot?'/login':'/demo/session',{method:'POST',data:database?{role:value,email:accessCode?.email,password:accessCode?.password}:pilot?{role:value,accessCode}:{role:value}});
       role=session.role;bookings=[];
       if(pilot&&['customer','merchant'].includes(role))bookings=await request('/bookings');
+      return role;
+    },
+    async restore(){
+      if(!database)return null;
+      const session=await request('/session');if(!session.role)return null;
+      role=session.role;bookings=[];
+      if(['customer','merchant'].includes(role))bookings=await request('/bookings');
       return role;
     },
     async logout(){await request(pilot?'/logout':'/demo/logout',{method:'POST',data:{}});bookings=[];},

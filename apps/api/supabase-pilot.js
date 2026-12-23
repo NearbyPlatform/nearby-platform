@@ -1,0 +1,136 @@
+import {DomainError} from '../../packages/core/logistics.js';
+import {DEMO_ROLES} from '../../packages/core/modules.js';
+
+const fail=(status,code,message)=>{throw new DomainError(status,code,message);};
+const jwtPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const errors={
+  forbidden:[403,'This account does not have permission for that portal or action.'],
+  session_required:[401,'Your sign-in expired. Sign in again.'],
+  pilot_disabled:[503,'The development database pilot has not been enabled.'],
+  invalid_route:[400,'Select two different available sample locations and a parcel size.'],
+  invalid_booking:[400,'Select a valid quote and delivery option.'],
+  not_found:[404,'That shipment or quote is not available to this account.'],
+  idempotency_conflict:[409,'This request reference was already used for another booking.'],
+  already_booked:[409,'This quote was already booked. Refresh your shipments.'],
+  quote_expired:[409,'Quote expired. Request a new comparison.'],
+  invalid_provider:[400,'That delivery option is no longer available.'],
+  assignment_unavailable:[503,'The assigned development rider and hub must be enabled.'],
+  provider_unavailable:[503,'No development providers are enabled.'],
+  invalid_status:[400,'Select a valid tracking stage.'],
+  tracking_conflict:[409,'Tracking has changed. Refresh the shipment.'],
+  quote_capacity:[429,'Too many recent quote requests. Try again shortly.']
+};
+function isPublishable(key){
+  if(typeof key!=='string'||key.length>2048)return false;
+  if(/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))return true;
+  if(!jwtPattern.test(key))return false;
+  try{return JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString('utf8')).role==='anon';}catch{return false;}
+}
+export function validateSupabaseConfig({url,publishableKey}={}){
+  let parsed;
+  try{parsed=new URL(url);}catch{throw new Error('Set SUPABASE_URL to the dedicated development project URL.');}
+  const local=parsed.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(parsed.hostname);
+  const hosted=parsed.protocol==='https:'&&/^[a-z0-9-]+\.supabase\.co$/.test(parsed.hostname)&&!parsed.port;
+  if((!local&&!hosted)||parsed.username||parsed.password||parsed.pathname!=='/'||parsed.search||parsed.hash)throw new Error('Use a Supabase project HTTPS origin or local loopback API origin.');
+  if(!isPublishable(publishableKey))throw new Error('SUPABASE_PUBLISHABLE_KEY must be a publishable or legacy anon key, never a secret/service-role key.');
+  return {url:parsed.origin,publishableKey};
+}
+
+// Uses the individual user's Auth JWT and a low-privilege application key.
+// Every read/write is an authorized RPC; no service role or privileged DB connection.
+export function createSupabasePilot(config,secureCookies=false,fetcher=globalThis.fetch){
+  const settings=config?validateSupabaseConfig(config):null;
+  const path='/api/v1/database';
+  const cookie=(name,value,age)=>name+'='+value+'; Path='+path+'; HttpOnly; SameSite=Strict; Max-Age='+age+(secureCookies?'; Secure':'');
+  const cookies=(access='',role='',age=0)=>({'Set-Cookie':[cookie('nearby_sb_access',access,age),cookie('nearby_sb_portal',role,age)]});
+  const readCookie=(req,name)=>(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||'';
+  const session=req=>{
+    const token=readCookie(req,'nearby_sb_access'),role=readCookie(req,'nearby_sb_portal');
+    return token.length<=3500&&jwtPattern.test(token)&&Object.hasOwn(DEMO_ROLES,role)?{token,role}:null;
+  };
+  async function upstream(endpoint,{token,body,auth=false}={}){
+    let response;
+    try{
+      response=await fetcher(settings.url+endpoint,{method:'POST',headers:{apikey:settings.publishableKey,'Content-Type':'application/json',Accept:'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body??{}),redirect:'error',signal:AbortSignal.timeout(9000)});
+    }catch{fail(503,'database_unavailable','The development database is unavailable. Retry the same request.');}
+    if(response.status===204)return null;
+    let data;
+    try{data=await response.json();}catch{fail(502,'database_response','The database returned an unexpected response.');}
+    if(!response.ok){
+      if(auth){if(response.status===429)fail(429,'login_capacity','Too many sign-in attempts. Try again later.');
+        if(response.status>=500)fail(503,'database_unavailable','Sign-in is temporarily unavailable.');
+        fail(401,'invalid_login','The email or password is incorrect, or this account is not confirmed.');}
+      const known=typeof data?.message==='string'&&Object.hasOwn(errors,data.message)?errors[data.message]:null;
+      if(known)fail(known[0],data.message,known[1]);
+      if(response.status===401)fail(401,'session_required','Your sign-in expired. Sign in again.');
+      if(response.status===403)fail(403,'forbidden','This account does not have permission.');
+      if(response.status===429)fail(429,'database_capacity','Too many requests. Try again shortly.');
+      fail(502,'database_request','The database could not complete the request. Verify migrations and configuration.');
+    }
+    return data;
+  }
+  const rpc=(name,token,body)=>upstream('/rest/v1/rpc/nearby_pilot_'+name,{token,body});
+  return async function handle(req,res,pathname,json,readJson){
+    if(!pathname.startsWith(path+'/'))return false;
+    const route=pathname.slice(path.length),method=req.method;
+    if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings});return true;}
+    if(!settings)fail(503,'pilot_disabled','The development database connection is not configured.');
+    if(method==='POST'&&route==='/login'){
+      const {role,email,password}=await readJson(req);
+      if(typeof role!=='string'||!Object.hasOwn(DEMO_ROLES,role)||typeof email!=='string'||email.length>254||!email.includes('@')||typeof password!=='string'||!password||password.length>256)fail(400,'invalid_login','Enter your invited account email and password.');
+      res.setHeader('Set-Cookie',cookies()['Set-Cookie']);
+      const auth=await upstream('/auth/v1/token?grant_type=password',{auth:true,body:{email:email.trim(),password}});
+      const token=auth?.access_token,expiry=Math.min(3600,Math.floor(Number(auth?.expires_in)||0));
+      if(typeof token!=='string'||token.length>3500||!jwtPattern.test(token)||expiry<1)fail(502,'database_response','Sign-in returned an unsupported session.');
+      // Never accept role from user metadata or the URL. Check the database grant
+      // before setting any cookie. Refresh tokens are intentionally not retained.
+      let access;
+      try{access=await rpc('access',token,{p_role:role});}
+      catch(error){try{await upstream('/auth/v1/logout?scope=local',{token});}catch{}throw error;}
+      if(access?.role!==role||access?.mode!=='database_pilot')fail(403,'forbidden','This account does not have permission for that portal.');
+      json(res,201,{role,mode:'database_pilot',expiresIn:expiry},cookies(token,role,expiry));
+      return true;
+    }
+    const s=session(req);
+    if(method==='POST'&&route==='/logout'){
+      await readJson(req);
+      // Sign out just this device, and always remove the client cookies. Access
+      // JWTs already issued by Supabase remain valid until their expiry.
+      if(s)try{await upstream('/auth/v1/logout?scope=local',{token:s.token});}catch{}
+      json(res,200,{mode:'database_pilot'},cookies());return true;
+    }
+    if(method==='GET'&&route==='/session'){
+      if(!s){json(res,200,{role:null,mode:'database_pilot'},cookies());return true;}
+      try{const access=await rpc('access',s.token,{p_role:s.role});json(res,200,access);return true;}
+      catch(error){if(error.status===401||error.status===403){json(res,200,{role:null,mode:'database_pilot'},cookies());return true;}throw error;}
+    }
+    if(!s)fail(401,'session_required','Sign in to your invited account.');
+    const invoke=(name,args={})=>rpc(name,s.token,{p_role:s.role,...args});
+    if(method==='POST'&&route==='/quotes'){
+      const {pickupId,dropoffId,parcelType}=await readJson(req);
+      if(![pickupId,dropoffId,parcelType].every(x=>typeof x==='string'&&x.length<=100))fail(400,'invalid_route',errors.invalid_route[1]);
+      json(res,201,await invoke('quote',{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType}));return true;
+    }
+    if(method==='POST'&&route==='/bookings'){
+      const {quoteId,providerId}=await readJson(req),key=req.headers['idempotency-key'];
+      if(![quoteId,providerId].every(x=>typeof x==='string'&&uuidPattern.test(x))||typeof key!=='string'||! /^[A-Za-z0-9_-]{8,100}$/.test(key))fail(400,'invalid_booking',errors.invalid_booking[1]);
+      json(res,201,await invoke('book',{p_request_id:quoteId,p_provider_id:providerId,p_idempotency_key:key}));return true;
+    }
+    if(method==='GET'&&route==='/bookings'){
+      if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await invoke('list'));return true;
+    }
+    if(method==='GET'&&route==='/shipments'){
+      if(!['rider','outlet'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await invoke('list'));return true;
+    }
+    const match=route.match(/^\/shipments\/([a-fA-F0-9-]+)\/advance$/);
+    if(method==='POST'&&match){
+      const {expectedStatus}=await readJson(req);
+      if(!uuidPattern.test(match[1])||!['booked','picked_up','in_transit'].includes(expectedStatus))fail(400,'invalid_status',errors.invalid_status[1]);
+      json(res,200,await invoke('advance',{p_booking_id:match[1],p_expected_status:expectedStatus}));return true;
+    }
+    fail(404,'not_found','Database pilot endpoint not found.');
+  };
+}

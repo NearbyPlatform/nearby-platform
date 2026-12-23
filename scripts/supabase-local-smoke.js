@@ -1,0 +1,83 @@
+// Opt-in integration exercise against a fresh, disposable LOCAL Supabase stack.
+// Creates synthetic Auth users and pilot records; never targets hosted projects.
+import {readFileSync} from 'node:fs';
+import {parseEnv} from 'node:util';
+import {execFileSync} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import {once} from 'node:events';
+import assert from 'node:assert/strict';
+import {DEMO_ROLES} from '../packages/core/modules.js';
+import {makeServer} from '../apps/api/server.js';
+import {validateSupabaseConfig} from '../apps/api/supabase-pilot.js';
+import {createConnectedPreviewStore} from '../apps/web/logistics-client.js';
+
+if(process.env.NEARBY_DISPOSABLE_LOCAL!=='1')throw new Error('Set NEARBY_DISPOSABLE_LOCAL=1 only for a fresh disposable local stack.');
+const statusFile=process.argv[2];
+const status=statusFile?parseEnv(readFileSync(statusFile,'utf8')):{};
+const url=process.env.SUPABASE_URL||status.API_URL;
+const publishableKey=process.env.SUPABASE_PUBLISHABLE_KEY||status.PUBLISHABLE_KEY||status.ANON_KEY;
+const localAdminKey=process.env.SUPABASE_LOCAL_SECRET_KEY||status.SERVICE_ROLE_KEY||status.SECRET_KEY;
+const databaseUrl=process.env.SUPABASE_LOCAL_DB_URL||status.DB_URL;
+const loopback=u=>['localhost','127.0.0.1','[::1]'].includes(new URL(u).hostname);
+if(!url||!databaseUrl||!localAdminKey||!loopback(url)||!loopback(databaseUrl)||!['postgresql:','postgres:'].includes(new URL(databaseUrl).protocol))throw new Error('Only local Supabase API and PostgreSQL URLs are permitted.');
+const config=validateSupabaseConfig({url,publishableKey});
+const db=new URL(databaseUrl);
+const pgEnv={...process.env,PGHOST:db.hostname.replace(/^\[|\]$/g,''),PGPORT:db.port||'5432',PGUSER:decodeURIComponent(db.username),PGPASSWORD:decodeURIComponent(db.password),PGDATABASE:decodeURIComponent(db.pathname.slice(1)),PGSSLMODE:'disable'};
+const sql=(args)=>execFileSync('psql',['-X','-v','ON_ERROR_STOP=1',...args],{env:pgEnv,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+assert.equal(sql(['-Atc','select count(*) from nearby_private.pilot_config']).trim(),'0','Use a fresh disposable project; never replace existing pilot records.');
+// SQL layer verification against genuine Supabase roles and auth.uid().
+sql(['-f','supabase/tests/foundation.sql']);sql(['-f','supabase/tests/persistent-logistics.sql']);
+const accounts={},ids={};
+for(const role of Object.keys(DEMO_ROLES)){
+  const email='nearby-'+role.replaceAll('_','-')+'-'+randomBytes(8).toString('hex')+'@example.com';
+  const password=randomBytes(24).toString('base64url')+'A1!';
+  const result=await fetch(config.url+'/auth/v1/admin/users',{method:'POST',
+    headers:{apikey:localAdminKey,'Content-Type':'application/json',...(localAdminKey.startsWith('eyJ')?{Authorization:'Bearer '+localAdminKey}:{})},
+    body:JSON.stringify({email,password,email_confirm:true}),redirect:'error',signal:AbortSignal.timeout(10000)});
+  if(!result.ok)throw new Error('Local Auth user creation failed for '+role+' (HTTP '+result.status+').');
+  const user=await result.json();assert.match(user.id,/^[a-f0-9-]{36}$/i);
+  ids[role]=user.id;accounts[role]={email,password};
+}
+sql(['-v','accounts_json='+JSON.stringify(ids),'-f','supabase/provision/development-pilot.sql']);
+let server,base;
+async function start(){
+  server=makeServer({supabaseConfig:config});server.listen(0,'127.0.0.1');await once(server,'listening');
+  base='http://127.0.0.1:'+server.address().port+'/api/v1/database';
+}
+async function close(){if(server)await new Promise(resolve=>server.close(resolve));server=null;}
+function client(){
+  const jar=new Map();
+  const fetcher=async(url,options={})=>{
+    const response=await fetch(url,{...options,headers:{...options.headers,Cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')}});
+    for(const cookie of response.headers.getSetCookie()){const [key,value]=cookie.split(';')[0].split('=');if(value)jar.set(key,value);else jar.delete(key);}
+    return response;
+  };
+  return createConnectedPreviewStore({base,pilot:true,database:true,fetcher});
+}
+try{
+  await start();
+  for(const role of Object.keys(accounts)){
+    const tester=client();await tester.setRole(role,accounts[role]);assert.equal(tester.role,role);await tester.logout();
+  }
+  const customer=client(),rider=client(),hub=client(),merchant=client(),wrong=client();
+  await assert.rejects(wrong.setRole('administrator',accounts.customer),{code:'forbidden'});
+  await Promise.all([customer.setRole('customer',accounts.customer),rider.setRole('rider',accounts.rider),hub.setRole('outlet',accounts.outlet),merchant.setRole('merchant',accounts.merchant)]);
+  const q=await customer.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small'});
+  assert.equal(q.route.type,'local');assert.equal(q.offers[0].amount.minor,240000);
+  const [first,second]=await Promise.all([customer.book(q,q.offers[0].providerId,'local-supabase-book-1'),customer.book(q,q.offers[0].providerId,'local-supabase-book-1')]);
+  assert.equal(first.id,second.id);
+  assert.equal((await merchant.refresh()).length,0);
+  assert.equal((await rider.assigned())[0].id,first.id);assert.equal((await hub.assigned())[0].id,first.id);
+  await assert.rejects(hub.handoff(first.id,'booked'),{code:'forbidden'});
+  assert.equal((await rider.handoff(first.id,'booked')).status,'picked_up');
+  assert.equal((await hub.handoff(first.id,'picked_up')).status,'in_transit');
+  assert.equal((await rider.handoff(first.id,'in_transit')).status,'delivered');
+  assert.equal((await customer.refresh())[0].events.length,4);
+  console.log('Actual local Supabase Auth/RPC: eight portal accounts, distinct customer/rider/hub sessions, duplicate booking and handoff tests passed.');
+  await close();await start();
+  const fresh=client();await fresh.setRole('customer',accounts.customer);
+  assert.equal(fresh.get(first.id).status,'delivered');
+  assert.equal(fresh.get(first.id).events.length,4);
+  assert.equal(await fresh.restore(),'customer');await fresh.logout();
+  console.log('Persistent shipment survived API restart and re-login. No hosted project used.');
+}finally{await close();}

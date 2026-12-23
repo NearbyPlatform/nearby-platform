@@ -6,8 +6,8 @@ Basis: Nearby Master Development Roadmap v1.0 (14 Dec 2026). The separate signed
 |---|---|---|---|
 | P0 | Ownership and repository | Dedicated company repository; secure onboarding checklist; CI and reviewed source | Foundation present; settings and hosted CI verify separately |
 | P0 | Architecture and all module lifecycle states | Twelve services, shared boundaries, future dependencies, explicit demo labels | Prototype source and architecture |
-| P0 | Roles and identity | Eight role previews; server denies disallowed demo routes; separate test portal credentials and role scope; real user identity and RLS tested for development | Server-assigned local role pilot tests pass; Supabase Auth pending |
-| P0 | Data baseline | Versioned additive migration and disposable DB access-control tests; PostGIS decision | SQL prepared; DB test and apply pending |
+| P0 | Roles and identity | Eight role previews; server denies disallowed demo routes; separate test portal credentials and role scope; real user identity and RLS tested for development | Local role pilot verified; Supabase user-JWT integration and grant migration prepared; hosted Auth pending |
+| P0 | Data baseline | Versioned additive migration and disposable DB access-control tests; PostGIS decision | Additive SQL and real PostgreSQL CI; dedicated hosted project apply pending |
 | P0 | Logistics demonstration | Route/parcel choice; sample quote components and expiry; idempotent booking; tracking events; safe errors | Shared domain/HTTP, connected adapter, independent role and handoff tests pass; hosted and real-device acceptance pending |
 | P1 | Design system and responsive workspaces | Desktop/mobile view; accessible controls; review empty, error, loading states | Glass V3.1 responsive design; real-device and assistive-technology acceptance pending |
 | P1 | Admin concept | Module lifecycle, sample providers, demo operations and fee visibility | Read-only demo aggregate API and UI; real operators not connected |
@@ -20,4 +20,4 @@ Foundation acceptance requires actual test evidence, not merely code. First mont
 
 ## Test evidence
 
-Local `npm run verify` executes syntax checks, a static RLS-presence check and 52 automated tests. Database policy tests require a disposable Supabase stack and are not part of these tests. CI runs Chrome browser smoke tests for all role workspaces, sample workflows and the connected Logistics UI; confirm the current commit's GitHub Actions result. No live carrier/payment/geocoding integration, hosted connected environment or production build exists. See [pilot architecture](pilot-architecture.md).
+Local `npm run verify` executes syntax checks, a static RLS-presence check and 56 automated tests. PostgreSQL migration and policy CI executes both SQL migrations with a disposable Auth-claim shim; separate local Supabase integration CI exercises actual Auth/RPCs. Hosted project and physical phone acceptance remain pending. CI runs Chrome browser smoke tests for all role workspaces, sample workflows and the connected Logistics UI; confirm the current commit's GitHub Actions result. No live carrier/payment/geocoding integration, hosted connected environment or production build exists. See [pilot architecture](pilot-architecture.md).
