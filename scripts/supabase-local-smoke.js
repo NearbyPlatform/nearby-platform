@@ -8,6 +8,7 @@ import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {DEMO_ROLES} from '../packages/core/modules.js';
 import {makeServer} from '../apps/api/server.js';
+import {createHostedPilotHandler} from '../apps/api/hosted-pilot.js';
 import {validateSupabaseConfig} from '../apps/api/supabase-pilot.js';
 import {createConnectedPreviewStore} from '../apps/web/logistics-client.js';
 
@@ -80,4 +81,43 @@ try{
   assert.equal(fresh.get(first.id).events.length,4);
   assert.equal(await fresh.restore(),'customer');await fresh.logout();
   console.log('Persistent shipment survived API restart and re-login. No hosted project used.');
+  // Run the actual hosted Web Request adapter against the same real local stack.
+  // Only the test transport maps the synthetic HTTPS origin to loopback; the
+  // production handler itself rejects loopback upstream configuration.
+  const origin='https://nearby-test.example.invalid', upstream='https://local-test.supabase.co';
+  const hostedBase=origin+'/api/v1/database';
+  const startHosted=()=>createHostedPilotHandler({
+    env:{NEARBY_HOSTED_ENABLE:'true',NEARBY_HOSTED_ORIGIN:origin,SUPABASE_URL:upstream,SUPABASE_PUBLISHABLE_KEY:publishableKey},
+    fetcher:(target,options)=>{
+      assert.ok(target.startsWith(upstream+'/'));
+      return fetch(config.url+target.slice(upstream.length),options);
+    }
+  });
+  let handler=startHosted();
+  function hostedClient(){
+    const jar=new Map();
+    const fetcher=async(target,options={})=>{
+      const response=await handler(new Request(target,{...options,headers:{...options.headers,
+        ...(options.method==='POST'?{Origin:origin}:{}),Cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')}}));
+      for(const cookie of response.headers.getSetCookie()){
+        assert.ok(cookie.includes('Secure')&&cookie.includes('HttpOnly')&&cookie.includes('SameSite=Strict'));
+        const [key,value]=cookie.split(';')[0].split('=');if(value)jar.set(key,value);else jar.delete(key);
+      }
+      return response;
+    };
+    return createConnectedPreviewStore({base:hostedBase,pilot:true,database:true,fetcher});
+  }
+  const hostedCustomer=hostedClient(), hostedRider=hostedClient(), hostedHub=hostedClient();
+  await Promise.all([hostedCustomer.setRole('customer',accounts.customer),hostedRider.setRole('rider',accounts.rider),hostedHub.setRole('outlet',accounts.outlet)]);
+  assert.equal(hostedCustomer.get(first.id).status,'delivered');
+  await assert.rejects(hostedClient().setRole('administrator',accounts.customer),{code:'forbidden'});
+  const interstate=await hostedCustomer.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small'});
+  const hostedBooking=await hostedCustomer.book(interstate,interstate.offers[0].providerId,'hosted-supabase-book-1');
+  handler=startHosted();
+  assert.equal(await hostedRider.restore(),'rider');
+  assert.ok((await hostedHub.assigned()).some(x=>x.id===hostedBooking.id));
+  await assert.rejects(hostedHub.handoff(hostedBooking.id,'booked'),{code:'forbidden'});
+  await hostedRider.handoff(hostedBooking.id,'booked');await hostedHub.handoff(hostedBooking.id,'picked_up');await hostedRider.handoff(hostedBooking.id,'in_transit');
+  assert.equal((await hostedCustomer.refresh()).find(x=>x.id===hostedBooking.id).status,'delivered');
+  console.log('Hosted Web adapter with actual local Supabase: isolated cookies, wrong-role denial, interstate booking, cross-instance handoff and customer refresh passed.');
 }finally{await close();}

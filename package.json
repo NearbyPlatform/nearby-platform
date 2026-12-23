@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "start": "node apps/api/server.js",
@@ -16,6 +16,7 @@
     "pilot:local": "node scripts/pilot-local.js",
     "pilot:database": "node --env-file-if-exists=.env apps/api/server.js",
     "test:supabase:local": "node scripts/supabase-local-smoke.js",
-    "check:catalog": "node scripts/pilot-catalog.js"
+    "check:catalog": "node scripts/pilot-catalog.js",
+    "build:hosted": "node scripts/build-hosted.js"
   }
 }

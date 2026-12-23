@@ -7,7 +7,7 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     if(data!==undefined)headers['Content-Type']='application/json';
     if(key)headers['Idempotency-Key']=key;
     const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),12000);
+    const timer=setTimeout(()=>controller.abort(),database?28000:12000);
     try {
       const response=await fetcher(base+path,{method,headers,credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:controller.signal});
       let result;

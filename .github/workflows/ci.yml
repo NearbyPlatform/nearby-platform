@@ -24,6 +24,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run verify
+      - run: npm run build:hosted
       - run: npm run preview:export
       - run: npm run test:browser
       - name: Retain design review outputs
