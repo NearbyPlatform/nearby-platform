@@ -472,6 +472,33 @@ try{
     assert.ok(await exec('return [...document.querySelectorAll(".role-metric")].every(b=>b.getBoundingClientRect().height>=44)'));
     await click('#mobile-nav [data-view="role-queue"]');await assertNoOverflow('Glass V3 phone queue '+role);
   }
+  // The second mode uses the actual HTTP server, not a browser-only substitute.
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+  await wd('/session/'+session+'/url','POST',{url:base+'/platform-v1.html?mode=server'});
+  await visible('Platform v1 · API demo');
+  assert.equal(await exec('return document.body.dataset.platformVersion'),'platform-v1');
+  await click('[data-entry="guest"]');await visible('Good to see you.');
+  await click('#mobile-nav [data-view="send"]');await assertHeading('Where are we sending it?');
+  await click('#route-form button[type=submit]');await assertHeading('Choose your delivery');
+  await click('[data-action="select-offer"]');await assertHeading('Review your shipment');
+  await click('[data-action="confirm"]');await assertHeading('Track shipment');
+  await visible('Wuse 2, Abuja');await visible('Garki Area 11, Abuja');
+  await assertNoOverflow('390px API tracking');
+  const cookies=await wd('/session/'+session+'/cookie');
+  const cookie=cookies.find(c=>c.name==='nearby_demo');
+  assert.ok(cookie?.httpOnly,'connected demo receives HTTP-only session cookie');
+  const remoteList=async()=>await (await fetch(base+'/api/v1/bookings',{headers:{Cookie:cookie.name+'='+cookie.value}})).json();
+  const records=await remoteList();assert.equal(records.length,1);assert.equal(records[0].route.type,'local');
+  for(let i=0;i<3;i++){
+    await click('[data-action="advance"]');
+    const expected=['picked_up','in_transit','delivered'][i];
+    await waitFor(async()=> (await remoteList())[0].status===expected&&await exec('return !document.querySelector("#workspace").hasAttribute("aria-busy")'),'API tracking '+expected);
+  }
+  await visible('Sample delivery complete');await shot('nearby-connected-tracking');
+  await click('#mobile-nav [data-view="account"]');await visible('API-connected logistics demo');
+  await selectRole('rider','mobile');await visible('Rider workspace');
+  assert.equal((await fetch(base+'/api/v1/bookings',{headers:{Cookie:cookie.name+'='+cookie.value}})).status,401,'role switch invalidates old session');
+  console.log('Connected pilot: real cookie-scoped API quote, booking, tracking and workspace isolation passed.');
   console.log('Glass V3.1 checks passed: device review drafts and report, landscape navigation, narrow sheets,  unique versioned entry, frosted mobile dock, full-width bottom sheets, all eight roles at compact phone size.');
   console.log('Capability sample checks passed: all 42 dedicated sample workspaces, record drill-down, sample review, local state, search, empty state, reset, cancellation and compact reflow.');
   console.log('Roadmap coverage checks passed: all twelve service concepts and all eight role-specific capability groups, including sample workflow links and planned-state labels.');

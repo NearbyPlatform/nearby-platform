@@ -8,6 +8,9 @@ import { createLogisticsStore, DomainError, PROVIDERS } from '../../packages/cor
 const web = new URL('../web/', import.meta.url);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/platform-v1.html', ['platform-v1.html', 'text/html; charset=utf-8']],
+  ['/logistics-contract.js', ['logistics-contract.js', 'text/javascript; charset=utf-8']],
+  ['/logistics-client.js', ['logistics-client.js', 'text/javascript; charset=utf-8']],
   ['/glass-v31.html', ['glass-v31.html', 'text/html; charset=utf-8']],
   ['/device-review.js', ['device-review.js', 'text/javascript; charset=utf-8']],
   ['/glass-v3.html', ['glass-v3.html', 'text/html; charset=utf-8']],
@@ -109,7 +112,7 @@ export function makeServer({ logistics = createLogisticsStore(), secureCookies =
       }
       const advance = pathname.match(/^\/api\/v1\/demo\/bookings\/([a-zA-Z0-9-]+)\/advance$/);
       if (method === 'POST' && advance) {
-        const s = requirePermission(req, 'booking:read'); await readJson(req); return json(res, 200, logistics.advance(s.id, advance[1]));
+        const s = requirePermission(req, 'booking:read'); const { expectedStatus } = await readJson(req); return json(res, 200, logistics.advance(s.id, advance[1], expectedStatus));
       }
       if (method === 'GET' && pathname === '/api/v1/admin/summary') {
         requirePermission(req, 'admin:view'); return json(res, 200, { ...logistics.summary(), modules: MODULES, providers: PROVIDERS.map(({ id, name, service }) => ({ id, name, service, status: 'sample_only' })) });

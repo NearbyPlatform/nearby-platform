@@ -12,7 +12,7 @@ npm run verify
 npm start
 ```
 
-Open http://127.0.0.1:3000 in a browser, or use the [public Glass V3.1 design preview](https://nearbyplatform.github.io/nearby-platform/apps/web/glass-v31.html). Start with the welcome and sample-account flow, or choose Explore the demo. No personal details are collected; verification uses the displayed demo code. The UI-first design review uses local synthetic fixtures independent of the HTTP API and Supabase. Explore the home, route, comparison, review, confirmation, tracking, service and account screens. Choose one of eight workspaces in Account. Merchant, rider, vehicle owner, outlet, carrier, transport partner and administrator have their own synthetic queues, record details, filters and ordered sample actions. Changing roles or refreshing clears local sample data. Existing API/domain tests remain in place for the next integration milestone. Run npm run preview:export to create a self-contained offline HTML review in dist/.
+Open the [public Platform Preview v1](https://nearbyplatform.github.io/nearby-platform/apps/web/platform-v1.html) (Glass V3.1), or run the same UI locally at http://127.0.0.1:3000/platform-v1.html?mode=server to exercise real HTTP Logistics quote, booking and tracking requests. With no mode parameter, the public/static design preview runs the same shared domain rules entirely in the browser. Start with the welcome/sample account flow or Explore the demo. All identities, providers and addresses are synthetic. The seven partner/administrative workspaces expose local sample queues and capabilities, not live cross-role assignments. Role changes and refresh start new demo sessions. Run `npm run preview:export` to create the self-contained offline design review. See [one-platform pilot architecture](docs/pilot-architecture.md) for the environment ladder, integration requirements and release gates.
 
 **Demo only:** no real providers, users, payments, personal addresses, routes or delivery operations. This is not a public commercial product or secure authentication system. A non-loopback bind requires explicit ALLOW_PUBLIC_DEMO=true; HTTPS behind a correctly configured proxy requires SECURE_COOKIES=true. Do not deploy the API publicly until hosting restrictions and abuse controls are reviewed. GitHub Pages serves only the static design preview.
 
@@ -22,7 +22,7 @@ Open http://127.0.0.1:3000 in a browser, or use the [public Glass V3.1 design pr
 |---|---|
 | apps/api | Versioned modular Node HTTP demo API |
 | apps/web | Responsive web preview and shared design tokens |
-| packages/core | Module registry, role checks, quotes, booking, tracking and money rules |
+| packages/core | Module registry, role checks and shared domain facade; canonical browser-safe logistics rules in apps/web/logistics-contract.js |
 | supabase/migrations | Proposed additive PostgreSQL data and RLS baseline |
 | supabase/tests | SQL access-control test for a disposable local database |
 | test | Automated domain and HTTP tests |
@@ -32,7 +32,7 @@ Open http://127.0.0.1:3000 in a browser, or use the [public Glass V3.1 design pr
 ## Status
 
 - All twelve business lines have detailed roadmap-linked service concepts, and eight role-specific dashboards expose 49 capability areas, including 42 dedicated sample record screens (84 fictional examples) and seven existing demo queues. Logistics is an internal demonstration; eleven are Coming Soon.
-- Core domain and HTTP tests and syntax checks are runnable without external accounts.
+- Core domain, HTTP and connected adapter tests are runnable without external accounts. Browser and API use the same logistics engine.
 - Supabase migration and SQL tests are prepared, not applied or executed. Live identity, persistence, tenant writes and integration adapters remain to be implemented.
 - Real payments, money movement, settlements, ledger posting and carrier integrations are not implemented. Financial data structures are draft-only.
 - Production deployment and native mobile apps are not yet built; a static responsive design preview is hosted on GitHub Pages. Flutter, Next.js and NestJS are the proposed long-term stack; the independent Node/browser preview avoids external package requirements and preserves portable domain boundaries.

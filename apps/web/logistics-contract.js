@@ -1,0 +1,118 @@
+import { buildSampleRoute } from './location-preview.js';
+
+// Shared deterministic pilot domain. No external I/O, identity, or persistent storage.
+export class DomainError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+const logisticsFail = (status, code, message) => { throw new DomainError(status, code, message); };
+const supportedCities = new Set(['Lagos','Abuja','Ibadan','Port Harcourt','Enugu','Benin City','Kano','Kaduna','Ikorodu','Gwagwalada','Ogbomoso']);
+const parcelTypes = new Set(['documents', 'small', 'medium']);
+export const PROVIDERS = Object.freeze([
+  Object.freeze({ id: 'demo-flex', name: 'Nearby Flex', icon: 'truck', service: 'Economy', base: 180000, days: '2–3 days' }),
+  Object.freeze({ id: 'demo-direct', name: 'Nearby Direct', icon: 'package', service: 'Standard', base: 290000, days: '1–2 days' }),
+  Object.freeze({ id: 'demo-priority', name: 'Nearby Priority', icon: 'bolt', service: 'Express', base: 460000, days: '1 day' })
+]);
+export const QUOTE_TTL_MS = 15 * 60 * 1000;
+export const STATUSES = Object.freeze(['booked', 'picked_up', 'in_transit', 'delivered']);
+export function validateRoute(input) {
+  if (!input || !parcelTypes.has(input.parcelType)) logisticsFail(400, 'invalid_route', 'Select pickup, destination and parcel size.');
+  if (input.pickupId !== undefined || input.dropoffId !== undefined) {
+    let resolved;
+    try { resolved = buildSampleRoute(input.pickupId, input.dropoffId); }
+    catch (error) { logisticsFail(400, 'invalid_route', error.message); }
+    return { origin: resolved.pickup.city, destination: resolved.dropoff.city, parcelType: input.parcelType, ...resolved };
+  }
+  // Legacy city-only clients are still accepted, but cannot claim street-level accuracy.
+  if (!supportedCities.has(input.origin) || !supportedCities.has(input.destination)) logisticsFail(400, 'invalid_route', 'Choose supported sample cities.');
+  const type = input.origin === input.destination ? 'local' : 'interstate';
+  return { origin: input.origin, destination: input.destination, parcelType: input.parcelType, type, label: type === 'local' ? 'Within city' : 'Interstate delivery' };
+}
+export function minorMoney(minor, currency = 'NGN') {
+  if (!Number.isSafeInteger(minor) || minor < 0 || currency !== 'NGN') logisticsFail(400, 'invalid_money', 'Expected non-negative integer kobo in NGN.');
+  return { minor, currency };
+}
+// Illustrative deterministic rates, never live carrier quotes.
+export function demoOffers(input) {
+  const route = validateRoute(input);
+  const distanceFee = route.type === 'local' ? 0 : route.type === 'intrastate' ? 90000 : 200000;
+  const parcelFee = { documents: 0, small: 60000, medium: 120000 }[route.parcelType];
+  return PROVIDERS.map((p, i) => ({
+    providerId: p.id, provider: p.name, service: p.service, icon: p.icon,
+    estimate: route.type === 'local' ? ['1–3 hours','1–2 hours','Within 1 hour'][i] : route.type === 'intrastate' ? ['Same day–next day','Same day','2–6 hours'][i] : p.days,
+    amount: minorMoney(p.base + distanceFee + parcelFee),
+    breakdown: { base: p.base, route: distanceFee, parcel: parcelFee },
+    source: 'demo', eligible: true
+  }));
+}
+export function createLogisticsStore({ now = Date.now, uuid = () => globalThis.crypto.randomUUID(), trackingRef = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)), n => n.toString(16).padStart(2, '0')).join('').toUpperCase() } = {}) {
+  const quotes = new Map(), bookings = new Map(), requests = new Map();
+  const owned = (map, owner, id) => {
+    const item = map.get(id);
+    if (!item || item.owner !== owner) logisticsFail(404, 'not_found', 'Record not found.');
+    return item;
+  };
+  const publicRecord = ({ owner, ...rest }) => structuredClone(rest);
+  function quote(owner, input) {
+    const route = validateRoute(input);
+    if (quotes.size >= 2000) {
+      for (const [id, q] of quotes) if (q.expiresAt <= now()) quotes.delete(id);
+      if (quotes.size >= 2000) logisticsFail(503, 'demo_capacity', 'Demo capacity reached; try again later.');
+    }
+    const createdAt = now();
+    const q = { id: uuid(), owner, route, offers: demoOffers(input), expiresAt: createdAt + QUOTE_TTL_MS, mode: 'demo' };
+    quotes.set(q.id, q);
+    return publicRecord(q);
+  }
+  function book(owner, { quoteId, providerId } = {}, key) {
+    if (typeof key !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(key)) logisticsFail(400, 'invalid_idempotency_key', 'An idempotency key is required.');
+    if (typeof quoteId !== 'string' || typeof providerId !== 'string') logisticsFail(400, 'invalid_booking', 'Select a quote and provider.');
+    const requestKey = JSON.stringify([owner, key]);
+    const fingerprint = JSON.stringify([quoteId, providerId]);
+    const previous = requests.get(requestKey);
+    if (previous) {
+      if (previous.fingerprint !== fingerprint) logisticsFail(409, 'idempotency_conflict', 'Idempotency key already used for another request.');
+      return publicRecord(bookings.get(previous.bookingId));
+    }
+    const q = owned(quotes, owner, quoteId);
+    if (q.expiresAt <= now()) logisticsFail(409, 'quote_expired', 'Quote expired; request a new quote.');
+    const offer = q.offers.find(o => o.providerId === providerId && o.eligible);
+    if (!offer) logisticsFail(400, 'invalid_provider', 'Provider is not available for this quote.');
+    if (bookings.size >= 1000) logisticsFail(503, 'demo_capacity', 'Demo booking capacity reached.');
+    const at = new Date(now()).toISOString();
+    const booking = {
+      id: uuid(), owner, tracking: 'DEMO-' + trackingRef(),
+      route: q.route, offer, status: 'booked', mode: 'demo', paymentStatus: 'not_collected',
+      events: [{ status: 'booked', at, source: 'demo' }], createdAt: at
+    };
+    bookings.set(booking.id, booking);
+    requests.set(requestKey, { fingerprint, bookingId: booking.id });
+    return publicRecord(booking);
+  }
+  function advance(owner, id, expectedStatus) {
+    const b = owned(bookings, owner, id);
+    if (expectedStatus !== undefined && !STATUSES.includes(expectedStatus)) logisticsFail(400, 'invalid_status', 'Unknown sample tracking status.');
+    if (expectedStatus !== undefined && b.status !== expectedStatus) {
+      if (STATUSES.indexOf(b.status) === STATUSES.indexOf(expectedStatus) + 1) return publicRecord(b);
+      logisticsFail(409, 'tracking_conflict', 'Tracking changed; refresh the shipment before trying again.');
+    }
+    const next = STATUSES[STATUSES.indexOf(b.status) + 1];
+    if (!next) logisticsFail(409, 'terminal_status', 'Sample delivery is already complete.');
+    b.status = next;
+    b.events.push({ status: next, at: new Date(now()).toISOString(), source: 'demo' });
+    return publicRecord(b);
+  }
+  return {
+    quote, book, advance,
+    get: (owner, id) => publicRecord(owned(bookings, owner, id)),
+    list: owner => [...bookings.values()].filter(b => b.owner === owner).reverse().map(publicRecord),
+    summary: () => ({
+      quotes: quotes.size, bookings: bookings.size,
+      delivered: [...bookings.values()].filter(b => b.status === 'delivered').length,
+      paymentsCollectedMinor: 0, mode: 'demo'
+    })
+  };
+}

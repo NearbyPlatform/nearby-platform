@@ -1,4 +1,5 @@
-import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js';
+import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
+import { createConnectedPreviewStore } from './logistics-client.js?v=platform-v1';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
@@ -12,7 +13,14 @@ const workspace=$('#workspace'), dialog=$('#detail-dialog'), feedback=$('#feedba
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const deviceReview=createDeviceReview();
-let store=createPreviewStore({id:makeId});
+const serverMode=location.protocol!=='file:'&&new URLSearchParams(location.search).get('mode')==='server';
+const newStore=()=>serverMode?createConnectedPreviewStore():createPreviewStore({id:makeId});
+let store=newStore(),mutationPending=false;
+if(serverMode){
+  document.body.dataset.connectionMode='server';
+  $('.environment').innerHTML='<span class="env-dot"></span> Platform v1 · API demo';
+  $('.preview-pill').innerHTML='<span></span> Platform v1 · API demo';
+}else document.body.dataset.connectionMode='offline';
 const customerNav=[['home','Home','home'],['send','Send parcel','package'],['activity','Activity','track'],['explore','Explore','grid'],['account','Account','user']];
 let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=null,filter='all',searchText='',notificationTimer;
 let quoteProblem='', announcementTimer;
@@ -61,7 +69,7 @@ function entryScreen(){
   const heroTitle=welcome?'Good things<br> are closer.':intro?'From here<br>to anywhere.':'Your next move<br>starts here.';
   return `<div class="entry-layout ${welcome?'entry-layout-welcome':'entry-layout-step'}">
     <section class="entry-content">
-      <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> Glass V3.1 · Preview</span></header>
+      <header class="entry-header">${entryBrand()}<span class="entry-preview"><span></span> ${serverMode?'Platform v1 · API demo':'Glass V3.1 · Preview'}</span></header>
       <div class="entry-main">
         ${welcome?`<div class="entry-welcome"><div class="entry-tag"><span></span> Built for everyday life in Nigeria</div><h1>Your world.<br><em>Within reach.</em></h1><p class="entry-lead">Send parcels, discover local services and keep your world moving. All from one place.</p>
           <div class="entry-features">${feature('package','Send with confidence','Compare delivery options in seconds.')}${feature('track','Stay in the know','Follow a parcel from pickup to delivery.')}${feature('grid','Discover more','A growing ecosystem of everyday services.')}</div>
@@ -79,18 +87,18 @@ function entryScreen(){
 function showEntry(stage){
   entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
-function enterWorkspace(profile){
-  demoProfile=profile;
-  store.setRole(profile?demoRole:'customer');resetRoleWorkspace();
+async function enterWorkspace(profile){
+  await store.setRole(profile?demoRole:'customer');
+  demoProfile=profile;resetRoleWorkspace();
   entryStage=null;step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
   navigate('home');
 }
-function handleEntry(action){
-  if(action==='guest'){enterWorkspace(false);return;}
+async function handleEntry(action){
+  if(action==='guest'){await enterWorkspace(false);return;}
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('auth');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;entryMode='register';showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){demoProfile=false;store=createPreviewStore({id:makeId});resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};quoteProblem='';showEntry('welcome');return;}
+  if(action==='exit'){await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};quoteProblem='';showEntry('welcome');return;}
   if(['welcome','intro','verify'].includes(action))showEntry(action);
 }
 
@@ -254,7 +262,7 @@ function activity(){
   if(activeBooking)return tracking(activeBooking);
   const all=store.list();
   const filtered=all.filter(b=>(filter==='all'||(filter==='active'&&b.status!=='delivered')||(filter==='delivered'&&b.status==='delivered'))&&[b.tracking,b.route.origin,b.route.destination,b.route.pickup?.label||'',b.route.dropoff?.label||'',b.offer.provider].some(v=>v.toLowerCase().includes(searchText.trim().toLowerCase())));
-  return `<section class="page-heading"><div><h1>Your activity</h1><p>Manage your sample shipments and track their progress.</p></div>${btn('Send a parcel','data-view="send" data-reset="true"','arrow')}</section><section class="panel activity-panel"><div class="activity-tools"><div class="tabs" role="group" aria-label="Filter shipments">${[['all','All'],['active','In progress'],['delivered','Delivered']].map(([id,label])=>`<button class="${filter===id?'chosen':''}" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</div><form class="search-form" id="search-form">${icon('search')}<input name="search" value="${esc(searchText)}" placeholder="Search by tracking ID or address" aria-label="Search shipments"><button type="submit" class="text-btn">Search</button></form></div><p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'shipment':'shipments'}</p><div class="shipments">${filtered.length?filtered.map(shipmentCard).join(''):`<div class="large-empty"><span class="service-icon green">${icon('track')}</span><h2>${all.length?'No matching shipments':'No shipments yet'}</h2><p>${all.length?'Try another filter or tracking reference.':'Book your first sample delivery and follow its journey here.'}</p>${all.length?btn('Clear filters','data-action="clear-filter"','', 'secondary'):btn('Try a sample shipment','data-action="seed-booking"','arrow')}</div>`}</div></section>`;
+  return `<section class="page-heading"><div><h1>Your activity</h1><p>Manage your sample shipments and track their progress.</p></div>${btn('Send a parcel','data-view="send" data-reset="true"','arrow')}</section><section class="panel activity-panel"><div class="activity-tools"><div class="tabs" role="group" aria-label="Filter shipments">${[['all','All'],['active','In progress'],['delivered','Delivered']].map(([id,label])=>`<button class="${filter===id?'chosen':''}" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join('')}</div><form class="search-form" id="search-form">${icon('search')}<input name="search" value="${esc(searchText)}" placeholder="Search by tracking ID or address" aria-label="Search shipments"><button type="submit" class="text-btn">Search</button></form></div><p class="results-count" id="result-count">${filtered.length} sample ${filtered.length===1?'shipment':'shipments'}</p><div class="shipments">${filtered.length?filtered.map(shipmentCard).join(''):`<div class="large-empty"><span class="service-icon green">${icon('track')}</span><h2>${all.length?'No matching shipments':'No shipments yet'}</h2><p>${all.length?'Try another filter or tracking reference.':'Book your first sample delivery and follow its journey here.'}</p>${all.length?btn('Clear filters','data-action="clear-filter"','', 'secondary'):serverMode?btn('Send a sample parcel','data-view="send" data-reset="true"','arrow'):btn('Try a sample shipment','data-action="seed-booking"','arrow')}</div>`}</div></section>`;
 }
 function tracking(id){
   const b=store.get(id);
@@ -308,7 +316,7 @@ function partnerHome(){
     <aside class="role-panel role-next"><div class="role-panel-heading"><div><h2>Next step</h2><p>Suggested sample action</p></div><span class="service-icon green">${icon(p.icon)}</span></div>
       ${next?`<div class="role-next-content"><span class="role-next-reference">${esc(next.id)}</span><h3>${esc(next.title)}</h3>${roleStatus(next)}<p>${esc(next.nextNote)}</p>${btn(next.nextAction,'data-work-record="'+esc(next.id)+'"')}</div>`:`<div class="role-next-content"><h3>No open records</h3><p>Review your completed sample work or switch workspace.</p>${btn('View history','data-view="role-history"','arrow','secondary')}</div>`}
     </aside></div>
-    <div class="role-quick-actions">${store.role==='merchant'?roleQuick('package','Send a parcel','Compare sample delivery options','send')+roleQuick('track','Track shipments','View your local sample bookings','activity')+roleQuick('clock','Order history','Review completed sample orders','role-history')+roleQuick('grid','Explore Nearby','Browse all services','explore'):roleQuick('clock',p.history,'Review completed sample records','role-history')+roleQuick('grid',store.role==='administrator'?'Module registry':'Explore Nearby','See the service catalogue and readiness','explore')+roleQuick('user','Switch workspace','Explore another sample role','account')}</div>
+    <div class="role-quick-actions">${store.role==='merchant'?roleQuick('package','Send a parcel','Compare sample delivery options','send')+roleQuick('track','Track shipments','View your sample bookings','activity')+roleQuick('clock','Order history','Review completed sample orders','role-history')+roleQuick('grid','Explore Nearby','Browse all services','explore'):roleQuick('clock',p.history,'Review completed sample records','role-history')+roleQuick('grid',store.role==='administrator'?'Module registry':'Explore Nearby','See the service catalogue and readiness','explore')+roleQuick('user','Switch workspace','Explore another sample role','account')}</div>
     ${workspaceAreas()}
     ${store.role==='administrator'?adminModulesPreview()+adminFinancePreview():''}
     <p class="role-footnote">${icon('info')} Illustrative records only. No real work, payment, verification or delivery occurs.</p>`;
@@ -349,12 +357,12 @@ function workspaceOptions(name){
 function openWorkspaceSwitcher(){
   planDialog(`<header class="plan-heading switch-heading"><h2 id="dialog-title">Switch workspace</h2><p id="dialog-description">Explore a different Nearby dashboard. Switching resets your local sample records.</p></header><div class="workspace-options-scroll"><fieldset class="roles workspace-options"><legend>Choose a workspace</legend>${workspaceOptions('dialog-role')}</fieldset></div><div class="workspace-switch-actions">${btn('Cancel','data-action="close-dialog"','','secondary')}${btn('Open workspace','data-action="apply-workspace"')}</div>`);
 }
-function switchWorkspace(desired){
+async function switchWorkspace(desired,closeSheet=false){
   if(!roles.some(([id])=>id===desired))return;
   if(desired!==store.role){
-    store.setRole(desired);resetRoleWorkspace();route={...defaultLocationPair,parcelType:'small'};step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
+    await store.setRole(desired);if(closeSheet){dialogOpener=null;dialog.close();}resetRoleWorkspace();route={...defaultLocationPair,parcelType:'small'};step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
     navigate('home');notify('Viewing the '+roleName()+' workspace.');
-  }else navigate('home');
+  }else{if(closeSheet){dialogOpener=null;dialog.close();}navigate('home');}
 }
 function deviceReviewFields(){
   const draft=deviceReview.snapshot(),summary=reviewSummary(draft.results),enabled=!!draft.device;
@@ -379,7 +387,7 @@ function copyDeviceReview(){
   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>status('Review report copied.')).catch(fallback);else fallback();
 }
 function account(){
-  return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">${demoProfile?'A':'N'}</span><div><h2>${demoProfile?'Ada · Demo account':'Guest preview'}</h2><p>${demoProfile?'Sample identity only':'Explore without creating an account'}</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${workspaceOptions('role')}</fieldset><p class="muted">Changing roles resets local sample shipments and workspace records. No information is sent to a server.</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>${demoProfile?'Your demo account':'Explore account setup'}</h2><p>${demoProfile?'This sample account is not authenticated. Sign out to return to the welcome screen.':'Preview registration and sign-in using a sample identity. No personal details are needed.'}</p>${demoProfile?btn('Sign out of demo','data-entry="exit"','arrow','secondary'):btn('Preview sign-in','data-entry="sign-in"')}<button class="text-btn" data-entry="exit">Return to welcome ${icon('arrow')}</button><button class="btn secondary device-review-launch" data-action="device-review">${icon('check')} Review this device</button><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
+  return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">${demoProfile?'A':'N'}</span><div><h2>${demoProfile?'Ada · Demo account':'Guest preview'}</h2><p>${demoProfile?'Sample identity only':'Explore without creating an account'}</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${workspaceOptions('role')}</fieldset><p class="muted">${serverMode?'Switching creates a fresh demo API session. Prior shipments are no longer accessible from this workspace.':'Changing roles resets local sample shipments and workspace records. No records are sent to a server.'}</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>${demoProfile?'Your demo account':'Explore account setup'}</h2><p>${demoProfile?'This sample account is not authenticated. Sign out to return to the welcome screen.':'Preview registration and sign-in using a sample identity. No personal details are needed.'}</p>${demoProfile?btn('Sign out of demo','data-entry="exit"','arrow','secondary'):btn('Preview sign-in','data-entry="sign-in"')}<button class="text-btn" data-entry="exit">Return to welcome ${icon('arrow')}</button><button class="btn secondary device-review-launch" data-action="device-review">${icon('check')} Review this device</button><p class="muted"><strong>Platform Preview v1</strong> · ${serverMode?'API-connected logistics demo':'Local logistics demo'}. No real services connected.</p><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
 }
 function render(){
   entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
@@ -478,6 +486,29 @@ function openCapReview(){
 function announceResults(){announce($('#result-count')?.textContent||'Results updated.');}
 function renderResults(nextFocus){render();focusControl(nextFocus);announceResults();}
 function safeDo(fn){try{fn();}catch(e){notify(e.message||'Something went wrong. Try again.',true);}}
+async function runStoreTask(button,fn){
+  if(mutationPending)return;
+  mutationPending=true;
+  const root=entryStage?entryRoot:workspace;
+  if(serverMode){
+    root.setAttribute('aria-busy','true');
+    if(button){button.disabled=true;button.setAttribute('aria-busy','true');}
+    announce('Working on your demo request.');
+  }
+  try{await fn();}
+  catch(error){
+    const message=error.message||'Something went wrong. Try again.';
+    if(dialog.open){
+      let inline=dialog.querySelector('.request-error');
+      if(!inline){inline=document.createElement('p');inline.className='request-error entry-error';inline.setAttribute('role','alert');dialog.querySelector('#dialog-content').append(inline);}
+      inline.textContent=message;
+    }
+    notify(message,true);
+  }finally{
+    mutationPending=false;root.removeAttribute('aria-busy');
+    if(button?.isConnected){button.disabled=false;button.removeAttribute('aria-busy');}
+  }
+}
 function saveRoute(form){if(form)route={...route,...Object.fromEntries(new FormData(form))};}
 window.addEventListener('resize',()=>requestAnimationFrame(drawRouteDiagrams));
 function updateSheetViewport(){
@@ -514,12 +545,13 @@ document.addEventListener('change',e=>{
   if(e.target.closest('#route-form'))saveRoute(e.target.closest('#route-form'));
 });
 document.addEventListener('submit',e=>{
+  if(mutationPending){e.preventDefault();return;}
   if(e.target.id==='demo-code-form'){
     e.preventDefault();
-    if(new FormData(e.target).get('code')==='246810')enterWorkspace(true);
+    if(new FormData(e.target).get('code')==='246810')runStoreTask(e.submitter,()=>enterWorkspace(true));
     else{codeError=true;render();$('#demo-code').focus();}
   }else if(e.target.id==='route-form'){
-    e.preventDefault();safeDo(()=>{saveRoute(e.target);quote=store.quote(route);quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
+    e.preventDefault();runStoreTask(e.submitter,async()=>{saveRoute(e.target);quote=await store.quote(route);quoteProblem='';selected=null;bookingKey=null;step=2;navigate('send');});
   }else if(e.target.id==='role-search-form'){
     e.preventDefault();roleSearch=String(new FormData(e.target).get('search')||'');renderResults('#role-search-form input');
   }else if(e.target.id==='cap-search-form'){
@@ -530,9 +562,10 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(mutationPending){e.preventDefault();return;}
   const d=b.dataset;
   if(d.pickerPoint){choosePickerPoint(d.pickerPoint);return;}
-  if(d.entry){handleEntry(d.entry);return;}
+  if(d.entry){if(['guest','exit'].includes(d.entry))runStoreTask(b,()=>handleEntry(d.entry));else handleEntry(d.entry);return;}
   if(d.view){navigate(d.view,d.reset==='true');return;}
   if(d.module){openModule(d.module);return;}
   if(d.area){openArea(d.area);return;}
@@ -548,7 +581,7 @@ document.addEventListener('click',e=>{
       case 'workspace-picker':openWorkspaceSwitcher();break;
       case 'device-review':openDeviceReview();break;
       case 'copy-device-review':copyDeviceReview();break;
-      case 'apply-workspace':{const desired=$('input[name="dialog-role"]:checked')?.value;if(!desired)return;dialogOpener=null;dialog.close();switchWorkspace(desired);break;}
+      case 'apply-workspace':{const desired=$('input[name="dialog-role"]:checked')?.value;if(!desired)return;runStoreTask(b,()=>switchWorkspace(desired,true));break;}
       case 'shipments-filter':{activeBooking=null;filter=d.id;searchText='';view='activity';render();focusPage();announceResults();break;}
       case 'role-metric':{roleQueueFilter=d.id;roleSearch='';navigate('role-queue',false,true);announceResults();break;}
       case 'cap-open':openCapability(d.id);break;
@@ -588,23 +621,24 @@ document.addEventListener('click',e=>{
       case 'edit-route':step=1;render();focusPage();break;
       case 'edit-offer':step=2;render();focusPage();break;
       case 'select-offer':selected=d.id;bookingKey='review-'+quote.id+'-'+selected;step=3;render();focusPage();break;
-      case 'confirm':{
-        let result;try{result=store.book(quote,selected,bookingKey);}catch(error){if(!String(error.message).includes('expired'))throw error;quoteProblem='This sample quote expired. Compare delivery options again for a fresh quote.';step=1;quote=null;selected=null;bookingKey=null;render();focusPage();announce(quoteProblem,true);break;}activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();focusPage();notify('Sample booking confirmed. No payment collected.');break;
+      case 'confirm':{runStoreTask(b,async()=>{
+        let result;try{result=await store.book(quote,selected,bookingKey);}catch(error){if(!String(error.message).includes('expired'))throw error;quoteProblem='This sample quote expired. Compare delivery options again for a fresh quote.';step=1;quote=null;selected=null;bookingKey=null;render();focusPage();announce(quoteProblem,true);return;}activeBooking=result.id;view='activity';quote=null;selected=null;bookingKey=null;step=1;render();focusPage();notify('Sample booking confirmed. No payment collected.');});break;
       }
-      case 'advance':{const updated=store.advance(activeBooking);render();focusControl('[data-action=advance]');notify('Sample tracking: '+statusText(updated.status)+'.');break;}
+      case 'advance':{runStoreTask(b,async()=>{const updated=await store.advance(activeBooking);render();focusControl('[data-action=advance]');notify('Sample tracking: '+statusText(updated.status)+'.');});break;}
       case 'activity-back':{const id=activeBooking;activeBooking=null;render();focusPage();if($('[data-booking="'+CSS.escape(id)+'"]'))focusControl('[data-booking="'+CSS.escape(id)+'"]');break;}
       case 'seed-booking':{
+        if(serverMode)break;
         const q=store.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small'});
         const result=store.book(q,q.offers[1].providerId,'seed-'+q.id);store.advance(result.id);store.advance(result.id);activeBooking=result.id;render();focusPage();notify('Sample shipment added.');break;
       }
       case 'clear-filter':filter='all';searchText='';renderResults('#search-form input');break;
       case 'switch-role':{
         const desired=$('input[name="role"]:checked')?.value;
-        if(desired)switchWorkspace(desired);break;
+        if(desired)runStoreTask(b,()=>switchWorkspace(desired));break;
       }
       case 'close-dialog':dialog.close();break;
       case 'plan-preview':{dialog.close();navigate(d.destination,d.destination==='send');break;}
-      case 'about':$('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon green">${icon('info')}</span><h2 id="dialog-title">Nearby design preview</h2><p id="dialog-description">All prices, providers and shipments are synthetic. This interface is deliberately independent of Supabase while we review the look and user journeys. Browser refresh clears sample state.</p>${btn('Close','data-action="close-dialog"','')}`;dialogOpener=document.activeElement;dialog.showModal();dialog.querySelector('.dialog-close').focus();break;
+      case 'about':$('#dialog-content').innerHTML=`<button class="dialog-close" data-action="close-dialog" aria-label="Close">${icon('close')}</button><span class="service-icon green">${icon('info')}</span><h2 id="dialog-title">Nearby design preview</h2><p id="dialog-description">${serverMode?'Logistics uses the same-origin demo API and temporary server memory. Partner tools remain sample workflows. No real authentication, payments, deliveries or Supabase connection.':'The public design preview runs the shared logistics rules locally. All providers, prices and shipments are synthetic. Browser refresh clears sample state.'}</p>${btn('Close','data-action="close-dialog"','')}`;dialogOpener=document.activeElement;dialog.showModal();dialog.querySelector('.dialog-close').focus();break;
       case 'copy-tracking':{
         const tracking=store.get(activeBooking)?.tracking;
         if(navigator.clipboard?.writeText)navigator.clipboard.writeText(tracking).then(()=>notify('Reference copied.')).catch(()=>notify(tracking));
@@ -618,6 +652,7 @@ let dialogOpener=null;
 // Native close events can be queued until after a fresh sheet has been opened.
 // Never clear the new sheet's picker state or opener on a stale close event.
 dialog.addEventListener('close',()=>{if(dialog.open)return;dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
-dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+dialog.addEventListener('cancel',e=>{if(mutationPending)e.preventDefault();});
+dialog.addEventListener('click',e=>{if(e.target===dialog&&!mutationPending)dialog.close();});
 $('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});
 render();
