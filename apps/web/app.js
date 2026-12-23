@@ -23,7 +23,7 @@ let databaseReady=null,realtimeEnabled=false,liveSignal=null,liveConnected=false
 const serverMode=location.protocol!=='file:'&&(params.get('mode')==='server'||pilotMode);
 const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:databaseMode?'/api/v1/database':'/api/v1/pilot',pilot:true,database:databaseMode,hosted:hostedMode}:{}):createPreviewStore({id:makeId});
 let pilotAssigned=[],operationsSnapshot=null,operationsError='',operationsSynced='',operationsFilter='all',operationsSearch='';
-let store=newStore(),mutationPending=false,autoSync=null,syncLastKey='',syncDeferred=false;
+let store=newStore(),mutationPending=false,autoSync=null,syncLastKey='',syncDeferred=false,interactionHeld=false,interactionTimer=null;
 if(serverMode){
   document.body.dataset.connectionMode=databaseMode?'database':pilotMode?'pilot':'server';
   $('.environment').innerHTML=databaseMode?'<span class="env-dot"></span> Database pilot · Development':'<span class="env-dot"></span> Platform v1 · API demo';
@@ -135,7 +135,7 @@ async function refreshConnected(){
   await loadOperations();
 }
 function syncSurfaceActive(){
-  return !entryStage&&!document.hidden&&navigator.onLine!==false&&!mutationPending&&!dialog.open&&['home','activity','role-queue','role-history','network'].includes(view)
+  return !entryStage&&!document.hidden&&navigator.onLine!==false&&!mutationPending&&!interactionHeld&&!dialog.open&&['home','activity','role-queue','role-history','network'].includes(view)
     && !document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
 }
 function syncStatusText(){return operationsError?'Connection interrupted · refresh':liveConnected?'Live connection · '+(operationsSynced||'syncing'):operationsSynced?'Auto-sync · '+operationsSynced:'Connecting…';}
@@ -157,10 +157,10 @@ function renderSyncedWorkspace(){
   if(!syncSurfaceActive()){syncDeferred=true;return;}
   const old=document.activeElement, selectors=['data-action','data-view','data-id','data-stage','data-network'];
   const attrs=old&&workspace.contains(old)?selectors.filter(a=>old.hasAttribute(a)).map(a=>'['+a+'="'+CSS.escape(old.getAttribute(a))+'"]'):[];
-  const open=[...workspace.querySelectorAll('.ops-card details[open]')].map(el=>el.closest('[data-operation-id]')?.dataset.operationId).filter(Boolean);
+  const open=[...workspace.querySelectorAll('.ops-card details[open]')].map(el=>({id:el.closest('[data-operation-id]')?.dataset.operationId,selector:el.closest('.dispatch-assessment')?'.dispatch-assessment details':'.ops-details'})).filter(x=>x.id);
   const connectionOpen=!!$('.dept-connection[open]');
   const y=window.scrollY;
-  render();for(const id of open){const details=$('[data-operation-id="'+CSS.escape(id)+'"] .ops-details');if(details)details.open=true;}
+  render();for(const item of open){const details=$('[data-operation-id="'+CSS.escape(item.id)+'"] '+item.selector);if(details)details.open=true;}
   if(connectionOpen&&$('.dept-connection'))$('.dept-connection').open=true;
   const next=attrs.length?workspace.querySelector(attrs.join('')):null;
   if(next&&!next.disabled)next.focus({preventScroll:true});
@@ -171,7 +171,7 @@ function startOperationSync(){
   autoSync?.stop();liveSignal?.stop();liveSignal=null;liveConnected=false;
   const sessionStore=store;
   autoSync=createOperationSync({
-    canRun:()=>sessionStore===store&&syncSurfaceActive(),
+    canRun:()=>{const allowed=sessionStore===store&&syncSurfaceActive();if(sessionStore===store&&!allowed&&!entryStage)syncDeferred=true;return allowed;},
     interval:()=>liveConnected?30000:12000,
     read:()=>sessionStore.syncSnapshot(),
     apply:result=>{
@@ -190,10 +190,22 @@ function startOperationSync(){
   });
   autoSync.start();
   if(hostedMode&&realtimeEnabled&&typeof EventSource==='function'){
-    liveSignal=createLiveSignal({url:'/api/v1/database/dispatch?nearby_route=sync-stream',onSignal:()=>autoSync?.hint(),onState:value=>{liveConnected=value;showSyncStatus();}});
+    liveSignal=createLiveSignal({url:'/api/v1/database/dispatch?nearby_route=sync-stream',onSignal:()=>{if(!syncSurfaceActive())syncDeferred=true;autoSync?.hint();},onState:value=>{liveConnected=value;showSyncStatus();}});
     maintainLiveSignal();
   }
 }
+// A push notification can arrive between pointerdown and click. Never
+// replace actionable DOM controls under a finger or mouse; apply a fresh
+// snapshot after the interaction instead. The server still checks every step.
+function beginInteraction(){interactionHeld=true;clearTimeout(interactionTimer);}
+function endInteraction(){
+ clearTimeout(interactionTimer);interactionTimer=setTimeout(()=>{interactionHeld=false;if(syncDeferred)autoSync?.wake();},250);
+}
+document.addEventListener('pointerdown',e=>{if(workspace.contains(e.target))beginInteraction();},true);
+document.addEventListener('pointerup',endInteraction,true);
+document.addEventListener('pointercancel',endInteraction,true);
+window.addEventListener('blur',endInteraction);
+document.addEventListener('keydown',e=>{if(workspace.contains(e.target)&&['Enter',' '].includes(e.key)){beginInteraction();endInteraction();}},true);
 document.addEventListener('focusout',()=>{if(syncDeferred)setTimeout(()=>autoSync?.wake(),0);});
 document.addEventListener('visibilitychange',()=>{maintainLiveSignal();if(!document.hidden)autoSync?.wake();});
 window.addEventListener('online',()=>{maintainLiveSignal();autoSync?.wake();});
