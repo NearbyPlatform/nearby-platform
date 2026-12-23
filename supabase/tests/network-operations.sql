@@ -183,7 +183,7 @@ end $$;
 reset role;
 set local role anon;
 do $$begin
- if has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') or has_table_privilege(current_user,'nearby_private.support_cases','SELECT') then raise exception 'Anonymous readiness access';end if;
+ if has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') or has_table_privilege(current_user,(select c.oid from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='nearby_private' and c.relname='support_cases'),'SELECT') then raise exception 'Anonymous readiness access';end if;
 end$$;
 reset role;
 rollback;
