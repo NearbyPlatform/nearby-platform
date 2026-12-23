@@ -12,9 +12,13 @@ npm run verify
 npm start
 ```
 
-Open the [public Platform Preview v1](https://nearbyplatform.github.io/nearby-platform/apps/web/platform-v1.html) (Glass V3.1), or run the same UI locally at http://127.0.0.1:3000/platform-v1.html?mode=server to exercise real HTTP Logistics quote, booking and tracking requests. With no mode parameter, the public/static design preview runs the same shared domain rules entirely in the browser. Start with the welcome/sample account flow or Explore the demo. All identities, providers and addresses are synthetic. The seven partner/administrative workspaces expose local sample queues and capabilities, not live cross-role assignments. Role changes and refresh start new demo sessions. Run `npm run preview:export` to create the self-contained offline design review. See [one-platform pilot architecture](docs/pilot-architecture.md) for the environment ladder, integration requirements and release gates.
+Open the [public Nearby preview](https://nearbyplatform.github.io/nearby-platform/apps/web/role-pilot-v1.html) (Glass V3.1), or run the same UI locally at http://127.0.0.1:3000/platform-v1.html?mode=server to exercise real HTTP Logistics quote, booking and tracking requests. With no mode parameter, the public/static design preview runs the same shared domain rules entirely in the browser. Start with the welcome/sample account flow or Explore the demo. All identities, providers and addresses are synthetic. The seven partner/administrative workspaces expose local sample queues and capabilities, not live cross-role assignments. Role changes and refresh start new demo sessions. Run `npm run preview:export` to create the self-contained offline design review. See [one-platform pilot architecture](docs/pilot-architecture.md) for the environment ladder, integration requirements and release gates.
 
 **Demo only:** no real providers, users, payments, personal addresses, routes or delivery operations. This is not a public commercial product or secure authentication system. A non-loopback bind requires explicit ALLOW_PUBLIC_DEMO=true; HTTPS behind a correctly configured proxy requires SECURE_COOKIES=true. Do not deploy the API publicly until hosting restrictions and abuse controls are reviewed. GitHub Pages serves only the static design preview.
+
+## Separate tester portals
+
+Run `npm run pilot:local` to provision eight independent synthetic tester logins. The local console provides role-specific URLs and private random access codes. The customer, rider and hub can exercise one shared server-side booking and handoff in separate browser profiles. Other role operations remain samples. Tester records are memory-only; the host is loopback-only. Do not share codes publicly or expose this exercise as a commercial hosted service. See [role pilot guide](docs/pilot-architecture.md#role-specific-sign-in-and-shared-handoff-pilot).
 
 ## Repository layout
 

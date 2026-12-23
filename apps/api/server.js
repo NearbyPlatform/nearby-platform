@@ -1,3 +1,4 @@
+import { createRolePilot } from './role-pilot.js';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -8,6 +9,7 @@ import { createLogisticsStore, DomainError, PROVIDERS } from '../../packages/cor
 const web = new URL('../web/', import.meta.url);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/role-pilot-v1.html', ['role-pilot-v1.html', 'text/html; charset=utf-8']],
   ['/platform-v1.html', ['platform-v1.html', 'text/html; charset=utf-8']],
   ['/logistics-contract.js', ['logistics-contract.js', 'text/javascript; charset=utf-8']],
   ['/logistics-client.js', ['logistics-client.js', 'text/javascript; charset=utf-8']],
@@ -28,7 +30,8 @@ const assets = new Map([
   ['/brand-reference.jpg', ['brand-reference.jpg', 'image/jpeg']]
 ]);
 const SESSION_TTL = 8 * 60 * 60 * 1000;
-export function makeServer({ logistics = createLogisticsStore(), secureCookies = false } = {}) {
+export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {} } = {}) {
+  const handleRolePilot=createRolePilot(pilotAccounts,secureCookies);
   const sessions = new Map();
   function json(res, status, data, extra = {}) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
@@ -71,6 +74,7 @@ export function makeServer({ logistics = createLogisticsStore(), secureCookies =
     try {
       const { pathname } = new URL(req.url, 'http://localhost');
       const method = req.method;
+      if(await handleRolePilot(req,res,pathname,json,readJson))return;
       if (method === 'GET' && assets.has(pathname)) {
         const [file, contentType] = assets.get(pathname);
         const body = await readFile(new URL(file, web));
