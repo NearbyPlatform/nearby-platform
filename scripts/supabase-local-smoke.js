@@ -29,7 +29,7 @@ const pgEnv={...process.env,PGHOST:db.hostname.replace(/^\[|\]$/g,''),PGPORT:db.
 const sql=(args)=>execFileSync('psql',['-X','-v','ON_ERROR_STOP=1',...args],{env:pgEnv,encoding:'utf8',stdio:['ignore','pipe','pipe']});
 assert.equal(sql(['-Atc','select count(*) from nearby_private.pilot_config']).trim(),'0','Use a fresh disposable project; never replace existing pilot records.');
 // SQL layer verification against genuine Supabase roles and auth.uid().
-sql(['-f','supabase/tests/foundation.sql']);sql(['-f','supabase/tests/persistent-logistics.sql']);sql(['-f','supabase/tests/connected-operations.sql']);
+sql(['-f','supabase/tests/foundation.sql']);sql(['-f','supabase/tests/persistent-logistics.sql']);sql(['-f','supabase/tests/connected-operations.sql']);sql(['-f','supabase/tests/network-operations.sql']);
 const accounts={},ids={};
 for(const role of Object.keys(DEMO_ROLES)){
   const email='nearby-'+role.replaceAll('_','-')+'-'+randomBytes(8).toString('hex')+'@example.com';
@@ -122,4 +122,33 @@ try{
   await hostedRider.handoff(hostedBooking.id,'booked');await hostedHub.handoff(hostedBooking.id,'picked_up');await hostedRider.handoff(hostedBooking.id,'in_transit');
   assert.equal((await hostedCustomer.refresh()).find(x=>x.id===hostedBooking.id).status,'delivered');
   console.log('Hosted Web adapter with actual local Supabase: isolated cookies, wrong-role denial, interstate booking, cross-instance handoff and customer refresh passed.');
+  // Enable only this disposable stack; exercise the new operational network.
+  sql(['-Atc',"select nearby_private.provision_connected_operations('"+JSON.stringify(Object.fromEntries(['owner','carrier','transport_partner','administrator'].map(r=>[r,ids[r]])))+"'::jsonb); update nearby_private.connected_config set enroll_new=true; update nearby_private.network_config set enabled=true;"]);
+  const network={};
+  for(const role of Object.keys(accounts)){network[role]=hostedClient();await network[role].setRole(role,accounts[role]);}
+  const {customer:sender,merchant:unrelated,rider:driver,owner:fleet,outlet:gate,carrier:dispatcher,transport_partner:line,administrator:admin}=network;
+  const act=(r,action,id,data={})=>r.networkAction(action,id,data);
+  const record=async(r,id)=>(await r.operations()).items.find(x=>x.id===id);
+  await act(driver,'rider_availability',null,{areaId:'abj-wuse',available:true});
+  await act(fleet,'register_vehicle',null,{label:'Local integration test van',kind:'van',areaId:'abj-wuse',capacityKg:2});
+  const qt=await sender.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',parcelDetails:parcelFixture,stops:{pickup:{address:'Synthetic test pickup',lng:7.487,lat:9.081},dropoff:{address:'Synthetic test destination',lng:3.352,lat:6.602}}});
+  const booked=await sender.book(qt,qt.offers[0].providerId,'network-hosted-integration');
+  const id=booked.id;const senderRecord=await record(sender,id),pin=senderRecord.network.pin;
+  assert.match(pin,/^[0-9]{6}$/);assert.equal(await record(unrelated,id),undefined);assert.equal((await record(driver,id)).network.pin,null);
+  await sender.advanceOperation(id,0);await dispatcher.advanceOperation(id,0);await act(dispatcher,'allocate',id);
+  await fleet.advanceOperation(id,0);await line.advanceOperation(id,0);await driver.handoff(id,'booked');
+  await act(driver,'location',id,{lng:7.487,lat:9.081,source:'test_pin'});
+  assert.equal((await sender.syncSnapshot()).operations.items.find(r=>r.id===id).network.location.source,'test_pin');
+  await assert.rejects(gate.handoff(id,'picked_up'),{code:'network_gate'});
+  await act(gate,'hub_receive',id,{tracking:booked.tracking});await act(gate,'hub_release',id);await line.advanceOperation(id,1);
+  assert.equal((await act(driver,'deliver',id,{pin:pin==='000000'?'111111':'000000'})).accepted,false);
+  assert.equal((await act(driver,'deliver',id,{pin})).accepted,true);
+  await admin.advanceOperation(id,0);await act(admin,'settle',id);
+  const finished=await record(admin,id);assert.equal(finished.status,'delivered');assert.ok(finished.network.settledAt);assert.equal(finished.network.financial.collected,false);
+  assert.equal(finished.network.financial.shares.reduce((sum,x)=>sum+x.amountMinor,0),finished.network.financial.amountMinor);
+  assert.equal(finished.network.location,null);assert.equal((await fleet.operations()).fleet[0].reservedKg,0);
+  const alerts=(await sender.operations()).notifications;await act(sender,'read_notifications',null,{ids:alerts.map(n=>n.id)});
+  assert.ok((await sender.operations()).notifications.every(n=>n.read));
+  for(const r of Object.values(network))await r.logout();
+  console.log('Enhanced actual Supabase + hosted adapter: all eight accounts, scoped sync, vehicle reservation, exact declared pins, custody scan/release, location, private PIN, notifications and reconciled simulated ledger passed.');
 }finally{await close();}

@@ -160,3 +160,27 @@ test('coordination routes bind the authorized portal and reject unsafe or stale 
   assert.equal(blocked.status,409);assert.equal((await blocked.json()).error.code,'operation_blocked');
   assert.equal((await h(request('operations/'+id+'/advance',{headers}))).status,404);
 });
+
+test('network routes use the authenticated role, cap upstream fields, and reject cross-role operations',async()=>{
+ const calls=[],id='10000000-0000-4000-8000-000000000001';
+ const h=createHostedPilotHandler({env,fetcher:async(url,options)=>{
+   const body=JSON.parse(options.body);calls.push(body);
+   if(url.endsWith('_network'))return json({enabled:true,items:[],networkEnabled:true,shipments:[]});
+   if(url.endsWith('_network_action'))return json({ok:true});
+   if(url.endsWith('_quote_network'))return json({id:'quote'});
+   throw Error('unexpected');
+ }});
+ const hdr=role=>({Cookie:'nearby_sb_access='+token+'; nearby_sb_portal='+role});
+ assert.equal((await h(request('network'))).status,401);
+ assert.equal((await h(request('network',{headers:hdr('owner')}))).status,200);
+ assert.deepEqual(calls.at(-1),{p_role:'owner'});
+ assert.equal((await h(request('network-action',{headers:hdr('customer'),method:'POST',body:{action:'settle',bookingId:id}}))).status,403);
+ assert.equal((await h(request('network-action',{headers:hdr('carrier'),method:'POST',body:{action:'allocate',bookingId:id,p_role:'administrator',data:{}}}))).status,200);
+ assert.deepEqual(calls.at(-1),{p_role:'carrier',p_action:'allocate',p_booking_id:id,p_data:{}});
+ assert.equal((await h(request('network-action',{headers:hdr('carrier'),method:'POST',body:{action:'allocate',bookingId:'bad'}}))).status,400);
+ assert.equal((await h(request('network-action',{headers:hdr('owner'),method:'POST',body:{action:'register_vehicle',bookingId:id}}))).status,400);
+ const stops={pickup:{address:'Test A',lng:7.48,lat:9.08},dropoff:{address:'Test B',lng:7.49,lat:9.09}};
+ const body={pickupId:'abj-wuse',dropoffId:'abj-wuse',parcelType:'small',parcelDetails:parcelFixture,stops};
+ assert.equal((await h(request('quotes',{headers:hdr('customer'),method:'POST',body}))).status,201);
+ assert.deepEqual(calls.at(-1).p_stops,stops);
+});

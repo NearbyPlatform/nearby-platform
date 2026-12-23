@@ -25,6 +25,17 @@ const errors={
   invalid_operation:[400,'Select a valid coordination step.'],
   operation_conflict:[409,'This step has changed. Refresh the connected shipment.'],
   operation_blocked:[409,'Another participant must complete their step first. Refresh and try again.'],
+  network_unavailable:[503,'Enhanced network operations are not enabled yet.'],
+  network_gate:[409,'Complete the required allocation, custody release or delivery verification first.'],
+  invalid_network:[400,'Enter valid network operation details.'],
+  invalid_stops:[400,'Choose distinct pins within 25 km of each selected service area and enter test addresses.'],
+  vehicle_unavailable:[409,'No available vehicle in the pickup region has enough unreserved capacity.'],
+  rider_unavailable:[409,'The assigned pilot rider must confirm availability in the pickup region.'],
+  vehicle_conflict:[409,'A vehicle with this name already has different details.'],
+  vehicle_reserved:[409,'This vehicle has active reserved parcels. Complete those journeys before taking it offline.'],
+  network_capacity:[429,'The pilot fleet registration limit has been reached.'],
+  invalid_scan:[400,'The scanned or entered reference does not match this shipment.'],
+  invalid_pin:[400,'Enter the six-digit delivery PIN.'],
   quote_capacity:[429,'Too many recent quote requests. Try again shortly.']
 };
 function isPublishable(key){
@@ -67,6 +78,7 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       if(auth){if(response.status===429)fail(429,'login_capacity','Too many sign-in attempts. Try again later.');
         if(response.status>=500)fail(503,'database_unavailable','Sign-in is temporarily unavailable.');
         fail(401,'invalid_login','The email or password is incorrect, or this account is not confirmed.');}
+      if(data?.code==='PGRST202'&&endpoint.includes('/nearby_pilot_network'))fail(503,'network_unavailable',errors.network_unavailable[1]);
       const known=typeof data?.message==='string'&&Object.hasOwn(errors,data.message)?errors[data.message]:null;
       if(known)fail(known[0],data.message,known[1]);
       if(response.status===401)fail(401,'session_required','Your sign-in expired. Sign in again.');
@@ -114,10 +126,15 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     if(!s)fail(401,'session_required','Sign in to your invited account.');
     const invoke=(name,args={})=>rpc(name,s.token,{p_role:s.role,...args});
     if(method==='POST'&&route==='/quotes'){
-      const {pickupId,dropoffId,parcelType,parcelDetails}=await readJson(req);
+      const {pickupId,dropoffId,parcelType,parcelDetails,stops}=await readJson(req);
       if(![pickupId,dropoffId,parcelType].every(x=>typeof x==='string'&&x.length<=100))fail(400,'invalid_route',errors.invalid_route[1]);
       const {hasPhoto,...details}=validateParcelDetails(parcelDetails);
-      json(res,201,await invoke('quote_details',{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType,p_details:details}));return true;
+      const args={p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType,p_details:details};
+      if(stops!==undefined&&stops!==null){
+        if(!stops||typeof stops!=='object'||Array.isArray(stops)||!['pickup','dropoff'].every(k=>typeof stops[k]?.address==='string'&&stops[k].address.length<=160&&Number.isFinite(stops[k].lng)&&Number.isFinite(stops[k].lat)))fail(400,'invalid_stops',errors.invalid_stops[1]);
+        json(res,201,await invoke('quote_network',{...args,p_stops:{pickup:stops.pickup,dropoff:stops.dropoff}}));return true;
+      }
+      json(res,201,await invoke('quote_details',args));return true;
     }
     if(method==='POST'&&route==='/bookings'){
       const {quoteId,providerId}=await readJson(req),key=req.headers['idempotency-key'];
@@ -131,6 +148,20 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     if(method==='GET'&&route==='/shipments'){
       if(!['rider','outlet'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
       json(res,200,await invoke('list'));return true;
+    }
+    if(method==='GET'&&route==='/network'){json(res,200,await invoke('network'));return true;}
+    if(method==='POST'&&route==='/network-action'){
+      const {action,bookingId=null,data={}}=await readJson(req);
+      const roles={
+        register_vehicle:['owner'],vehicle_availability:['owner'],rider_availability:['rider'],allocate:['carrier'],
+        hub_receive:['outlet'],hub_release:['outlet'],deliver:['rider'],proof_photo:['customer','merchant','rider','administrator'],
+        location:['rider'],stop_location:['rider'],settle:['administrator'],read_notifications:Object.keys(DEMO_ROLES)
+      };
+      if(typeof action!=='string'||!Object.hasOwn(roles,action)||!data||typeof data!=='object'||Array.isArray(data))fail(400,'invalid_network',errors.invalid_network[1]);
+      if(!roles[action].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      const global=['register_vehicle','vehicle_availability','rider_availability','read_notifications'].includes(action);
+      if(global?bookingId!==null:typeof bookingId!=='string'||!uuidPattern.test(bookingId))fail(400,'invalid_network',errors.invalid_network[1]);
+      json(res,200,await invoke('network_action',{p_action:action,p_booking_id:bookingId,p_data:data}));return true;
     }
     if(method==='GET'&&route==='/operations'){
       json(res,200,await invoke('operations'));return true;

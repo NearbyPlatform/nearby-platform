@@ -64,7 +64,7 @@ export function loadMapLibrePreview(){
 }
 // Renderer adapter: later providers can implement the same update/resize/dispose
 // contract. Quote/booking data and location classification never depend on it.
-export function createMapLibreRenderer(library,host,{onReady,onFailure,choosePoint}){
+export function createMapLibreRenderer(library,host,{onReady,onFailure,choosePoint,chooseCoordinate,connectRoute=false}){
   let map,markers=[],disposed=false,scene=[],previousBounds='',loaded=false;
   function removeMarkers(){for(const marker of markers)marker.remove();markers=[];}
   function update(next){
@@ -75,14 +75,21 @@ export function createMapLibreRenderer(library,host,{onReady,onFailure,choosePoi
       const el=document.createElement(choosePoint?'button':'span');
       el.className='nearby-map-marker '+entry.tone;
       el.textContent=entry.number;
-      el.title=entry.label+' · approximate example';
+      el.title=entry.label+(entry.precise?' · declared pin':' · approximate example');
       if(choosePoint){
         el.type='button';el.disabled=entry.disabled;el.setAttribute('aria-label',entry.label+' · approximate example');
         el.addEventListener('click',e=>{e.stopPropagation();if(!entry.disabled)choosePoint(entry.id);});
       }else el.setAttribute('aria-hidden','true');
       markers.push(new library.Marker({element:el,anchor:'center'}).setLngLat(entry.coordinates).addTo(map));
     }
-    const boundsKey=scene.map(p=>p.id).join('|');
+    const endpoints=scene.filter(p=>['A','B'].includes(p.number));
+    if(connectRoute&&endpoints.length===2&&typeof map.addSource==='function'){
+      const data={type:'Feature',properties:{},geometry:{type:'LineString',coordinates:endpoints.map(p=>p.coordinates)}};
+      const source=map.getSource?.('nearby-line');if(source)source.setData(data);else{
+        map.addSource('nearby-line',{type:'geojson',data});map.addLayer({id:'nearby-line',type:'line',source:'nearby-line',paint:{'line-color':'#14524b','line-width':3,'line-dasharray':[2,2]}});
+      }
+    }
+    const boundsKey=scene.map(p=>p.id+':'+p.coordinates.join(',')).join('|');
     if(boundsKey!==previousBounds){
       previousBounds=boundsKey;
       if(scene.length===0)map.jumpTo({center:[8,9.2],zoom:5});
@@ -96,6 +103,7 @@ export function createMapLibreRenderer(library,host,{onReady,onFailure,choosePoi
   try{
     map=new library.Map({container:host,style:prototypeMapConfig.style,center:[8,9.2],zoom:5,attributionControl:true,scrollZoom:false,dragRotate:false,pitchWithRotate:false,cooperativeGestures:true});
     if(typeof library.NavigationControl==='function')map.addControl(new library.NavigationControl({showCompass:false}),'top-right');
+    if(chooseCoordinate)map.on('click',event=>{if(event.lngLat)chooseCoordinate({lng:event.lngLat.lng,lat:event.lngLat.lat});});
     map.on('load',()=>{if(disposed)return;loaded=true;try{map.resize();update(scene);onReady();}catch(e){onFailure(e);}});
     map.on('error',event=>{if(!loaded&&!disposed)onFailure(event.error||Error('Public map tiles unavailable'));});
   }catch(e){onFailure(e);}
@@ -116,7 +124,7 @@ function setMapState(surface,state){
   surface.classList.toggle('map-live',state==='live');
   surface.setAttribute('aria-busy',String(state==='loading'||state==='pending'));
   if(placeholder)placeholder.textContent=states[state][0];
-  if(status)status.textContent=states[state][1];
+  if(status)status.textContent=state==='live'&&surface.dataset.precise==='true'?'MapLibre · declared pins and straight-line connection, not a road route.':states[state][1];
   if(retry)retry.hidden=state!=='fallback';
   if(host){
     if(state==='live'){host.removeAttribute('inert');host.setAttribute('aria-hidden','false');}
@@ -130,7 +138,7 @@ export function ensureInteractiveMap(surface,scene,opts={}){
   if(existing){existing.scene=scene;existing.renderer?.update(scene);existing.renderer?.resize();return;}
   if(surface.dataset.mapState!=='fallback')mountInteractiveMap(surface,scene,opts);
 }
-export function mountInteractiveMap(surface,scene,{choosePoint=null}={}){
+export function mountInteractiveMap(surface,scene,{choosePoint=null,chooseCoordinate=null,connectRoute=false}={}){
   const existing=mapSessions.get(surface);
   if(existing){existing.scene=scene;existing.renderer?.update(scene);return;}
   const host=surface.querySelector('.interactive-map-host');
@@ -146,7 +154,7 @@ export function mountInteractiveMap(surface,scene,{choosePoint=null}={}){
   loadMapLibrePreview().then(library=>{
     if(!s.active||!surface.isConnected)return;
     s.renderer=createMapLibreRenderer(library,host,{
-      choosePoint,onReady(){
+      choosePoint,chooseCoordinate,connectRoute,onReady(){
         if(!s.active||!surface.isConnected)return;
         clearTimeout(s.timer);setMapState(surface,'live');s.renderer?.resize();
       },onFailure:fallback

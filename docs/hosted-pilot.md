@@ -63,3 +63,18 @@ The connected homepage now puts the authenticated portal's own work first and ke
 All stages and metrics come from the existing scoped operations response. Ready actions are derived only from server-authorized action flags, sorted first; old records without declared weight are counted separately. Each queue supports stage filters, search by shipment reference, area or description, refresh, and opening its next assignment. The connection panel explains the handover sequence. For interstate, manifest confirmation occurs before pickup; linehaul arrival after hub receipt. The original sample records and service concept areas remain accessible and explicitly labeled non-operational; sample capabilities use their relevant record facts and participating departments, rather than pretending to be fully integrated services.
 
 Mobile/desktop browser acceptance covers all eight layouts, actual stage filtering, reference search, focus, participant actions, photo evidence, role isolation, and 42 existing sample capabilities. Physical device acceptance is still required.
+
+### Connected network operations (pilot)
+
+Apply `supabase/migrations/20261223190000_network_operations.sql` after the parcel/department migrations. It is additive and initially disabled for new enhanced enrollments. After the API and UI are deployed and tests pass, enable enrollment in the **development** project using the SQL editor:
+
+```sql
+update nearby_private.network_config set enabled=true where singleton;
+select enabled from nearby_private.network_config where singleton;
+```
+
+To stop new enhanced enrollments, set enabled=false. Existing enhanced records retain their custody and delivery verification requirements; do not bypass them or delete the private tables. Historic shipments remain on the existing pilot workflow. Verify the migration in the disposable Supabase stack before enabling the development project.
+
+The network desk connects the eight server-assigned roles using a scoped snapshot and automatic active-screen updates (12 seconds, backing off to 60 seconds on failure; no background push). Fleet owners register pilot capacity; the carrier reserves an eligible registered vehicle for the enrolled rider, and the rider reports duty and service region. Hub staff independently receive and release a matching reference. A recipient PIN is available to the sender, not the rider; repeated incorrect attempts are locked temporarily. Optional parcel-only delivery photo evidence remains private. QR codes are generated locally; supported browser image decoding and manual reference entry are provided. The customer and merchant may enter fictional precise addresses and select MapLibre pins, including within a single area. Distance is straight-line, not a driving ETA; device position is opt-in, one-shot, assignment-scoped and disappears from the snapshot after five minutes or when stopped/delivered. This is not background location tracking. No geocoding, route optimization, live multi-rider marketplace, SMS, email, or push provider is configured. In-app updates have per-user read receipts.
+
+The ledger is a simulated, integer-kobo allocation only, recorded after verified delivery and review. Illustrative distribution: rider 25%, owner 20%, hub 10%, carrier 30% local/20% interstate, transport partner 10% interstate, platform remainder. No commercial tariff or commission has been approved, and no wallet cash, payment collection or payout is enabled. Use fictional addresses and parcel imagery for testing; do not enter real customer or recipient data. Physical-device/commercial readiness requires independent acceptance and additional production integrations, retention and operational policies.
