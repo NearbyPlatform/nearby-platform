@@ -11,9 +11,10 @@ insert into public.profiles(id) values('30000000-0000-4000-8000-000000000009');
 insert into public.portal_access(user_id,role) values('30000000-0000-4000-8000-000000000009','customer');
 update nearby_private.connected_config set enroll_new=true where singleton;
 update nearby_private.network_config set enabled=true where singleton;
+update nearby_private.sync_config set enabled=true where singleton;
 set local role anon;
 do $$begin
- if has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') then raise exception 'Anonymous network access';end if;
+ if has_function_privilege(current_user,'public.nearby_pilot_sync_topic(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') then raise exception 'Anonymous network access';end if;
 end$$;
 reset role;
 set local role authenticated;
@@ -24,6 +25,9 @@ declare q jsonb; b jsonb; id1 uuid; id2 uuid; tracking1 text; tracking2 text; pi
 begin
  if has_table_privilege(current_user,'nearby_private.network_jobs','SELECT') or has_function_privilege(current_user,'nearby_private.network_job_data(uuid,text)','EXECUTE') then raise exception 'Private network leak';end if;
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',true);
+ if public.nearby_pilot_sync_topic('customer')->>'topic'<>'nearby-sync:30000000-0000-4000-8000-000000000001:customer' then raise exception 'Unexpected sync topic';end if;
+ begin perform public.nearby_pilot_sync_topic('administrator');raise exception 'Cross-role sync grant';exception when sqlstate 'PT403' then null;end;
+
  q:=public.nearby_pilot_quote_network('customer','abj-wuse','abj-wuse','small',details,stops);
  if q->'route'->>'type'<>'local' or q->'route'->'stops'->'pickup'->>'address'<>'Test Depot A' then raise exception 'Same-area declared pins';end if;
  begin perform public.nearby_pilot_quote_network('customer','abj-wuse','abj-wuse','small',details,jsonb_set(stops,'{dropoff,lat}','6'));raise exception 'Wrong-area pin';exception when sqlstate 'PT400' then null;end;
@@ -108,7 +112,17 @@ begin
  if exists(select 1 from jsonb_array_elements(public.nearby_pilot_network('merchant')->'notifications') x where x->>'read'<>'true') then raise exception 'Read receipt persistence';end if;
 end $$;
 reset role;
-do $$begin
+do $$declare bid uuid;
+ begin
+ select booking_id into bid from nearby_private.network_jobs limit 1;
+ begin
+  update nearby_private.network_jobs set settled_at=null where booking_id=bid;
+  update nearby_private.network_ledger set amount_minor=amount_minor+1 where booking_id=bid and role='platform';
+  update nearby_private.network_jobs set settled_at=clock_timestamp() where booking_id=bid;
+  raise exception 'Unbalanced test ledger was settled';
+ exception when sqlstate 'PT409' then
+  if sqlerrm<>'ledger_unbalanced' then raise;end if;
+ end;
  if (select count(*) from nearby_private.network_jobs where settled_at is not null)<>2 then raise exception 'Settlement persistence';end if;
  if exists(select 1 from nearby_private.network_jobs n where n.proof_verified_at is null or n.hub_released_at is null) then raise exception 'Proof or custody incomplete';end if;
  if exists(select 1 from nearby_private.network_vehicles v where nearby_private.network_load(v.id)<>0) then raise exception 'Capacity not released';end if;

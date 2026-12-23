@@ -1,7 +1,7 @@
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
-import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, trackingQrMatrix, networkMoneySummary } from './connected-operations.js';
+import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv } from './connected-operations.js';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
@@ -19,7 +19,7 @@ const params=new URLSearchParams(location.search);
 const hostedMode=document.querySelector('meta[name="nearby-hosted"]')?.content==='database';
 const databaseMode=location.protocol!=='file:'&&(hostedMode||params.get('mode')==='database');
 const pilotMode=databaseMode||(location.protocol!=='file:'&&params.get('mode')==='pilot');
-let databaseReady=null;
+let databaseReady=null,realtimeEnabled=false,liveSignal=null,liveConnected=false;
 const serverMode=location.protocol!=='file:'&&(params.get('mode')==='server'||pilotMode);
 const newStore=()=>serverMode?createConnectedPreviewStore(pilotMode?{base:databaseMode?'/api/v1/database':'/api/v1/pilot',pilot:true,database:databaseMode,hosted:hostedMode}:{}):createPreviewStore({id:makeId});
 let pilotAssigned=[],operationsSnapshot=null,operationsError='',operationsSynced='',operationsFilter='all',operationsSearch='';
@@ -123,7 +123,7 @@ function entryScreen(){
 function showEntry(stage){
   entryStage=stage;codeError=false;render();focusPage(entryRoot);
 }
-function resetOperations(){proofDraft=null;stopDraft={enabled:false,pickup:null,dropoff:null};autoSync?.stop();autoSync=null;syncLastKey='';syncDeferred=false;operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
+function resetOperations(){proofDraft=null;stopDraft={enabled:false,pickup:null,dropoff:null};autoSync?.stop();autoSync=null;liveSignal?.stop();liveSignal=null;liveConnected=false;syncLastKey='';syncDeferred=false;operationsSnapshot=null;operationsError='';operationsSynced='';operationsFilter='all';operationsSearch='';}
 async function loadOperations(){
   if(!databaseMode)return;
   try{operationsSnapshot=await store.operations();if(Array.isArray(operationsSnapshot.shipments)){store.acceptShipments(operationsSnapshot.shipments);if(['rider','outlet'].includes(store.role))pilotAssigned=operationsSnapshot.shipments;}operationsError='';operationsSynced=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});syncLastKey=JSON.stringify(operationsSnapshot);}
@@ -138,10 +138,16 @@ function syncSurfaceActive(){
   return !entryStage&&!document.hidden&&navigator.onLine!==false&&!mutationPending&&!dialog.open&&['home','activity','role-queue','role-history','network'].includes(view)
     && !document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
 }
+function syncStatusText(){return operationsError?'Connection interrupted · refresh':liveConnected?'Live connection · '+(operationsSynced||'syncing'):operationsSynced?'Auto-sync · '+operationsSynced:'Connecting…';}
+function maintainLiveSignal(){
+  if(!liveSignal)return;
+  if(!entryStage&&!document.hidden&&navigator.onLine!==false&&['home','activity','role-queue','role-history','network'].includes(view))liveSignal.start();
+  else liveSignal.stop();
+}
 function showSyncStatus(){
   if(operationsError)for(const b of document.querySelectorAll('.ops-card [data-action=ops-advance],.ops-card [data-action=ops-handoff],.ops-card [data-action=network-allocate],.ops-card [data-action=network-receive],.ops-card [data-action=network-release],.ops-card [data-action=network-deliver],.ops-card [data-action=network-settle]'))b.disabled=true;
   for(const label of document.querySelectorAll('[data-sync-status]')){
-    label.textContent=operationsError?'Connection interrupted · refresh':operationsSynced?'Auto-sync · '+operationsSynced:'Connecting…';
+    label.textContent=syncStatusText();
     label.dataset.syncState=operationsError?'stale':'ok';
   }
 }
@@ -162,10 +168,11 @@ function renderSyncedWorkspace(){
 }
 function startOperationSync(){
   if(!databaseMode)return;
-  autoSync?.stop();
+  autoSync?.stop();liveSignal?.stop();liveSignal=null;liveConnected=false;
   const sessionStore=store;
   autoSync=createOperationSync({
     canRun:()=>sessionStore===store&&syncSurfaceActive(),
+    interval:()=>liveConnected?30000:12000,
     read:()=>sessionStore.syncSnapshot(),
     apply:result=>{
       if(sessionStore!==store||entryStage)return;
@@ -182,10 +189,15 @@ function startOperationSync(){
     }
   });
   autoSync.start();
+  if(hostedMode&&realtimeEnabled&&typeof EventSource==='function'){
+    liveSignal=createLiveSignal({url:'/api/v1/database/dispatch?nearby_route=sync-stream',onSignal:()=>autoSync?.hint(),onState:value=>{liveConnected=value;showSyncStatus();}});
+    maintainLiveSignal();
+  }
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync?.wake();});
-window.addEventListener('online',()=>autoSync?.wake());
-window.addEventListener('offline',()=>{if(databaseMode&&!entryStage){operationsError='No network connection.';renderSyncedWorkspace();showSyncStatus();}});
+document.addEventListener('focusout',()=>{if(syncDeferred)setTimeout(()=>autoSync?.wake(),0);});
+document.addEventListener('visibilitychange',()=>{maintainLiveSignal();if(!document.hidden)autoSync?.wake();});
+window.addEventListener('online',()=>{maintainLiveSignal();autoSync?.wake();});
+window.addEventListener('offline',()=>{maintainLiveSignal();if(databaseMode&&!entryStage){operationsError='No network connection.';renderSyncedWorkspace();showSyncStatus();}});
 async function enterWorkspace(profile,accessCode,restored=false){
   if(!restored)await store.setRole(profile?demoRole:'customer',accessCode);
   pilotAssigned=pilotMode&&['rider','outlet'].includes(store.role)?await store.assigned():[];
@@ -200,7 +212,7 @@ async function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('intro');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;autoSync?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
+  if(action==='exit'){stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;autoSync?.stop();liveSignal?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();showEntry(pilotMode?'pilot-portals':'welcome');return;}
   if(['welcome','intro','verify'].includes(action)){if(action==='welcome')entryMode='register';showEntry(action);}
 }
 
@@ -564,10 +576,10 @@ function networkLaunch(){
 }
 function vehicleDesk(){
   if(!['owner','carrier','administrator'].includes(store.role))return '';
-  const fleet=operationsSnapshot?.fleet||[],reserved=fleet.reduce((s,v)=>s+Number(v.reservedKg),0);
-  return '<section class="network-section"><div class="network-section-head"><div><h2>Fleet & capacity</h2><p>'+fleet.length+' registered · '+reserved.toFixed(2)+' kg reserved</p></div>'+(store.role==='owner'&&networkEnabled()?networkBtn('Register vehicle','network-vehicle','','truck','primary'):'')+'</div><div class="network-fleet">'+(fleet.length?fleet.map(v=>{
+  const fleet=operationsSnapshot?.fleet||[],capacitySummary=fleetCapacity(fleet),reserved=capacitySummary.reserved;
+  return '<section class="network-section"><div class="network-section-head"><div><h2>Fleet & capacity</h2><p>'+fleet.length+' registered · '+reserved.toFixed(2)+' kg reserved</p></div>'+(store.role==='owner'&&networkEnabled()?networkBtn('Register vehicle','network-vehicle','','truck','primary'):'')+'</div><div class="network-metrics fleet-metrics"><div><span>Available</span><strong>'+capacitySummary.online+'/'+capacitySummary.total+'</strong></div><div><span>Free online capacity</span><strong>'+capacitySummary.available.toFixed(2)+' kg</strong></div><div><span>Reserved</span><strong>'+capacitySummary.utilization+'%</strong></div></div><div class="network-fleet">'+(fleet.length?fleet.map(v=>{
     const capacity=Number(v.capacityKg),load=Number(v.reservedKg);
-    return '<article class="network-vehicle"><div class="network-vehicle-top"><span class="service-icon green">'+icon(v.kind==='bike'?'bike':'truck')+'</span><div><h3>'+esc(v.label)+'</h3><p>'+esc(v.kind+' · '+(getSamplePoint(v.areaId)?.label||v.areaId))+'</p></div><span class="net-chip '+(v.available?'net-green':'net-wait')+'">'+(v.available?'Available':'Offline')+'</span></div><div class="net-capacity"><strong>'+esc((capacity-load).toFixed(2))+' kg</strong><small>available of '+esc(capacity)+' kg</small><progress value="'+esc(load)+'" max="'+esc(capacity)+'" aria-label="Reserved capacity"></progress></div>'+(store.role==='owner'?btn(v.available?'Take offline':'Set available','data-action="network-vehicle-toggle" data-id="'+esc(v.id)+'" data-stage="'+(!v.available)+'"','check','secondary'):'')+'</article>';
+    return '<article class="network-vehicle"><div class="network-vehicle-top"><span class="service-icon green">'+icon(v.kind==='bike'?'bike':'truck')+'</span><div><h3>'+esc(v.label)+'</h3><p>'+esc(v.kind+' · '+(getSamplePoint(v.areaId)?.label||v.areaId))+'</p></div><span class="net-chip '+(v.available?'net-green':'net-wait')+'">'+(v.available?'Available':'Offline')+'</span></div><div class="net-capacity"><strong>'+esc((capacity-load).toFixed(2))+' kg</strong><small>available of '+esc(capacity)+' kg</small><progress value="'+esc(load)+'" max="'+esc(capacity)+'" aria-label="Reserved capacity"></progress></div>'+(store.role==='owner'?btn(v.available?'Take offline':'Set available','data-action="network-vehicle-toggle" data-id="'+esc(v.id)+'" data-stage="'+(!v.available)+'"'+(v.available&&load>0?' disabled title="Active reservations must be completed first"':''),'check','secondary'):'')+'</article>';
   }).join(''):'<div class="ops-empty"><strong>No pilot vehicles registered</strong><p>Register a test vehicle and capacity in the vehicle owner portal before allocation.</p></div>')+'</div></section>';
 }
 function riderDesk(){
@@ -579,7 +591,7 @@ function riderDesk(){
 function hubDesk(){
  if(store.role!=='outlet')return '';
  const rows=networkItems(),expected=rows.filter(r=>r.status==='booked'||r.status==='picked_up').length,held=rows.filter(r=>r.network.hubReceivedAt&&!r.network.hubReleasedAt).length,released=rows.filter(r=>r.network.hubReleasedAt).length;
- return '<section class="network-section"><div class="network-section-head"><div><h2>Hub inventory</h2><p>Assignment-scoped custody records</p></div>'+icon('warehouse')+'</div><div class="network-metrics"><div><span>Expected</span><strong>'+expected+'</strong></div><div><span>In custody</span><strong>'+held+'</strong></div><div><span>Released</span><strong>'+released+'</strong></div></div><p class="net-note">Scan or enter the parcel’s unique reference to receive it. Release separately before onward transport or final delivery.</p></section>';
+ return '<section class="network-section"><div class="network-section-head"><div><h2>Hub inventory</h2><p>Assignment-scoped custody records</p></div>'+networkBtn('Find parcel','network-find','','package','primary')+'</div><div class="network-metrics"><div><span>Expected</span><strong>'+expected+'</strong></div><div><span>In custody</span><strong>'+held+'</strong></div><div><span>Released</span><strong>'+released+'</strong></div></div><p class="net-note">Scan or enter the parcel’s unique reference to receive it. Release separately before onward transport or final delivery.</p></section>';
 }
 function noticeTitle(n){
  const stage={booked:'Shipment booked',picked_up:'Collection recorded',in_transit:'Hub receipt recorded',delivered:'Delivery verified',vehicle_allocated:'Vehicle allocated',hub_released:'Released from hub',simulated_settlement:'Test settlement recorded'};
@@ -592,7 +604,8 @@ function networkAlerts(){
 }
 function networkFinance(){
  const m=networkMoneySummary(networkItems(),store.role),role=store.role,sender=canBook(),label=sender?'Test delivery charges':role==='administrator'?'Test shipment value':'Test departmental share';
- return '<section class="network-section"><div class="net-wallet"><span>'+esc(label)+'</span><h2>'+esc(money(m.pending+m.settled))+'</h2><div class="net-wallet-grid"><div><small>Pending test entries</small><strong>'+money(m.pending)+'</strong></div><div><small>Simulated settlement</small><strong>'+money(m.settled)+'</strong></div></div><p>Development ledger · ₦0 actually collected or paid</p></div><div class="network-section-head"><div><h2>Shipment ledger</h2><p>Amounts recorded from the server quote. No real balance or withdrawal.</p></div>'+icon('chart')+'</div>'+
+ const recon=role==='administrator'?ledgerReconciliation(networkItems()):null;
+ return '<section class="network-section"><div class="net-wallet"><span>'+esc(label)+'</span><h2>'+esc(money(m.pending+m.settled))+'</h2><div class="net-wallet-grid"><div><small>Pending test entries</small><strong>'+money(m.pending)+'</strong></div><div><small>Simulated settlement</small><strong>'+money(m.settled)+'</strong></div></div><p>Development ledger · ₦0 actually collected or paid</p></div><div class="network-section-head"><div><h2>Shipment ledger</h2><p>Amounts recorded from the server quote. No real balance or withdrawal.</p></div>'+networkBtn('Export test CSV','network-export','','chart')+'</div>'+(recon?'<div class="network-metrics"><div><span>Balanced allocations</span><strong>'+recon.balanced+'</strong></div><div><span>Exceptions</span><strong>'+recon.exceptions+'</strong></div></div>'+ (recon.exceptions?'<p class="entry-error">Review ledger exceptions before settling.</p>':''):'')+
  (m.rows.length?m.rows.map(r=>'<article class="network-ledger-row"><div><strong>'+esc(r.tracking)+'</strong><small>'+ (r.settled?'Simulated settled':'Pending test allocation')+'</small></div><strong>'+esc(money(r.amount))+'</strong>'+(role==='administrator'?'<details><summary>Breakdown</summary>'+r.shares.map(s=>'<p>'+esc(s.role==='platform'?'Platform':portalTitle(s.role))+' <strong>'+esc(money(s.amountMinor))+'</strong></p>').join('')+'</details>':'')+'</article>').join(''):'<div class="ops-empty"><strong>No enhanced shipment ledger yet</strong><p>New connected network bookings generate test entries automatically.</p></div>')+'</section>';
 }
 function networkPage(){
@@ -600,6 +613,14 @@ function networkPage(){
  const tabs=[['work','Operations','grid'],['alerts','Updates','clock'],['finance','Test ledger','chart']];
  return '<section class="page-heading"><div><h1>Network desk</h1><p>'+esc(portalTitle(store.role))+' · Connected development</p></div>'+btn('Dashboard','data-view="home"','home','secondary')+'</section><div class="network-tabs" role="group" aria-label="Network desk views">'+tabs.map(([id,label,glyph])=>'<button data-action="network-tab" data-id="'+id+'" aria-pressed="'+(networkTab===id)+'">'+icon(glyph)+esc(label)+'</button>').join('')+'</div>'+
  (networkTab==='alerts'?networkAlerts():networkTab==='finance'?networkFinance():vehicleDesk()+riderDesk()+hubDesk()+connectedOperations('all',true))+(networkEnabled()?'':'<p class="net-note">Enhanced enrollment is not yet enabled. Existing shipments retain their original workflow.</p>');
+}
+function dispatchAssessment(record){
+ if(store.role!=='carrier'||record.status!=='booked'||record.network?.allocated||record.ownTask?.step!==1)return '';
+ const p=dispatchRecommendation(record,operationsSnapshot?.fleet,operationsSnapshot?.presence,getSamplePoint,sampleAnchor);
+ const choice=p.choice;
+ return '<div class="dispatch-assessment"><div class="dispatch-heading"><span class="service-icon green">'+icon('truck')+'</span><div><strong>'+ (choice?'Recommended allocation':'Allocation blocked')+'</strong><small>'+esc(choice?'Nearest eligible area · capacity checked':p.blocker)+'</small></div></div>'+
+ (choice?'<div class="dispatch-choice"><strong>'+esc(choice.label)+'</strong><div><span>'+esc(choice.free.toFixed(2))+' kg free</span><span>'+esc(choice.distanceKm.toFixed(2))+' km from area anchor</span></div></div>':'')+
+ '<details><summary>'+p.eligible.length+' eligible / '+p.candidates.length+' registered vehicles</summary>'+p.candidates.map(v=>'<div class="dispatch-candidate"><span>'+esc(v.label)+'</span><small>'+esc(v.reason||'Eligible · '+v.free.toFixed(2)+' kg free')+'</small></div>').join('')+'</details><p class="net-note">Advisory preview. Server rechecks grants, duty, capacity and reservation conflicts at allocation. Distances are straight-line area estimates.</p></div>';
 }
 function networkJobControls(record){
  const n=record.network;if(!n)return '';
@@ -614,13 +635,14 @@ function networkJobControls(record){
  }
  if(n.hasProofPhoto&&['customer','merchant','rider','administrator'].includes(role))controls.push(networkBtn('Delivery evidence','network-proof',record.id,'package'));
  if(role==='administrator'&&status==='delivered'&&record.ownTask?.step===1&&!n.settledAt&&!operationsError)controls.unshift(networkBtn('Record test settlement','network-settle',record.id,'check','primary'));
- return '<div class="net-job"><div class="net-job-states"><span class="net-chip '+(n.allocated?'net-green':'net-wait')+'">'+(n.allocated?'Vehicle: '+esc(n.vehicle?.label||'allocated'):'Awaiting allocation')+'</span><span class="net-chip '+(n.hubReleasedAt?'net-green':'net-wait')+'">'+(n.hubReleasedAt?'Hub released':n.hubReceivedAt?'In hub custody':'Hub pending')+'</span><span class="net-chip '+(n.proofVerifiedAt?'net-green':'net-wait')+'">'+(n.proofVerifiedAt?'PIN verified':'Delivery PIN pending')+'</span></div>'+
+ return '<div class="net-job">'+dispatchAssessment(record)+'<div class="net-job-states"><span class="net-chip '+(n.allocated?'net-green':'net-wait')+'">'+(n.allocated?'Vehicle: '+esc(n.vehicle?.label||'allocated'):'Awaiting allocation')+'</span><span class="net-chip '+(n.hubReleasedAt?'net-green':'net-wait')+'">'+(n.hubReleasedAt?'Hub released':n.hubReceivedAt?'In hub custody':'Hub pending')+'</span><span class="net-chip '+(n.proofVerifiedAt?'net-green':'net-wait')+'">'+(n.proofVerifiedAt?'PIN verified':'Delivery PIN pending')+'</span></div>'+
  (n.location?'<p class="net-note">Last '+(n.location.source==='device'?'shared device location':'test pin')+' · '+esc(new Date(n.location.at).toLocaleTimeString())+'</p>':'')+'<div class="net-job-buttons">'+controls.join('')+'</div></div>';
 }
 function networkReadyAction(record,info){
  if(!record.network||!info.ready||info.done||operationsError)return null;
  if(store.role==='outlet'&&record.status==='picked_up')return networkBtn('Scan & receive','network-receive',record.id,'package','primary');
- if(store.role==='rider'&&record.status==='in_transit')return networkBtn('Verify delivery PIN','network-deliver',record.id,'shield','primary');
+ if(store.role==='rider'&&record.status==='in_transit'&&record.network.pinLockedUntil&&Date.parse(record.network.pinLockedUntil)>Date.now())return '<p class="net-note" role="status">PIN temporarily locked. Try after '+esc(new Date(record.network.pinLockedUntil).toLocaleTimeString())+'.</p>';
+ if(store.role==='rider'&&record.status==='in_transit')return networkBtn('Verify delivery PIN' ,'network-deliver',record.id,'shield','primary');
  return null;
 }
 // Browser-native QR detection is optional. A pinned, same-origin JavaScript
@@ -668,6 +690,11 @@ function networkDialog(title,description,body){
 }
 function networkModal(action,id){
  const r=networkRecord(id),n=r?.network;
+ if(action==='find'){
+   if(store.role!=='outlet')throw Error('Hub portal required.');
+   networkDialog('Find assigned parcel','Scan a label or enter the full tracking reference. Only this hub’s assigned records will be returned.',
+   '<form class="network-form" id="network-find-form"><label>Parcel reference<input name="tracking" id="network-find-reference" required maxlength="64" autocomplete="off" placeholder="PILOT-…"></label><label>Scan QR image<input id="network-find-file" type="file" accept="image/*"></label><p id="network-find-status" class="net-note">The QR is decoded on this device.</p>'+btn('Find parcel','type="submit"','search')+'</form>');return;
+ }
  if(action==='vehicle'){
    networkDialog('Register a pilot vehicle','Use a fictional vehicle label. The declared capacity becomes available for allocation.', '<form class="network-form" id="network-vehicle-form"><label>Vehicle label<input name="label" minlength="2" maxlength="60" required placeholder="Test van 01"></label><label>Vehicle type<select name="kind"><option value="bike">Motorbike</option><option value="car">Car</option><option value="van">Van</option><option value="truck">Truck</option></select></label><label>Service area<select name="areaId">'+testAreaOptions()+'</select></label><label>Capacity (kg)<input type="number" name="capacityKg" min=".01" max="5000" step=".01" required placeholder="25"></label>'+btn('Register vehicle','type="submit"','check')+'</form>');return;
  }
@@ -735,7 +762,7 @@ function connectedOperations(mode='all',full=false,onlyId=null){
     <details class="ops-details"><summary>Participant steps ${icon('chevron')}</summary><ol>${tasks.map(t=>`<li><span class="ops-task-state ${t.step===t.maxStep?'is-done':''}">${icon(t.step===t.maxStep?'check':'clock')}</span><span>${esc(i.taskNames[t.role]||t.role)}</span><strong>${t.step}/${t.maxStep}</strong></li>`).join('')}</ol>${events.length?`<h4>Recorded updates</h4><ul>${events.slice(-6).reverse().map(e=>`<li><span>${esc(i.taskNames[e.role]||e.role)} · step ${esc(e.step)}</span><small>${esc(new Date(e.at).toLocaleString())}</small></li>`).join('')}</ul>`:''}</details></article>`;
   }).join('');
   const lanes=`<div class="dept-metrics" role="group" aria-label="${esc(heading)} stages">${spec.lanes.map(([id,label,glyph])=>`<button class="dept-metric" data-action="ops-filter" data-id="lane:${id}" aria-pressed="${operationsFilter==='lane:'+id}"><span class="dept-metric-icon">${icon(glyph)}</span><strong>${model.counts[id]}</strong><small>${esc(label)}</small></button>`).join('')}</div>`;
-  const filters=`<div class="ops-toolbar"><div class="ops-filter" role="group" aria-label="Filter connected shipments">${[['all','All '+views.length],['ready','Ready '+ready],['complete','My steps done '+done]].map(([k,label])=>`<button data-action="ops-filter" data-id="${k}" aria-pressed="${operationsFilter===k}">${label}</button>`).join('')}</div><small data-sync-status data-sync-state="${operationsError?'stale':'ok'}">${operationsError?'Connection interrupted · refresh':operationsSynced?'Auto-sync · '+esc(operationsSynced):'Connecting…'}</small></div>
+  const filters=`<div class="ops-toolbar"><div class="ops-filter" role="group" aria-label="Filter connected shipments">${[['all','All '+views.length],['ready','Ready '+ready],['complete','My steps done '+done]].map(([k,label])=>`<button data-action="ops-filter" data-id="${k}" aria-pressed="${operationsFilter===k}">${label}</button>`).join('')}</div><small data-sync-status data-sync-state="${operationsError?'stale':'ok'}">${esc(syncStatusText())}</small></div>
     <form class="search-form dept-search" id="ops-search-form">${icon('search')}<input name="search" value="${esc(operationsSearch)}" placeholder="Tracking ID, area or contents" aria-label="Search assigned shipments"><button type="submit" class="text-btn">Search</button></form>`;
   return `<section class="ops-panel department-ops" data-department-layout="${spec.layout}" aria-label="Connected operations"><header class="ops-heading"><div><span class="dept-heading-icon">${icon(spec.icon)}</span><p class="ops-kicker"><span></span> CONNECTED PILOT</p><h2>${esc(heading)}</h2><p>${esc(spec.mission)}</p></div>${refresh}</header>
     ${operationsError?`<p class="ops-error" role="status">${esc(operationsError)} — refresh to retry. Shown records may be outdated.</p>`:''}
@@ -851,12 +878,12 @@ function account(){
 function render(){
   entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
   $('#skip-link').href=entryStage?'#entry':'#workspace';
-  if(entryStage){pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();return;}
+  if(entryStage){maintainLiveSignal();pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();return;}
   document.body.dataset.role=store.role;
   renderNav();
   const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail,capability:capabilityPage,'capability-detail':capabilityDetail,network:networkPage};
   workspace.innerHTML=views[view]();
-  drawRouteDiagrams();
+  maintainLiveSignal();drawRouteDiagrams();
 }
 function workspaceAreas(){
   const areas=dashboardAreas[store.role]||[];
@@ -1018,6 +1045,9 @@ document.addEventListener('change',e=>{
   if(e.target.id==='network-proof-file'){
     const file=e.target.files?.[0];if(file)runStoreTask($('#network-deliver-form button[type=submit]'),async()=>{proofDraft=await compressParcelPhoto(file);$('#network-proof-status').textContent='Photo ready for private delivery evidence.';});e.target.value='';return;
   }
+  if(e.target.id==='network-find-file'){
+    const file=e.target.files?.[0];if(file)runStoreTask($('#network-find-form button[type=submit]'),async()=>{const ref=await decodeParcelQr(file);$('#network-find-reference').value=ref;$('#network-find-status').textContent='QR decoded. Confirm the reference.';});e.target.value='';return;
+  }
   if(e.target.id==='network-scan-file'){
     const file=e.target.files?.[0];if(!file)return;
     runStoreTask($('#network-scan-form button[type=submit]'),async()=>{const reference=await decodeParcelQr(file);$('#network-scan').value=reference;$('#network-scan-status').textContent='QR decoded. Confirm the reference.';});e.target.value='';return;
@@ -1048,7 +1078,16 @@ document.addEventListener('submit',e=>{
   }else if(e.target.id==='network-pin-form'){
     e.preventDefault();const fd=new FormData(e.target),key=pinTarget;if(!key)return;
     stopDraft[key]={...(stopDraft[key]||stopDefault(key)),lat:String(fd.get('lat')),lng:String(fd.get('lng'))};stopDraft.enabled=true;pinTarget=null;dialogOpener=null;dialog.close();render();focusControl('[data-action=network-pick-pin][data-id="'+key+'"]');
-  }else if(['network-vehicle-form','network-duty-form','network-scan-form','network-deliver-form'].includes(e.target.id)){
+   }else if(e.target.id==='network-find-form'){
+    e.preventDefault();runStoreTask(e.submitter,async()=>{
+      const reference=String(new FormData(e.target).get('tracking')||'');await loadOperations();
+      if(operationsError)throw Error('Unable to verify current hub records. Retry.');
+      const found=hubLookup(networkItems(),reference);if(!found)throw Error('No assigned parcel matches that reference.');
+      dialogOpener=null;dialog.close();
+      if(found.status==='picked_up'){networkModal('receive',found.id);$('#network-scan').value=found.tracking;}
+      else{operationsSearch=found.tracking;operationsFilter='all';networkTab='work';view='network';render();focusControl('[data-operation-id="'+CSS.escape(found.id)+'"] .btn');notify(found.network.hubReleasedAt?'Parcel already released.':found.network.hubReceivedAt?'Parcel in hub custody.':'Parcel expected; collection still pending.');}
+    });
+  }else if(['network-vehicle-form','network-duty-form' ,'network-scan-form','network-deliver-form'].includes(e.target.id)){
     e.preventDefault();const form=e.target,fd=new FormData(form),id=form.dataset.id||null;
     runStoreTask(e.submitter,async()=>{
       if(form.id==='network-vehicle-form')await performNetwork('register_vehicle',null,{label:String(fd.get('label')),kind:String(fd.get('kind')),areaId:String(fd.get('areaId')),capacityKg:Number(fd.get('capacityKg'))},'Pilot vehicle registered.');
@@ -1091,6 +1130,8 @@ document.addEventListener('click',e=>{
       case 'network-tab':{if(!databaseMode||!['work','alerts','finance'].includes(d.id))break;networkTab=d.id;view='network';render();focusPage();break;}
       case 'network-job':{operationsFilter='all';operationsSearch='';networkTab='work';view='network';render();focusControl('[data-operation-id="'+CSS.escape(d.id)+'"] .btn', $('[data-operation-id="'+CSS.escape(d.id)+'"]')||workspace);break;}
       case 'network-vehicle':networkModal('vehicle');break;
+      case 'network-find':networkModal('find');break;
+      case 'network-export':{const data=ledgerCsv(networkItems(),store.role),url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='nearby-'+store.role+'-test-ledger.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Scoped test ledger exported. No real funds.');break;}
       case 'network-vehicle-toggle':runStoreTask(b,()=>performNetwork('vehicle_availability',null,{vehicleId:d.id,available:d.stage==='true'},'Vehicle availability saved.'));break;
       case 'network-allocate':runStoreTask(b,()=>performNetwork('allocate',d.id,{},'Eligible vehicle reserved. Owner can confirm readiness.'));break;
       case 'network-release':runStoreTask(b,()=>performNetwork('hub_release',d.id,{},'Hub release recorded.'));break;
@@ -1195,7 +1236,7 @@ document.addEventListener('click',e=>{
 let dialogOpener=null;
 // Native close events can be queued until after a fresh sheet has been opened.
 // Never clear the new sheet's picker state or opener on a stale close event.
-dialog.addEventListener('close',()=>{if(dialog.open)return;proofDraft=null;dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;});
+dialog.addEventListener('close',()=>{if(dialog.open)return;proofDraft=null;dialog.classList.remove('plan-dialog','location-dialog');pruneInteractiveMaps();pickerField=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});dialogOpener=null;autoSync?.wake();});
 dialog.addEventListener('cancel',e=>{if(mutationPending)e.preventDefault();});
 dialog.addEventListener('click',e=>{if(e.target===dialog&&!mutationPending)dialog.close();});
 $('#skip-link').addEventListener('click',e=>{e.preventDefault();focusPage(entryStage?entryRoot:workspace);});
@@ -1204,7 +1245,7 @@ render();
 if(databaseMode)(async()=>{
   try{
     const response=await fetch(hostedMode?'/api/v1/database/dispatch?nearby_route=availability':'/api/v1/database/availability',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
-    const config=await response.json();databaseReady=response.ok&&config.mode==='database_pilot'&&config.ready===true;
+    const config=await response.json();databaseReady=response.ok&&config.mode==='database_pilot'&&config.ready===true;realtimeEnabled=databaseReady&&config.realtime===true;
   }catch{databaseReady=false;}
   if(!databaseReady){render();return;}
   try{

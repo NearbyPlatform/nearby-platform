@@ -33,7 +33,7 @@ jobs:
       - name: Initialize disposable stack
         run: |
           supabase init
-          if ! supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/nearby-local-start.log" 2>&1; then
+          if ! supabase start -x storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/nearby-local-start.log" 2>&1; then
             grep -Ei "error|failed|unhealthy|fatal|denied|unsupported" "$RUNNER_TEMP/nearby-local-start.log" | tail -30 || true
             exit 1
           fi
@@ -41,6 +41,7 @@ jobs:
         env:
           NEARBY_DISPOSABLE_LOCAL: '1'
           NEARBY_MULTIDEVICE: '1'
+          NEARBY_REALTIME_TEST: '1'
         run: |
           set -euo pipefail
           umask 077
