@@ -37,8 +37,8 @@ const assets = new Map([
   ['/brand-reference.jpg', ['brand-reference.jpg', 'image/jpeg']]
 ]);
 const SESSION_TTL = 8 * 60 * 60 * 1000;
-export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {}, supabaseConfig, supabaseFetch } = {}) {
-  const handleSupabasePilot=createSupabasePilot(supabaseConfig,secureCookies,supabaseFetch);
+export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {}, supabaseConfig, supabaseFetch, roadRouting = null } = {}) {
+  const handleSupabasePilot=createSupabasePilot(supabaseConfig,secureCookies,supabaseFetch,roadRouting);
   const handleRolePilot=createRolePilot(pilotAccounts,secureCookies);
   const sessions = new Map();
   function json(res, status, data, extra = {}) {
