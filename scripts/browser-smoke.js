@@ -484,6 +484,10 @@ try{
   await click('[data-action="confirm"]');await assertHeading('Track shipment');
   await visible('Wuse 2, Abuja');await visible('Garki Area 11, Abuja');
   await assertNoOverflow('390px API tracking');
+  await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});
+  await assertNoOverflow('320px API tracking');
+  await assertTouchTargets();
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
   const cookies=await wd('/session/'+session+'/cookie');
   const cookie=cookies.find(c=>c.name==='nearby_demo');
   assert.ok(cookie?.httpOnly,'connected demo receives HTTP-only session cookie');

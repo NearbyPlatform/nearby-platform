@@ -19,7 +19,9 @@ let store=newStore(),mutationPending=false;
 if(serverMode){
   document.body.dataset.connectionMode='server';
   $('.environment').innerHTML='<span class="env-dot"></span> Platform v1 · API demo';
-  $('.preview-pill').innerHTML='<span></span> Platform v1 · API demo';
+  $('.preview-pill').innerHTML='<span></span> API demo';
+  $('.preview-pill').setAttribute('aria-label','Platform Preview v1, API-connected demo');
+  $('.preview-pill').title='Platform Preview v1 · API-connected demo';
 }else document.body.dataset.connectionMode='offline';
 const customerNav=[['home','Home','home'],['send','Send parcel','package'],['activity','Activity','track'],['explore','Explore','grid'],['account','Account','user']];
 let view='home',step=1,quote=null,selected=null,activeBooking=null,bookingKey=null,filter='all',searchText='',notificationTimer;
