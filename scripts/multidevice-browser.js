@@ -134,9 +134,9 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
     }));
     console.log('MULTIDEVICE PASS all eight separate authenticated browsers foreground active at 320/375/390/430/768/820/1280/1440px');
     // Disconnected account access must not be granted from browser state.
-    const ids=await Promise.all(roles.map(r=>wd('/session/'+sessions[r]+'/cookie')));
+    const ids=await Promise.all(roles.map(async r=>(await cdp(r,'Network.getCookies',{urls:[base+'/api/v1/database/dispatch']})).cookies));
     const tokenValues=ids.map(list=>list.find(c=>c.name==='nearby_sb_access'));
-    assert.ok(tokenValues.every(c=>c&&c.secure&&c.httpOnly&&c.sameSite==='Strict'));assert.equal(new Set(tokenValues.map(c=>c.value)).size,8,'Shared session token');
+    assert.ok(tokenValues.every(c=>c&&c.secure&&c.httpOnly&&c.sameSite==='Strict'&&c.path==='/api/v1/database'), 'Scoped session cookies must be Secure, HttpOnly and Strict');assert.equal(new Set(tokenValues.map(c=>c.value)).size,8,'Shared session token');
     // Redundant real duty confirmation; register a fictional vehicle via the owner UI.
     await click('rider','#network-duty-form button[value="true"]');await waitText('rider','Duty status updated');
     await click('owner','[data-action="network-vehicle"]');await fill('owner','#network-vehicle-form [name="label"]','Browser QA fleet van');
@@ -162,10 +162,11 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
       await act(sender,id,'network-map');await waitText(sender,'Fictional multi-device depot A');await screenshot(sender,type+'-map');await click(sender,'.dialog-close');
       await act('outlet',id,'view-parcel-photo');await waitText('outlet','Sender’s parcel photo');await click('outlet','.dialog-close');
       await act('outlet',id,'network-receive');await fill('outlet','#network-scan','WRONG-TEST-REFERENCE');await click('outlet','#network-scan-form button[type="submit"]');await until(()=>has('outlet','.request-error'),'Invalid hub scan rejected');
-      const barcodeSupported=await evalPage('outlet','return typeof BarcodeDetector==="function"');
+      // Force the portable path when native QR detection is unavailable (as on Safari);
+      // the second journey always exercises that path.
+      if(local)await evalPage('outlet',"Object.defineProperty(window,'BarcodeDetector',{value:undefined,configurable:true});");
       await evalPage('outlet',`const bytes=Uint8Array.from(atob(arguments[0]),x=>x.charCodeAt(0));const dt=new DataTransfer();dt.items.add(new File([bytes],'parcel-qr.png',{type:'image/png'}));const e=document.querySelector('#network-scan-file');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));`,[qr]);
-      if(barcodeSupported){await waitText('outlet','QR decoded. Confirm the reference.');assert.equal(await evalPage('outlet','return document.querySelector("#network-scan").value'),tracking);console.log('MULTIDEVICE PASS compatible QR image decoded');}
-      else {await waitText('outlet','QR image scanning is unavailable on this browser');await fill('outlet','#network-scan',tracking);console.log('MULTIDEVICE PASS unsupported QR browser uses manual reference entry');}
+      await waitText('outlet','QR decoded. Confirm the reference.');assert.equal(await evalPage('outlet','return document.querySelector("#network-scan").value'),tracking);console.log('MULTIDEVICE PASS parcel QR image decoded locally'+(local?' without BarcodeDetector':''));
       await click('outlet','#network-scan-form button[type="submit"]');await waitText('outlet','Parcel receipt recorded');
       await propagate(id,assigned,r=>status(r,id,'in_transit'),type+' hub receipt');
       await act('outlet',id,'network-release');if(!local)await act('transport_partner',id,'ops-advance');
@@ -199,7 +200,7 @@ export async function runMultiDeviceBrowser({accounts,handler,origin}){
     await until(()=>evalPage('rider','return navigator.onLine===false'),'rider offline');await waitText('rider','Connection interrupted');
     await cdp('rider','Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     await until(()=>evalPage('rider','return navigator.onLine===true'),'rider online');await until(()=>evalPage('rider','return !!document.querySelector("[data-sync-status][data-sync-state=ok]")'),'recovered automatically',45000);
-    await Promise.all(roles.map(async r=>{await click(r,'[data-view="account"]');await click(r,'[data-entry="exit"]');await waitText(r,'Choose your');const cookies=await wd('/session/'+sessions[r]+'/cookie');assert.ok(!cookies.some(c=>c.name==='nearby_sb_access'||c.name==='nearby_sb_portal'),r+' session cookie retained');}));
+    await Promise.all(roles.map(async r=>{await click(r,'[data-view="account"]');await click(r,'[data-entry="exit"]');await waitText(r,'Choose your');const cookies=(await cdp(r,'Network.getCookies',{urls:[base+'/api/v1/database/dispatch']})).cookies;assert.ok(!cookies.some(c=>c.name==='nearby_sb_access'||c.name==='nearby_sb_portal'),r+' session cookie retained');}));
     await writeFile('dist/multidevice/results.json',JSON.stringify({profiles:roleProfiles,propagation:counts,journeys:['interstate','same-area local'],scope:'disposable Supabase; Chromium viewport/touch emulation; no live device or Vercel SSO claims'},null,2));
     console.log('MULTIDEVICE PASS 8 simultaneous independent browser sessions; 32 role/viewport layout pairs; two journeys; reconnect, persistent session and logout; zero manual refresh actions');
   }finally{

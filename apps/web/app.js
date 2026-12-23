@@ -623,6 +623,42 @@ function networkReadyAction(record,info){
  if(store.role==='rider'&&record.status==='in_transit')return networkBtn('Verify delivery PIN','network-deliver',record.id,'shield','primary');
  return null;
 }
+// Browser-native QR detection is optional. A pinned, same-origin JavaScript
+// decoder keeps image-file scanning available on Safari and other browsers
+// without BarcodeDetector. Parcel labels never leave this device for decoding.
+let localQrDecoder;
+function loadLocalQrDecoder(){
+  if(typeof globalThis.jsQR==='function')return Promise.resolve(globalThis.jsQR);
+  if(!localQrDecoder){
+    localQrDecoder=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src='/jsQR.js?v=1.4.0';script.async=true;
+      const timer=setTimeout(()=>failed(),10000);
+      function failed(){clearTimeout(timer);script.remove();reject(Error('QR decoder unavailable. Enter the parcel reference manually.'));}
+      script.onload=()=>{clearTimeout(timer);if(typeof globalThis.jsQR==='function')resolve(globalThis.jsQR);else failed();};script.onerror=failed;document.head.append(script);
+    }).catch(error=>{localQrDecoder=null;throw error;});
+  }
+  return localQrDecoder;
+}
+const validQrReference=value=>typeof value==='string'&&/^PILOT-[A-Z0-9-]{1,58}$/.test(value.trim());
+async function decodeParcelQr(file){
+  if(!file||file.size>15*1024*1024||(file.type&&!file.type.startsWith('image/')))throw Error('Choose a parcel-label image up to 15 MB.');
+  const url=URL.createObjectURL(file);
+  try{
+    const image=new Image();
+    await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Unable to open the image. Try JPEG or PNG.'));image.src=url;});
+    if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>60000000)throw Error('Choose a smaller QR image.');
+    const canvas=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    if(typeof globalThis.BarcodeDetector==='function'){
+      try{const results=await new BarcodeDetector({formats:['qr_code']}).detect(canvas);const found=results.find(x=>validQrReference(x.rawValue));if(found)return found.rawValue.trim();}catch{/* Portable local decoder below. */}
+    }
+    const decoder=await loadLocalQrDecoder(),pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const result=decoder(pixels.data,pixels.width,pixels.height,{inversionAttempts:'attemptBoth'});
+    if(!validQrReference(result?.data))throw Error('No Nearby parcel QR found. Enter the reference manually or try a clearer photo.');
+    return result.data.trim();
+  }finally{URL.revokeObjectURL(url);}
+}
 function qrLabel(reference){
  const matrix=trackingQrMatrix(reference),path=matrix.flatMap((row,y)=>row.map((on,x)=>on?'M'+(x+4)+' '+(y+4)+'h1v1h-1z':'')).join('');
  return '<svg class="network-qr" viewBox="0 0 37 37" role="img" aria-label="QR code for parcel tracking reference" xmlns="http://www.w3.org/2000/svg"><path fill="#fff" d="M0 0h37v37H0z"/><path fill="#142f29" d="'+path+'"/></svg>';
@@ -640,7 +676,7 @@ function networkModal(action,id){
  if(action==='qr'){networkDialog('Parcel tracking label','Show or print this label for hub intake. It contains the shipment reference only, never the delivery PIN.',qrLabel(r.tracking)+'<p class="net-reference">'+esc(r.tracking)+'</p>'+btn('Close','data-action="close-dialog"','','secondary'));return;}
  if(action==='receive'){
    networkDialog('Verify hub receipt','Scan the label with a compatible scanner or enter its complete reference. Compare the uploaded parcel details before accepting custody.',
-   '<form class="network-form" id="network-scan-form" data-id="'+esc(id)+'"><label for="network-scan">Parcel reference</label><input id="network-scan" name="tracking" required maxlength="64" autocomplete="off" placeholder="PILOT-…"><label for="network-scan-file">Scan QR image (supported browsers)<input id="network-scan-file" type="file" accept="image/*"></label><p id="network-scan-status" class="net-note">Manual reference entry works on every device.</p>'+btn('Confirm hub receipt','type="submit"','check')+'</form>');return;
+   '<form class="network-form" id="network-scan-form" data-id="'+esc(id)+'"><label for="network-scan">Parcel reference</label><input id="network-scan" name="tracking" required maxlength="64" autocomplete="off" placeholder="PILOT-…"><label for="network-scan-file">Scan QR image<input id="network-scan-file" type="file" accept="image/*"></label><p id="network-scan-status" class="net-note">Scan a parcel-label image locally, or enter its reference manually.</p>'+btn('Confirm hub receipt','type="submit"','check')+'</form>');return;
  }
  if(action==='deliver'){
    proofDraft=null;networkDialog('Proof of delivery','Request the six-digit code from the recipient. Five failed attempts lock verification temporarily. Optionally photograph the parcel, not the recipient or their documents.',
@@ -984,8 +1020,7 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='network-scan-file'){
     const file=e.target.files?.[0];if(!file)return;
-    if(typeof globalThis.BarcodeDetector!=='function'){ $('#network-scan-status').textContent='QR image scanning is unavailable on this browser. Enter the reference manually.';return; }
-    runStoreTask($('#network-scan-form button[type=submit]'),async()=>{const bitmap=await createImageBitmap(file);try{const values=await new BarcodeDetector({formats:['qr_code']}).detect(bitmap);if(!values.length)throw Error('No QR code found; enter the reference manually.');$('#network-scan').value=values[0].rawValue;$('#network-scan-status').textContent='QR decoded. Confirm the reference.';}finally{bitmap.close();}});return;
+    runStoreTask($('#network-scan-form button[type=submit]'),async()=>{const reference=await decodeParcelQr(file);$('#network-scan').value=reference;$('#network-scan-status').textContent='QR decoded. Confirm the reference.';});e.target.value='';return;
   }
   if(e.target.id==='parcel-image'){
     const file=e.target.files?.[0];if(!file)return;

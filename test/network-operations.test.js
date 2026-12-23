@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import jsQR from 'jsqr';
 import {createOperationSync,operationView,trackingQrMatrix,networkMoneySummary} from '../apps/web/connected-operations.js';
 test('auto-sync is single-flight, discards invalidated replies, backs off and cancels after logout',async()=>{
  const timers=new Map();let next=0,delay=0,active=true,requests=[],applied=[],errors=0;
@@ -32,4 +33,20 @@ test('ledger summaries never display another role’s share as a balance or fabr
  assert.deepEqual(networkMoneySummary(records,'rider').rows.map(r=>r.amount),[25000,50000]);
  assert.equal(networkMoneySummary(records,'rider').settled,50000);assert.equal(networkMoneySummary(records,'customer').pending,100000);
  assert.equal(networkMoneySummary(records,'owner').pending,0);assert.equal(networkMoneySummary(records,'owner').settled,0);
+});
+
+test('independent portable QR decoder reads actual Nearby references with rotation and inverse contrast',()=>{
+ const ref='PILOT-0123456789ABCDEF0123456789ABCDEF',matrix=trackingQrMatrix(ref),size=296,unit=8;
+ for(const [rotation,invert] of [[0,false],[1,false],[2,false],[3,true]]){
+  const pixels=new Uint8ClampedArray(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   let a=Math.floor(x/unit)-4,b=Math.floor(y/unit)-4;
+   for(let r=0;r<rotation;r++)[a,b]=[b,28-a];
+   const dark=!!matrix[b]?.[a],v=(dark!==invert)?0:255,i=(y*size+x)*4;
+   pixels[i]=pixels[i+1]=pixels[i+2]=v;pixels[i+3]=255;
+  }
+  assert.equal(jsQR(pixels,size,size,{inversionAttempts:'attemptBoth'})?.data,ref);
+ }
+ const empty=new Uint8ClampedArray(size*size*4).fill(255);
+ assert.equal(jsQR(empty,size,size),null);
 });
