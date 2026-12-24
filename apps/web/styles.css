@@ -1823,3 +1823,19 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 @media(forced-colors:active){.journey-motion::after{background:CanvasText}}
 .interstate-steps{padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:10px}
 .interstate-steps>strong{display:block;font-size:13px;margin-bottom:7px}
+
+/* Marketplace and merchant fulfilment */
+.market-partner-list,.market-rate-list,#batch-order-rows{display:grid;gap:12px}
+.market-partner,.market-rule,.market-candidates{border:1px solid var(--border);border-radius:18px;padding:14px;background:var(--surface);min-width:0;overflow-wrap:anywhere}
+.market-partner h3,.market-rule h3,.market-candidates h3{margin:0 0 5px;font-size:17px}
+.market-partner p,.market-candidates p{margin:5px 0;font-size:13px;line-height:1.5;color:var(--muted)}
+.market-rate-list>div{padding:10px 0;border-top:1px solid var(--border)}
+.market-rate-list strong,.market-rate-list small{display:block;margin:4px 0}
+.market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.market-grid label,.market-grid input,.market-grid select{min-width:0;width:100%}
+.market-total{display:flex;justify-content:space-between;gap:12px;padding:15px;border-radius:15px;background:#e4f0df;color:#164d40;font-weight:800}
+.batch-labels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.batch-labels article{border:1px dashed var(--border);padding:12px;border-radius:12px;text-align:center;min-width:0;overflow-wrap:anywhere;break-inside:avoid}
+.batch-labels .network-qr{width:100%;max-width:140px;height:auto;margin:5px auto;display:block}
+@media(max-width:380px){.market-grid{grid-template-columns:1fr}.batch-labels{grid-template-columns:1fr}}
+@media print{body:has(.batch-labels) *{visibility:hidden}body:has(.batch-labels) .batch-labels,body:has(.batch-labels) .batch-labels *{visibility:visible}body:has(.batch-labels) .batch-labels{position:absolute;inset:0;grid-template-columns:repeat(2,minmax(0,1fr));color:#000;background:#fff}body:has(.batch-labels) dialog{overflow:visible;position:static;max-height:none}body:has(.batch-labels) #dialog-content{overflow:visible;max-height:none}}

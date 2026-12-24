@@ -46,6 +46,12 @@ const errors={
   invalid_tariff:[400,'Enter valid, ordered distance bands covering 0–3000 km with non-negative integer-kobo rates.'],
   tariff_conflict:[409,'Someone changed the tariff. Reload current rates before publishing again.'],
   tariff_unavailable:[503,'No matching tariff is available. Contact Nearby.'],
+  invalid_partner:[400,'Enter a valid company, approved corridor or routing configuration.'],
+  partner_conflict:[409,'Partner configuration or tracking reference changed. Refresh and try again.'],
+  invalid_batch:[400,'Enter valid, distinct order references and parcel details (up to ten orders).'],
+  batch_conflict:[409,'This order already exists or requires a fresh batch quote.'],
+  invalid_return:[400,'Enter a valid return request.'],
+  return_conflict:[409,'Return is not eligible, already processed or requires a fresh quote.'],
   invalid_dispatch:[400,'Choose an existing approved operational member, valid service area and capacity.'],
   dispatch_conflict:[409,'The roster was changed. Reload and retry.'],
   invalid_onboarding:[400,'Choose an eligible workspace, enter a valid email and confirm consent.'],
@@ -162,6 +168,24 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
       json(res,200,await invoke(route.slice(1).replaceAll('-','_')));return true;
     }
+    if(method==='GET'&&['/marketplace','/merchant-batches','/returns'].includes(route)){
+      const grants={'/marketplace':['administrator','transport_partner'],'/merchant-batches':['merchant'],'/returns':['administrator','customer','merchant']};
+      if(!grants[route].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await invoke(route.slice(1).replaceAll('-','_')));return true;
+    }
+    if(method==='POST'&&['/marketplace-action','/merchant-batch-action','/return-action'].includes(route)){
+      const grants={'/marketplace-action':{apply:['transport_partner'],review:['administrator'],rate:['administrator'],hybrid:['administrator']},'/merchant-batch-action':{create:['merchant'],refresh:['merchant'],book:['merchant']},'/return-action':{request:['customer','merchant'],review:['administrator'],quote:['customer','merchant']}};
+      const {action,data}=await readJson(req),p=grants[route];
+      if(typeof action!=='string'||!Object.hasOwn(p,action)||!data||typeof data!=='object'||Array.isArray(data))fail(400,'invalid_network',errors.invalid_network[1]);
+      if(!p[action].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await invoke(route.slice(1).replaceAll('-','_'),{p_action:action,p_data:data}));return true;
+    }
+    if(method==='POST'&&route==='/partner-progress'){
+      if(s.role!=='transport_partner')fail(403,'forbidden',errors.forbidden[1]);
+      const {bookingId,action,reference=null}=await readJson(req);
+      if(typeof bookingId!=='string'||!uuidPattern.test(bookingId)||!['accept','depart','arrive'].includes(action)||(reference!==null&&(typeof reference!=='string'||reference.length>64)))fail(400,'invalid_partner',errors.invalid_partner[1]);
+      json(res,200,await invoke('partner_progress',{p_booking_id:bookingId,p_action:action,p_reference:reference}));return true;
+    }
     if(method==='POST'&&route==='/tariff-publish'){
       if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
       const {expectedRevision,rules}=await readJson(req);
@@ -222,7 +246,7 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       const {action,bookingId=null,data={}}=await readJson(req);
       const roles={
         register_vehicle:['owner'],vehicle_availability:['owner'],vehicle_readiness:['owner'],support_open:Object.keys(DEMO_ROLES).filter(role=>role!=='administrator'),support_update:['administrator'],rider_availability:['rider'],allocate:['carrier'],
-        hub_receive:['outlet'],hub_release:['outlet'],deliver:['rider'],proof_photo:['customer','merchant','rider','administrator'],
+        direct_depart:['rider'],hub_receive:['outlet'],hub_release:['outlet'],deliver:['rider'],proof_photo:['customer','merchant','rider','administrator'],
         location:['rider'],stop_location:['rider'],settle:['administrator'],read_notifications:Object.keys(DEMO_ROLES)
       };
       if(typeof action!=='string'||!Object.hasOwn(roles,action)||!data||typeof data!=='object'||Array.isArray(data))fail(400,'invalid_network',errors.invalid_network[1]);
