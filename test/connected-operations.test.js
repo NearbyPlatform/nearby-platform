@@ -48,3 +48,17 @@ test('department metrics count only assigned records, never invent weights or re
  const t=departmentModel('transport_partner',[record('booked',0,2),record('in_transit',2,2),{...record('booked',0,2),route:{...route,destination:'Kano'}}]);
  assert.deepEqual(t.routes.map(x=>[x.origin,x.destination,x.total,x.completed]),[['Abuja','Lagos',2,1],['Abuja','Kano',1,0]]);
 });
+
+test('destination custody UI never advertises last-mile delivery before release',()=>{
+ const base={status:'in_transit',handoffAllowed:true,tasks:[],network:{hubReleasedAt:'2026-12-24',transfer:{arrivedAt:null,receivedAt:null,releasedAt:null}}};
+ assert.equal(operationView('rider',base).ready,false);
+ const arrived={...base,handoffAllowed:false,network:{...base.network,transfer:{...base.network.transfer,arrivedAt:'2026-12-24'}}};
+ assert.equal(departmentLane('outlet',arrived),'receive');
+ assert.equal(operationView('outlet',arrived).ready,true);
+ assert.equal(operationView('outlet',arrived).done,false);
+ const received={...arrived,network:{...arrived.network,transfer:{...arrived.network.transfer,receivedAt:'2026-12-24'}}};
+ assert.equal(departmentLane('outlet',received),'received');
+ assert.equal(operationView('outlet',received).done,true);
+ const released={...received,handoffAllowed:true,network:{...received.network,transfer:{...received.network.transfer,releasedAt:'2026-12-24'}}};
+ assert.equal(operationView('rider',released).ready,true);
+});

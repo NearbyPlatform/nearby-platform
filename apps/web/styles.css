@@ -1821,3 +1821,5 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 @media(max-width:360px){.logistics-header .landing-brand{gap:4px}.logistics-header .landing-brand .brand-symbol{width:26px;height:26px}.logistics-header .landing-brand .brand-wordmark{width:74px;height:22px}.logistics-header .logistics-nav-button{padding-inline:8px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){.customer-home *,.customer-home *::before,.customer-home *::after,.logistics-header .logistics-nav-button{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.journey-motion::after{background:CanvasText}}
+.interstate-steps{padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:10px}
+.interstate-steps>strong{display:block;font-size:13px;margin-bottom:7px}
