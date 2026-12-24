@@ -1,8 +1,8 @@
 import { portalPath, parsePortalPath } from './portal-routes.js';
-import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
+import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=managed-tariffs-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=managed-tariffs-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
-import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv, dispatchQueue, createForegroundPositionSharing } from './connected-operations.js';
+import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv, dispatchQueue, createForegroundPositionSharing } from './connected-operations.js?v=managed-dispatch-v1';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
