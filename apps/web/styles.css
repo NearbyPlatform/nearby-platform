@@ -1773,3 +1773,11 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 .tariff-band label{min-width:0}
 .tariff-band input{width:100%;min-width:0}
 .tariff-band .btn{grid-column:1/-1;justify-self:start}
+
+/* Operational launch readiness */
+.launch-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:1rem 0}
+.launch-summary>div{display:grid;gap:.3rem;border:1px solid var(--line,#cbd5d1);border-radius:14px;padding:.75rem;min-width:0}
+.launch-summary strong{font-size:1.35rem;letter-spacing:-.04em}.launch-summary small{font-size:.72rem}
+.launch-checks,.coverage-list{display:grid;gap:.4rem}.launch-check{display:grid;grid-template-columns:minmax(6rem,auto) 1fr;align-items:center;gap:.65rem;border:1px solid var(--line,#cbd5d1);padding:.75rem;border-radius:14px}
+.launch-check>div{display:grid;gap:.3rem;min-width:0}.launch-check small{font-size:.78rem}.launch-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}
+.availability-indicator{padding:.45rem .6rem;border-radius:9px;background:rgba(21,141,101,.1)}.availability-blocked{background:rgba(181,105,0,.12)}

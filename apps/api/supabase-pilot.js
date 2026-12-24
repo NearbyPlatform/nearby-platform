@@ -158,9 +158,9 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       const result=await invoke('sync_topic');
       json(res,200,{topic:result.topic,token:s.token});return true;
     }
-    if(method==='GET'&&['/tariff-settings','/dispatch-settings'].includes(route)){
+    if(method==='GET'&&['/tariff-settings','/dispatch-settings','/launch-readiness'].includes(route)){
       if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
-      json(res,200,await invoke(route==='/tariff-settings'?'tariff_settings':'dispatch_settings'));return true;
+      json(res,200,await invoke(route.slice(1).replaceAll('-','_')));return true;
     }
     if(method==='POST'&&route==='/tariff-publish'){
       if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);

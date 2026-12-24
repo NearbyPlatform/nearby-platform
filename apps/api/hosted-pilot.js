@@ -35,11 +35,11 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|tariff-settings|tariff-publish|price-preview|dispatch-settings|dispatch-update|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|tariff-settings|launch-readiness|tariff-publish|price-preview|dispatch-settings|dispatch-update|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
-  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','tariff-settings','dispatch-settings','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
+  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','tariff-settings','dispatch-settings','launch-readiness','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
     method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','tariff-publish','price-preview','dispatch-update'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
