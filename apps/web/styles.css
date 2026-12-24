@@ -1781,3 +1781,43 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 .launch-checks,.coverage-list{display:grid;gap:.4rem}.launch-check{display:grid;grid-template-columns:minmax(6rem,auto) 1fr;align-items:center;gap:.65rem;border:1px solid var(--line,#cbd5d1);padding:.75rem;border-radius:14px}
 .launch-check>div{display:grid;gap:.3rem;min-width:0}.launch-check small{font-size:.78rem}.launch-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}
 .availability-indicator{padding:.45rem .6rem;border-radius:9px;background:rgba(21,141,101,.1)}.availability-blocked{background:rgba(181,105,0,.12)}
+
+/* Customer-first public home: cinematic photography and a single, finite journey
+   animation. The workspace directory is a real page, not a scroll anchor. */
+.logistics-header .logistics-nav-button{gap:10px;box-shadow:0 4px 14px #194f4326;transition:background .18s ease,transform .18s ease}
+.logistics-header .logistics-nav-button:hover{background:#216554;transform:translateY(-1px)}
+.logistics-header .logistics-nav-button:active{transform:scale(.97)}
+.customer-home .logistics-hero-photo{animation:customer-camera 4.5s cubic-bezier(.16,1,.3,1) both;transform-origin:66% 36%}
+.customer-home .logistics-hero-content{animation:none}
+.customer-home .logistics-eyebrow{animation:customer-enter .65s .08s both}
+.customer-home .logistics-hero h1 span{display:block;animation:customer-enter .82s cubic-bezier(.16,1,.3,1) both}
+.customer-home .logistics-hero h1 span:nth-child(2){animation-delay:.14s}
+.customer-home .logistics-hero-content>p{animation:customer-enter .8s .24s both}
+.customer-home .logistics-actions{animation:customer-enter .85s .36s both;align-items:flex-start;flex-direction:column}
+.customer-home .logistics-cta{width:min(100%,340px);background:linear-gradient(115deg,#e9f1c9,#cfe9ad);box-shadow:0 10px 28px #032e2552;position:relative;overflow:hidden}
+.customer-home .logistics-cta .icon{transition:transform .2s ease}
+.customer-home .logistics-cta:hover .icon{transform:translateX(4px)}
+.customer-signup{color:#f1f8e7!important;display:inline-flex;align-items:center;gap:6px;font-weight:650;font-size:13px;min-height:44px;max-width:100%;text-underline-offset:4px}
+.customer-signup:hover{text-decoration:underline}
+.customer-signup .icon{width:16px;height:16px;flex-shrink:0}
+.journey-motion::after{content:"";position:absolute;z-index:-1;left:12%;right:12%;top:21px;height:3px;border-radius:99px;background:linear-gradient(90deg,#55a37c,#e2ae64,#1b7054);transform-origin:left center;animation:journey-progress 3.3s .5s cubic-bezier(.45,0,.25,1) both}
+.journey-motion li>span{animation:journey-node .65s both;animation-delay:calc(.6s + var(--step,0) * .7s)}
+.journey-motion li:nth-child(2){--step:1}
+.journey-motion li:nth-child(3){--step:2}
+.journey-motion li:nth-child(4){--step:3}
+@keyframes customer-camera{from{transform:scale(1.085);opacity:.86}to{transform:scale(1);opacity:1}}
+@keyframes customer-enter{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
+@keyframes journey-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes journey-node{0%,100%{transform:scale(1)}45%{transform:scale(1.1);box-shadow:0 0 0 7px #76b18c35}}
+@media(max-width:600px){
+ .logistics-header .logistics-nav-button{gap:4px;font-size:12px;padding:8px 10px}
+ .logistics-header .logistics-nav-button .icon{width:16px;height:16px;flex-shrink:0}
+ .customer-home .logistics-hero-content{padding-top:clamp(135px,40vw,245px)}
+ .customer-home .logistics-actions{gap:2px}
+ .customer-home .logistics-cta{width:100%}
+ .customer-signup{font-size:12px}
+ .journey-motion::after{top:17px}
+}
+@media(max-width:360px){.logistics-header .landing-brand{gap:4px}.logistics-header .landing-brand .brand-symbol{width:26px;height:26px}.logistics-header .landing-brand .brand-wordmark{width:74px;height:22px}.logistics-header .logistics-nav-button{padding-inline:8px;font-size:11px}}
+@media(prefers-reduced-motion:reduce){.customer-home *,.customer-home *::before,.customer-home *::after,.logistics-header .logistics-nav-button{animation:none!important;transition:none!important}}
+@media(forced-colors:active){.journey-motion::after{background:CanvasText}}
