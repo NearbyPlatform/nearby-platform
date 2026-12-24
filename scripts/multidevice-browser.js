@@ -34,6 +34,8 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
         const abort=new AbortController();res.on('close',()=>abort.abort());
         const response=await handler(new Request(origin+u.pathname+u.search,{method:req.method,headers,signal:abort.signal,...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})}));
         for(const [k,v] of response.headers)if(k!=='set-cookie')res.setHeader(k,v);
+        // Diagnostic only: record mutation status, never payloads, tokens or pins.
+        if(req.method==='POST'&&u.searchParams.get('nearby_route')?.startsWith('operations/'))console.log('MULTIDEVICE operation response '+response.status);
         if(response.headers.getSetCookie().length)res.setHeader('Set-Cookie',response.headers.getSetCookie());
         if(response.headers.get('content-type')?.startsWith('text/event-stream')){
           res.writeHead(response.status);res.flushHeaders();const stream=Readable.fromWeb(response.body);res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res);return;
@@ -94,6 +96,16 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
   const idle=r=>until(()=>evalPage(r,'return !document.querySelector("#workspace").hasAttribute("aria-busy")&&!document.querySelector("#entry").hasAttribute("aria-busy")'),r+' mutation complete');
   const card=id=>'[data-operation-id="'+id+'"]';
   const act=(r,id,a)=>click(r,card(id)+' [data-action="'+a+'"]');
+  async function advanceParticipant(r,id){
+    await idle(r);
+    const progress=()=>evalPage(r,'return document.querySelector(arguments[0])?.querySelector("progress")?.value',[card(id)]);
+    const previous=await progress();assert.ok(Number.isFinite(previous));
+    await act(r,id,'ops-advance');
+    // The committed step is durable; a transient success toast is not. Never
+    // retry an ambiguous mutation or accept an uncommitted visual response.
+    await until(async()=>await progress()>previous,r+' committed participant progress');
+    await idle(r);
+  }
   const status=(r,id,s)=>evalPage(r,'return document.querySelector(arguments[0])?.querySelector(".status-chip")?.classList.contains(arguments[1])===true',[card(id),s]);
   function screenshot(r,name){return wd('/session/'+sessions[r]+'/screenshot').then(data=>writeFile('dist/multidevice/'+name+'-'+r+'.png',Buffer.from(data,'base64')));}
   async function reflow(r,label){
@@ -171,8 +183,8 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
       // Eight independent dashboards remain active. Advance these two independent
       // human acknowledgements in order to distinguish click delivery from DB
       // concurrent-write testing (covered separately by the adapter suite).
-      await act(sender,id,'ops-advance');await waitText(sender,'Participant step recorded.');await idle(sender);
-      await act('carrier',id,'ops-advance');await waitText('carrier','Participant step recorded.');await idle('carrier');
+      await advanceParticipant(sender,id);
+      await advanceParticipant('carrier',id);
       await until(()=>evalPage('carrier','return document.querySelector(arguments[0])?.innerText.includes("Recommended allocation")',[card(id)]),'dispatch recommendation');
       await act('carrier',id,'network-allocate');
       await propagate(id,assigned,r=>evalPage(r,'return document.querySelector(arguments[0])?.innerText.includes("Vehicle:")',[card(id)]),type+' dispatch allocation');

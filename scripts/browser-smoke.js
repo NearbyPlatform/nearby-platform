@@ -576,6 +576,12 @@ try{
     if(url.endsWith('_list'))return response([]);
     if(url.endsWith('_operations'))return response({enabled:true,items:[operationFixtures[role]]});
     const record=operationFixtures[role];
+    if(url.endsWith('_road_attempt')){
+      if(!enhanced||payload.p_booking_id!==fixtureId)return response({message:'not_found'},404);
+      const stops=record.route.stops;
+      if(!stops)return response({message:'routing_stops'},400);
+      return response(Object.fromEntries(['pickup','dropoff'].map(k=>[k,{lng:stops[k].lng,lat:stops[k].lat}])));
+    }
     if(url.endsWith('_network')){
       if(!enhanced)return response({message:'not_found'},404);
       return response({enabled:true,networkEnabled:true,readinessEnabled:true,supportCases:role==='administrator'||role==='customer'?fixtureCases:[],items:[record],shipments:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
@@ -611,7 +617,7 @@ try{
     }
     return response({message:'not_found'},404);
   };
-  connectedUiServer=makeServer({supabaseConfig:{url:'http://127.0.0.1:54321',publishableKey:'sb_publishable_browser_fixture'},supabaseFetch:fixtureUpstream,roadRouting:async stops=>{assert.equal(stops.pickup.address,'Synthetic pickup');return {provider:'OSRM',distanceMeters:5801,durationSeconds:640,estimated:true,trafficAware:false};}});
+  connectedUiServer=makeServer({supabaseConfig:{url:'http://127.0.0.1:54321',publishableKey:'sb_publishable_browser_fixture'},supabaseFetch:fixtureUpstream,roadRouting:async stops=>{assert.equal(stops.pickup.address,undefined);return {provider:'OSRM',distanceMeters:5801,durationSeconds:640,estimated:true,trafficAware:false};}});
   connectedUiServer.listen(0,'127.0.0.1');
   const connectedBase=await once(connectedUiServer,'listening').then(()=> 'http://127.0.0.1:'+connectedUiServer.address().port);
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
