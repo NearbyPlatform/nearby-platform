@@ -42,7 +42,10 @@ const errors={
   network_capacity:[429,'The pilot fleet registration limit has been reached.'],
   invalid_scan:[400,'The scanned or entered reference does not match this shipment.'],
   invalid_pin:[400,'Enter the six-digit delivery PIN.'],
-  quote_capacity:[429,'Too many recent quote requests. Try again shortly.']
+  quote_capacity:[429,'Too many recent quote requests. Try again shortly.'],
+  routing_capacity:[429,'The pilot road estimate budget has been reached. Try again later.'],
+  routing_disabled:[503,'Road estimates have not been enabled.'],
+  routing_stops:[400,'Distinct declared pickup and delivery pins are required.']
 };
 function isPublishable(key){
   if(typeof key!=='string'||key.length>2048)return false;
@@ -168,12 +171,10 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       if(!roadRouting)fail(503,'routing_disabled','Road estimates have not been enabled.');
       const body=await readJson(req);
       if(!body||Object.keys(body).some(k=>!['bookingId','consent'].includes(k))||typeof body.bookingId!=='string'||!uuidPattern.test(body.bookingId)||body.consent!==true)fail(400,'routing_consent','Confirm permission to request an estimate using the declared pickup and delivery pins.');
-      // Use the same database-authorized, role-scoped read as the journey map.
-      // No external call is possible until the database confirms visibility.
-      const snapshot=await invoke('network');
-      const record=snapshot?.items?.find(item=>item.id===body.bookingId&&item.network);
-      if(!record)fail(404,'not_found',errors.not_found[1]);
-      json(res,200,await roadRouting(record.route?.stops));return true;
+      // The database checks visibility and atomically reserves a shared quota
+      // before any provider contact. A missing migration is fail-closed.
+      const pins=await invoke('road_attempt',{p_booking_id:body.bookingId});
+      json(res,200,await roadRouting(pins));return true;
     }
     if(method==='POST'&&route==='/network-action'){
       const {action,bookingId=null,data={}}=await readJson(req);

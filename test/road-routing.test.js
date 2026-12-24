@@ -28,11 +28,16 @@ test('provider failures, oversized response, remote snaps and impossible route m
  await assert.rejects(createRoadRouting(env,async()=>{throw Error('connection failed');})(stops),{code:'routing_unavailable'});
 });
 test('hosted road endpoint requires same origin, auth, consent and role-scoped shipment; no extra coordinates accepted',async()=>{
- let providerCalls=0,dbCalls=0,visible=true;
+ let providerCalls=0,dbCalls=0,visible=true,limited=false,missingMigration=false;
  const handler=createHostedPilotHandler({env,fetcher:async(url,opts)=>{
    if(url.startsWith(router)){providerCalls++;return response(result);}
-   assert.ok(url.endsWith('/nearby_pilot_network'));dbCalls++;assert.equal(JSON.parse(opts.body).p_role,'rider');assert.equal(opts.headers.Authorization,'Bearer fake.header.signature');
-   return response({networkEnabled:true,items:visible?[{id,network:{},route:{stops}}]:[]});
+   dbCalls++;assert.equal(JSON.parse(opts.body).p_role,'rider');assert.equal(opts.headers.Authorization,'Bearer fake.header.signature');
+   if(url.endsWith('/nearby_pilot_network'))return response({networkEnabled:true,items:[]});
+   assert.ok(url.endsWith('/nearby_pilot_road_attempt'));assert.deepEqual(JSON.parse(opts.body),{p_role:'rider',p_booking_id:id});
+   if(missingMigration)return new Response(JSON.stringify({code:'PGRST202'}),{status:404});
+   if(!visible)return new Response(JSON.stringify({message:'not_found'}),{status:404});
+   if(limited)return new Response(JSON.stringify({message:'routing_capacity'}),{status:429});
+   return response(Object.fromEntries(['pickup','dropoff'].map(k=>[k,{lng:stops[k].lng,lat:stops[k].lat}])));
  }});
  const request=(body,headers={},auth=true)=>new Request(origin+'/api/v1/database/dispatch?nearby_route=road-route',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:'nearby_sb_access=fake.header.signature; nearby_sb_portal=rider'}:{}),...headers},body:JSON.stringify(body)});
  assert.equal((await handler(request({bookingId:id,consent:true},{},false))).status,401);
@@ -41,6 +46,8 @@ test('hosted road endpoint requires same origin, auth, consent and role-scoped s
  assert.equal(dbCalls,0);
  visible=false;assert.equal((await handler(request({bookingId:id,consent:true}))).status,404);assert.equal(providerCalls,0);
  visible=true;const accepted=await handler(request({bookingId:id,consent:true}));assert.equal(accepted.status,200);assert.deepEqual(await accepted.json(),expected);assert.equal(providerCalls,1);
+ limited=true;assert.equal((await handler(request({bookingId:id,consent:true}))).status,429);assert.equal(providerCalls,1);
+ missingMigration=true;assert.equal((await handler(request({bookingId:id,consent:true}))).status,502);assert.equal(providerCalls,1);
  const snapshot=await handler(new Request(origin+'/api/v1/database/dispatch?nearby_route=network',{headers:{Cookie:'nearby_sb_access=fake.header.signature; nearby_sb_portal=rider'}}));assert.equal((await snapshot.json()).roadRoutingAvailable,true);
  const disabled=createHostedPilotHandler({env:{...env,NEARBY_ROUTING_ENABLE:'false'},fetcher:()=>{throw Error('No upstream should be called');}});
  assert.equal((await disabled(request({bookingId:id,consent:true}))).status,503);
