@@ -18,7 +18,7 @@ const errors={
   already_booked:[409,'This quote was already booked. Refresh your shipments.'],
   quote_expired:[409,'Quote expired. Request a new comparison.'],
   invalid_provider:[400,'That delivery option is no longer available.'],
-  assignment_unavailable:[503,'The assigned development rider and hub must be enabled.'],
+  assignment_unavailable:[503,'No eligible dispatch team is available for this pickup region. Try again when the team is ready.'],
   provider_unavailable:[503,'No development providers are enabled.'],
   invalid_status:[400,'Select a valid tracking stage.'],
   tracking_conflict:[409,'Tracking has changed. Refresh the shipment.'],
@@ -43,6 +43,11 @@ const errors={
   invalid_scan:[400,'The scanned or entered reference does not match this shipment.'],
   invalid_pin:[400,'Enter the six-digit delivery PIN.'],
   quote_capacity:[429,'Too many recent quote requests. Try again shortly.'],
+  invalid_tariff:[400,'Enter valid, ordered distance bands covering 0–3000 km with non-negative integer-kobo rates.'],
+  tariff_conflict:[409,'Someone changed the tariff. Reload current rates before publishing again.'],
+  tariff_unavailable:[503,'No matching tariff is available. Contact Nearby.'],
+  invalid_dispatch:[400,'Choose an existing approved operational member, valid service area and capacity.'],
+  dispatch_conflict:[409,'The roster was changed. Reload and retry.'],
   invalid_onboarding:[400,'Choose an eligible workspace, enter a valid email and confirm consent.'],
   onboarding_disabled:[503,'Invitation requests are not open yet. Contact your Nearby onboarding representative.'],
   onboarding_capacity:[429,'The invitation request queue is currently full. Please try again later.'],
@@ -152,6 +157,29 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     if(method==='GET'&&route==='/sync-stream'&&internal.serverOnly===true){
       const result=await invoke('sync_topic');
       json(res,200,{topic:result.topic,token:s.token});return true;
+    }
+    if(method==='GET'&&['/tariff-settings','/dispatch-settings'].includes(route)){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await invoke(route==='/tariff-settings'?'tariff_settings':'dispatch_settings'));return true;
+    }
+    if(method==='POST'&&route==='/tariff-publish'){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      const {expectedRevision,rules}=await readJson(req);
+      if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!rules||typeof rules!=='object'||Array.isArray(rules))fail(400,'invalid_tariff',errors.invalid_tariff[1]);
+      json(res,200,await invoke('tariff_publish',{p_expected_revision:expectedRevision,p_rules:rules}));return true;
+    }
+    if(method==='POST'&&route==='/dispatch-update'){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      const {expectedRevision,enabled,members}=await readJson(req);
+      if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||typeof enabled!=='boolean'||!Array.isArray(members)||members.length>60)fail(400,'invalid_dispatch',errors.invalid_dispatch[1]);
+      json(res,200,await invoke('dispatch_update',{p_expected_revision:expectedRevision,p_enabled:enabled,p_members:members}));return true;
+    }
+    if(method==='POST'&&route==='/price-preview'){
+      if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      const {pickupId,dropoffId,parcelType,weightKg,stops}=await readJson(req);
+      if(![pickupId,dropoffId,parcelType].every(x=>typeof x==='string'&&x.length<=100)||!Number.isFinite(weightKg)||weightKg<0.01||weightKg>25)fail(400,'invalid_parcel',errors.invalid_parcel[1]);
+      if(stops!=null&&(!stops||typeof stops!=='object'||Array.isArray(stops)||!['pickup','dropoff'].every(k=>typeof stops[k]?.address==='string'&&stops[k].address.length<=160&&Number.isFinite(stops[k].lng)&&Number.isFinite(stops[k].lat))))fail(400,'invalid_stops',errors.invalid_stops[1]);
+      json(res,200,await invoke('price_preview',{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType,p_weight_kg:weightKg,p_stops:stops==null?null:{pickup:stops.pickup,dropoff:stops.dropoff}}));return true;
     }
     if(method==='POST'&&route==='/quotes'){
       const {pickupId,dropoffId,parcelType,parcelDetails,stops}=await readJson(req);

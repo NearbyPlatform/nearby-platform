@@ -36,8 +36,13 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     }
     assert.equal(options.headers.Authorization,'Bearer '+token);
     if(path==='/auth/v1/logout?scope=local')return response(null,204);
-    if(path.endsWith('_access'))return revoked||body.p_role!=='customer'?response({code:'PT403',message:'forbidden'},403):response({role:'customer',mode:'database_pilot'});
+    if(path.endsWith('_access'))return revoked||!['customer','administrator'].includes(body.p_role)?response({code:'PT403',message:'forbidden'},403):response({role:body.p_role,mode:'database_pilot'});
     if(path.endsWith('_list'))return revoked?response({code:'PT403',message:'forbidden'},403):response([]);
+    if(path.endsWith('_tariff_settings'))return response({revision:0,rules:null});
+    if(path.endsWith('_tariff_publish'))return response({revision:1,rules:body.p_rules});
+    if(path.endsWith('_dispatch_settings'))return response({revision:0,enabled:false,members:[],eligible:[]});
+    if(path.endsWith('_dispatch_update'))return response({revision:1,enabled:body.p_enabled,members:body.p_members});
+    if(path.endsWith('_price_preview'))return response({type:'local',distanceKm:5,offers:[],managed:false});
     if(path.endsWith('_quote_details'))return response({id:quoteId,offers:[{providerId}],mode:'database_pilot'});
     if(path.endsWith('_book'))return response({id:bookingId,status:'booked',mode:'database_pilot'});
     if(path.endsWith('_network_action'))return response({ok:true});
@@ -64,6 +69,12 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     const payload=await login.json();assert.deepEqual(payload,{role:'customer',mode:'database_pilot',expiresIn:3600});
     assert.equal(lastCookies.length,2);assert.ok(lastCookies.every(c=>c.includes('HttpOnly')&&c.includes('SameSite=Strict')&&c.includes('Secure')&&c.includes('Path=/api/v1/database')));
     assert.equal(await store.restore(),'customer');
+    assert.equal((await store.pricePreview({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',weightKg:1.25,p_role:'administrator',amount:1})).type,'local');
+    assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_pickup_id:'abj-wuse',p_dropoff_id:'abj-garki',p_parcel_type:'small',p_weight_kg:1.25,p_stops:null});
+    await assert.rejects(store.tariffSettings(),{code:'forbidden'});
+    await assert.rejects(store.dispatchSettings(),{code:'forbidden'});
+    await assert.rejects(store.publishTariff(0,{}),{code:'forbidden'});
+    await assert.rejects(store.updateDispatch(0,true,[]),{code:'forbidden'});
     const quote=await store.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',parcelDetails:parcelFixture,p_role:'administrator',amount:1});
     assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_pickup_id:'abj-wuse',p_dropoff_id:'abj-garki',p_parcel_type:'small',p_details:parcelFixture});
     assert.equal((await store.book(quote,providerId,'booking-test-1')).id,bookingId);
@@ -81,6 +92,17 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     revoked=false;await store.setRole('customer',{email:'invited@example.invalid',password:'synthetic-test-password'});
     await store.logout();assert.equal(jar.size,0);assert.equal(calls.at(-1).path,'/auth/v1/logout?scope=local');
     await assert.rejects(store.refresh(),{code:'session_required'});
+    await store.setRole('administrator',{email:'fixture-admin@example.invalid',password:'synthetic-test-password'});
+    assert.equal((await store.tariffSettings()).revision,0);
+    assert.deepEqual(calls.at(-1).body,{p_role:'administrator'});
+    const rules={local:[{maxKm:3000,baseMinor:100000,perKmMinor:10000,perKgMinor:5000,standardMinor:20000,expressMinor:40000}]};
+    assert.equal((await store.publishTariff(0,rules)).revision,1);
+    assert.deepEqual(calls.at(-1).body,{p_role:'administrator',p_expected_revision:0,p_rules:rules});
+    assert.equal((await store.dispatchSettings()).enabled,false);
+    assert.equal((await store.updateDispatch(0,false,[])).revision,1);
+    assert.deepEqual(calls.at(-1).body,{p_role:'administrator',p_expected_revision:0,p_enabled:false,p_members:[]});
+    await assert.rejects(store.pricePreview({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',weightKg:2}),{code:'forbidden'});
+    await store.logout();
   }finally{await new Promise(resolve=>server.close(resolve));}
 });
 test('default server will not accept real sign-in credentials or fall back to demo',async()=>{

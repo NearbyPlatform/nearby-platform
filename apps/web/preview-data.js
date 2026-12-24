@@ -25,7 +25,7 @@ export const roles = Object.freeze([
   ['outlet','Outlet / space'],['carrier','Carrier'],['transport_partner','Transport partner'],['administrator','Administrator']
 ]);
 export const statuses = Object.freeze([['booked','Booking confirmed'],['picked_up','Parcel collected'],['in_transit','In transit'],['delivered','Delivered']]);
-export const money = minor => new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(minor/100);
+export const money = minor => new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:0,maximumFractionDigits:2}).format(minor/100);
 export const statusText = id => statuses.find(s=>s[0]===id)?.[1] || 'Unknown';
 export function createPreviewStore({now=Date.now,id=()=>globalThis.crypto.randomUUID()}={}) {
   let role='customer', domain=createLogisticsStore({now,uuid:id});

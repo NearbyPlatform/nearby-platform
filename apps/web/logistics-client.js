@@ -15,7 +15,7 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
       try {result=await response.json();} catch {throw new Error(database?'The database API returned an invalid response. Try again.':'The demo API returned an invalid response. Try again.');}
       if(!response.ok){
         const error=new Error(result?.error?.message||(database?'The database API could not complete the request.':'The demo API could not complete the request.'));
-        error.code=result?.error?.code;
+        error.code=result?.error?.code;error.retryAfter=Number(response.headers?.get?.('retry-after'))||null;
         throw error;
       }
       return result;
@@ -38,6 +38,11 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
   }
   return {
     get role(){return role;},
+    pricePreview:data=>request('/price-preview',{method:'POST',data}),
+    tariffSettings:()=>request('/tariff-settings'),
+    publishTariff:(expectedRevision,rules)=>request('/tariff-publish',{method:'POST',data:{expectedRevision,rules}}),
+    dispatchSettings:()=>request('/dispatch-settings'),
+    updateDispatch:(expectedRevision,enabled,members)=>request('/dispatch-update',{method:'POST',data:{expectedRevision,enabled,members}}),
     requestAccess:(role,email,consent)=>request('/onboarding-request',{method:'POST',data:{role,email,consent}}),
     onboardingRequests:()=>request('/onboarding'),
     async setRole(value,accessCode) {

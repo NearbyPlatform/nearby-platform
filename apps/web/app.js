@@ -1,8 +1,8 @@
 import { portalPath, parsePortalPath } from './portal-routes.js';
-import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
-import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
+import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=managed-tariffs-v1';
+import { createConnectedPreviewStore } from './logistics-client.js?v=managed-tariffs-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
-import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv, dispatchQueue, createForegroundPositionSharing } from './connected-operations.js';
+import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv, dispatchQueue, createForegroundPositionSharing } from './connected-operations.js?v=managed-dispatch-v1';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
 import { servicePlans, dashboardAreas } from './ecosystem-plan.js';
@@ -412,6 +412,42 @@ function precisePinDialog(which){
  }});
 }
 
+let previewTimer,previewSequence=0,previewCache=null;
+const tariffTypes={local:'Within city · intrastate',intrastate:'Between cities · same state / FCT',interstate:'Across state / FCT boundaries'};
+function estimateCard(r){return '<section class="estimate-card" aria-label="Delivery price estimate"><small>'+esc(tariffTypes[r.type]||r.label)+'</small><div id="price-preview" role="status" aria-live="polite">Enter parcel weight for a price estimate.</div></section>';}
+function schedulePricePreview(){
+ clearTimeout(previewTimer);const seq=++previewSequence,el=$('#price-preview');if(!databaseMode||!el)return;
+ const weightKg=Number(parcelDraft.weightKg);if(!Number.isFinite(weightKg)||weightKg<.01||weightKg>25||Math.abs(weightKg*100-Math.round(weightKg*100))>.000001){el.textContent='Enter a valid parcel weight to see estimated prices.';return;}
+ let stops;try{stops=declaredStops();}catch(e){el.textContent=e.message;return;}
+ const data={pickupId:route.pickupId,dropoffId:route.dropoffId,parcelType:route.parcelType,weightKg,stops};
+ const key=JSON.stringify([store.role,data]);const show=v=>{
+  if(seq!==previewSequence||!el.isConnected)return;
+  const amounts=v.offers?.map(o=>o.amount?.minor).filter(Number.isSafeInteger)||[];
+  if(!amounts.length){el.textContent='No current delivery prices.';return;}
+  el.innerHTML='<strong>'+money(Math.min(...amounts))+(Math.max(...amounts)!==Math.min(...amounts)?' – '+money(Math.max(...amounts)):'')+'</strong><span>'+esc(v.distanceKm)+' km straight-line estimate · '+(v.managed?'Manager tariff v'+esc(v.tariffRevision):'Sample rates · tariff not yet published')+'</span><small>Not road distance. Compare options for a 15-minute test quote. No payment collected.</small>';
+ };
+ if(previewCache?.key===key&&Date.now()-previewCache.at<15000){show(previewCache.value);return;}
+ el.textContent='Calculating estimated delivery prices…';
+ previewTimer=setTimeout(async()=>{try{const v=await store.pricePreview(data);if(seq!==previewSequence)return;previewCache={key,at:Date.now(),value:v};show(v);}catch(e){if(seq===previewSequence&&el.isConnected)el.textContent='Estimate unavailable. Check your locations or compare delivery options.';}},350);
+}
+function tariffBand(type,b){
+ return '<div class="tariff-band" data-band-route="'+type+'"><label>Up to km<input required type="number" name="maxKm" min="1" max="3000" step="1" value="'+esc(b.maxKm)+'"></label>'+[['baseMinor','Base (₦)'],['perKmMinor','Per km (₦)'],['perKgMinor','Per kg (₦)'],['standardMinor','Standard extra (₦)'],['expressMinor','Express extra (₦)']].map(([k,l])=>'<label>'+l+'<input required type="number" min="0" max="100000" step=".01" name="'+k+'" value="'+esc(b[k]/100)+'"></label>').join('')+btn('Remove band','type="button" data-action="tariff-remove"','','secondary')+'</div>';
+}
+const draftBand=()=>({maxKm:3000,baseMinor:100000,perKmMinor:10000,perKgMinor:10000,standardMinor:20000,expressMinor:50000});
+function openTariffEditor(settings){
+ const rules=settings.rules||Object.fromEntries(Object.keys(tariffTypes).map(k=>[k,[draftBand()]]));
+ planDialog('<header class="plan-heading"><h2 id="dialog-title">Delivery tariffs</h2><p id="dialog-description">'+(settings.revision?'Published version '+esc(settings.revision):'No rates published. The draft values are examples only; replace them with approved rates.')+' Each band applies its rate to the entire distance. Final band must end at 3000 km. Rates use straight-line estimates for private testing only.</p></header><form id="tariff-form" class="network-form" data-revision="'+esc(settings.revision)+'">'+Object.entries(tariffTypes).map(([k,label])=>'<fieldset class="tariff-group"><legend>'+esc(label)+'</legend><div data-tariff-group="'+k+'">'+rules[k].map(b=>tariffBand(k,b)).join('')+'</div>'+btn('Add distance band','type="button" data-action="tariff-add" data-id="'+k+'"','','secondary')+'</fieldset>').join('')+'<p>Publishing changes future test quotes only; previously issued quotes retain their price.</p>'+btn('Publish test tariffs','type="submit"','check')+'</form>');
+}
+function openDispatchEditor(settings){
+ const members=new Map(settings.members.map(m=>[m.userId+':'+m.role,m]));
+ planDialog('<header class="plan-heading"><h2 id="dialog-title">Intelligent dispatch roster</h2><p id="dialog-description">Assign approved organization members to pickup service regions and set their maximum concurrent jobs. No access is granted here. Enabling the pool affects new bookings only; no eligible team means booking is refused.</p></header><form class="network-form" id="dispatch-form" data-revision="'+esc(settings.revision)+'"><label><input type="checkbox" name="enabled" '+(settings.enabled?'checked':'')+'> Enable automatic team selection</label>'+settings.eligible.map(a=>{const m=members.get(a.userId+':'+a.role);return '<fieldset class="tariff-group roster-member" data-user="'+esc(a.userId)+'" data-role="'+esc(a.role)+'"><legend>'+esc(portalTitle(a.role))+'</legend><label><input type="checkbox" name="include" '+(m?'checked':'')+'> '+esc(a.email||a.userId)+'</label><label>Pickup service area<select name="areaId">'+testAreaOptions(m?.areaId||'abj-wuse')+'</select></label><label>Maximum open jobs<input type="number" name="maxJobs" min="1" max="30" step="1" required value="'+esc(m?.maxJobs||5)+'"></label></fieldset>';}).join('')+'<p>Rider duty, active permissions and vehicle readiness are rechecked. Carrier approval and physical handover remain required.</p>'+btn('Save test roster','type="submit"','check')+'</form>');
+}
+function readTariffForm(form){
+ const rules={};for(const k of Object.keys(tariffTypes)){
+  rules[k]=[...form.querySelectorAll('[data-band-route="'+k+'"]')].map(row=>Object.fromEntries([...row.querySelectorAll('input')].map(i=>[i.name,i.name==='maxKm'?Number(i.value):Math.round(Number(i.value)*100)])));
+  const bands=rules[k];if(!bands.length||bands.length>8||bands.at(-1).maxKm!==3000||bands.some((b,i)=>!Number.isInteger(b.maxKm)||b.maxKm<1||(i&&b.maxKm<=bands[i-1].maxKm)||b.baseMinor<100||b.expressMinor<b.standardMinor))throw Error('Each route needs ascending distance bands ending at 3000 km, a positive base, and Express extra at least Standard extra.');
+ }return rules;
+}
 function routeForm(compact=false){
   const r=selectedRoute();
   const controls=`
@@ -422,6 +458,7 @@ function routeForm(compact=false){
     ${detailedStops()}
     <fieldset class="size-options"><legend>Parcel size</legend><div class="size-grid">${sizes.map(s=>`<label class="size-option"><input type="radio" name="parcelType" value="${s.id}" ${s.id===route.parcelType?'checked':''}><span class="size-content">${icon(s.id==='documents'?'box':'package')}<strong>${esc(s.name)}</strong>${compact?'':`<small>${esc(s.detail)}</small>`}</span></label>`).join('')}</div></fieldset>
     ${parcelFields()}
+    ${databaseMode?estimateCard(r):''}
     ${btn('Compare delivery options','type="submit"')}
   `;
   return `<form id="route-form" class="route-form ${compact?'compact':''}">${compact?`<div class="route-form-fields">${controls}</div>${routeDiagram(r,true)}`:controls}</form>`;
@@ -519,7 +556,7 @@ function flow(){
 }
 function compare(){
   if(!quote)return '<p>No quote. Return to parcel details.</p>';
-  return `<div class="flow-layout"><section>${routeSummary()}<div class="offer-list">${quote.offers.map((o,i)=>`<article class="offer-card ${selected===o.providerId?'selected':''}"><div class="offer-leading"><span class="service-icon ${i===0?'green':i===1?'blue':'sand'}">${icon(o.icon)}</span><div><h3>${esc(o.provider)}</h3><p>${esc(o.service)} · Sample provider</p></div></div><div class="offer-meta"><span>${icon('clock')}${esc(o.estimate)}</span><strong>${money(o.amount.minor)}</strong></div>${i===0?'<span class="offer-note">Lowest sample price</span>':''}<button class="btn ${selected===o.providerId?'primary':'secondary'}" data-action="select-offer" data-id="${esc(o.providerId)}">Choose ${esc(o.service)} ${icon('arrow')}</button></article>`).join('')}</div></section><aside class="flow-aside"><span class="service-icon sand">${icon('info')}</span><h2>Compare at a glance</h2><p>Each example includes base, route and parcel charges. All options and arrival estimates are illustrative.</p>${routeDiagram(quote.route,true)}<button class="text-btn" data-action="edit-route">Edit parcel details ${icon('arrow')}</button></aside></div>`;
+  return `<div class="flow-layout"><section>${routeSummary()}<div class="offer-list">${quote.offers.map((o,i)=>`<article class="offer-card ${selected===o.providerId?'selected':''}"><div class="offer-leading"><span class="service-icon ${i===0?'green':i===1?'blue':'sand'}">${icon(o.icon)}</span><div><h3>${esc(o.provider)}</h3><p>${esc(o.service)} · Sample provider</p></div></div><div class="offer-meta"><span>${icon('clock')}${esc(o.estimate)}</span><strong>${money(o.amount.minor)}</strong></div>${i===0?'<span class="offer-note">Lowest sample price</span>':''}<button class="btn ${selected===o.providerId?'primary':'secondary'}" data-action="select-offer" data-id="${esc(o.providerId)}">Choose ${esc(o.service)} ${icon('arrow')}</button></article>`).join('')}</div></section><aside class="flow-aside"><span class="service-icon sand">${icon('info')}</span><h2>Compare at a glance</h2><p>Each example includes base, route and parcel charges. Arrival estimates are illustrative. ${quote.route.pricing?.managed?'Prices use manager tariff version '+esc(quote.route.pricing.tariffRevision)+'.':'Prices are sample rates.'}</p>${routeDiagram(quote.route,true)}<button class="text-btn" data-action="edit-route">Edit parcel details ${icon('arrow')}</button></aside></div>`;
 }
 function review(){
   const offer=quote?.offers.find(o=>o.providerId===selected);
@@ -975,7 +1012,7 @@ function copyDeviceReview(){
   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(report).then(()=>status('Review report copied.')).catch(fallback);else fallback();
 }
 function account(){
-  if(pilotMode)return `<section class="page-heading"><h1>${databaseMode?'Your development account':'Your tester account'}</h1></section><section class="panel"><div class="account-profile"><span class="avatar large">N</span><div><h2>${esc(portalTitle(store.role))}</h2><p>${databaseMode?'Supabase Auth · granted portal':'Role pilot · server-assigned access'}</p></div></div><p class="muted">${databaseMode?'Your authenticated identity has this portal grant. Sign out before using a different account. Shipments and rates are synthetic development data; no real delivery or payment.':'Your access code grants this role only. Sign out before using another test portal. This is an isolated, synthetic local exercise, not production authentication.'}</p>${databaseMode&&store.role==='administrator'?btn('Review access requests','data-action="onboarding-review"','arrow','secondary'):''}${btn('Sign out','data-entry="exit"','arrow','secondary')}</section>`;
+  if(pilotMode)return `<section class="page-heading"><h1>${databaseMode?'Your development account':'Your tester account'}</h1></section><section class="panel"><div class="account-profile"><span class="avatar large">N</span><div><h2>${esc(portalTitle(store.role))}</h2><p>${databaseMode?'Supabase Auth · granted portal':'Role pilot · server-assigned access'}</p></div></div><p class="muted">${databaseMode?'Your authenticated identity has this portal grant. Sign out before using a different account. Shipments and rates are synthetic development data; no real delivery or payment.':'Your access code grants this role only. Sign out before using another test portal. This is an isolated, synthetic local exercise, not production authentication.'}</p>${databaseMode&&store.role==='administrator'?btn('Review access requests','data-action="onboarding-review"','arrow','secondary')+btn('Manage delivery tariffs','data-action="tariff-settings"','arrow','secondary')+btn('Manage dispatch roster','data-action="dispatch-settings"','arrow','secondary'):''}${btn('Sign out','data-entry="exit"','arrow','secondary')}</section>`;
   return `<section class="page-heading"><div><h1>Your account</h1><p>Choose a workspace to review the Nearby interface.</p></div></section><div class="flow-layout"><section class="panel"><div class="account-profile"><span class="avatar large">${demoProfile?'A':'N'}</span><div><h2>${demoProfile?'Ada · Demo account':'Guest preview'}</h2><p>${demoProfile?'Sample identity only':'Explore without creating an account'}</p></div></div><fieldset class="roles"><legend>Preview workspace</legend>${workspaceOptions('role')}</fieldset><p class="muted">${serverMode?'Switching creates a fresh demo API session. Prior shipments are no longer accessible from this workspace.':'Changing roles resets local sample shipments and workspace records. No records are sent to a server.'}</p>${btn('Switch workspace','data-action="switch-role"')}</section><aside class="flow-aside"><span class="service-icon blue">${icon('shield')}</span><h2>${demoProfile?'Your demo account':'Explore account setup'}</h2><p>${demoProfile?'This sample account is not authenticated. Sign out to return to the welcome screen.':'Preview registration and sign-in using a sample identity. No personal details are needed.'}</p>${demoProfile?btn('Sign out of demo','data-entry="exit"','arrow','secondary'):btn('Preview sign-in','data-entry="sign-in"')}<button class="text-btn" data-entry="exit">Return to welcome ${icon('arrow')}</button><button class="btn secondary device-review-launch" data-action="device-review">${icon('check')} Review this device</button><p class="muted"><strong>Platform Preview v1</strong> · ${serverMode?'API-connected logistics demo':'Local logistics demo'}. No real services connected.</p><button class="text-btn" data-action="about">About this preview ${icon('arrow')}</button></aside></div>`;
 }
 function render(){
@@ -987,7 +1024,7 @@ function render(){
   renderNav();
   const views={home,send:flow,activity,explore,account,'role-queue':()=>roleQueue(),'role-history':()=>roleQueue(true),'role-detail':roleDetail,capability:capabilityPage,'capability-detail':capabilityDetail,network:networkPage};
   workspace.innerHTML=views[view]();
-  maintainLiveSignal();drawRouteDiagrams();
+  maintainLiveSignal();drawRouteDiagrams();schedulePricePreview();
 }
 function workspaceAreas(){
   const areas=dashboardAreas[store.role]||[];
@@ -1138,7 +1175,7 @@ if(window.visualViewport){
 }
 
 document.addEventListener('input',e=>{
-  if(e.target.closest('#route-form')&&e.target.id!=='parcel-image')saveRoute(e.target.closest('#route-form'));
+  if(e.target.closest('#route-form')&&e.target.id!=='parcel-image'){saveRoute(e.target.closest('#route-form'));if(!['parcelDescription','parcelInstructions','parcelHandling'].includes(e.target.name))schedulePricePreview();}
   if(e.target.id==='device-review-notes'){deviceReview.notes(e.target.value);refreshDeviceReviewReport();return;}
   if(e.target.id!=='picker-search'||!pickerField)return;
   pickerQuery=e.target.value;
@@ -1176,6 +1213,10 @@ document.addEventListener('submit',e=>{
     const code=databaseMode?{email:data.get('email'),password:data.get('password')}:data.get('accessCode');
     if(databaseMode){if(databaseReady!==true)return;$('#pilot-code').value='';}
     runStoreTask(e.submitter,()=>enterWorkspace(true,code));
+  }else if(e.target.id==='dispatch-form'){
+    e.preventDefault();const form=e.target;runStoreTask(e.submitter,async()=>{const members=[...form.querySelectorAll('.roster-member')].filter(row=>row.querySelector('[name=include]').checked).map(row=>({userId:row.dataset.user,role:row.dataset.role,areaId:row.querySelector('[name=areaId]').value,maxJobs:Number(row.querySelector('[name=maxJobs]').value)}));const enabled=form.querySelector('[name=enabled]').checked;await store.updateDispatch(Number(form.dataset.revision),enabled,members);dialog.close();await loadOperations();render();notify('Test dispatch roster saved.');});
+  }else if(e.target.id==='tariff-form'){
+    e.preventDefault();const form=e.target;runStoreTask(e.submitter,async()=>{const rules=readTariffForm(form);const result=await store.publishTariff(Number(form.dataset.revision),rules);previewCache=null;dialog.close();notify('Test tariff version '+result.revision+' published.');});
   }else if(e.target.id==='onboarding-request-form'){
     e.preventDefault();if(!databaseMode||databaseReady!==true||demoRole==='administrator')return;const data=new FormData(e.target);
     runStoreTask(e.submitter,async()=>{await store.requestAccess(demoRole,String(data.get('email')||''),data.get('consent')==='on');accessRequested=true;render();focusPage(entryRoot);});
@@ -1247,6 +1288,10 @@ document.addEventListener('click',e=>{
       case 'network-job':{operationsFilter='all';operationsSearch='';networkTab='work';view='network';render();focusControl('[data-operation-id="'+CSS.escape(d.id)+'"] .btn', $('[data-operation-id="'+CSS.escape(d.id)+'"]')||workspace);break;}
       case 'network-vehicle':networkModal('vehicle');break;
       case 'network-readiness':networkModal('readiness',d.id);break;
+      case 'dispatch-settings':{if(databaseMode&&store.role==='administrator')runStoreTask(b,async()=>openDispatchEditor(await store.dispatchSettings()));break;}
+      case 'tariff-settings':{if(databaseMode&&store.role==='administrator')runStoreTask(b,async()=>openTariffEditor(await store.tariffSettings()));break;}
+      case 'tariff-add':{const group=$('[data-tariff-group="'+CSS.escape(d.id)+'"]');if(group&&group.children.length<8){group.insertAdjacentHTML('beforeend',tariffBand(d.id,draftBand()));group.lastElementChild.querySelector('input').focus();}break;}
+      case 'tariff-remove':{const band=b.closest('[data-band-route]');if(band&&band.parentElement.children.length>1)band.remove();break;}
       case 'onboarding-review':{if(databaseMode&&store.role==='administrator')runStoreTask(b,async()=>{const items=await store.onboardingRequests();if(!Array.isArray(items))throw new Error('Invitation queue unavailable.');planDialog('<header class="plan-heading"><span class="service-icon green">'+icon('user')+'</span><h2 id="dialog-title">Access requests</h2><p id="dialog-description">Review incoming workspace requests. Grant access only through Nearby’s authorized account provisioning process. Requests do not prove email ownership or create an account.</p></header><div class="onboarding-list">'+(items.length?items.map(x=>'<article><strong>'+esc(x.email)+'</strong><small>'+esc(portalTitle(x.role))+' · '+esc(new Date(x.createdAt).toLocaleDateString())+'</small></article>').join(''):'<p>No active requests.</p>')+'</div>'+btn('Close','data-action="close-dialog"','','secondary'));});break;}
       case 'network-support-open':networkModal('support-open',d.id);break;
       case 'network-support-update':networkModal('support-update',d.id);break;
