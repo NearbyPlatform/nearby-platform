@@ -62,3 +62,12 @@ test('destination custody UI never advertises last-mile delivery before release'
  const released={...received,handoffAllowed:true,network:{...received.network,transfer:{...received.network.transfer,releasedAt:'2026-12-24'}}};
  assert.equal(operationView('rider',released).ready,true);
 });
+
+test('direct delivery bypasses hub custody only after an explicit departure',()=>{
+ const r={status:'picked_up',handoffAllowed:false,tasks:[],network:{routeMode:'direct_delivery'}};
+ assert.equal(departmentLane('rider',r),'delivery');
+ assert.equal(operationView('rider',r).ready,true);
+ const moving={...r,status:'in_transit',handoffAllowed:true};
+ assert.equal(operationView('rider',moving).ready,false);
+ assert.equal(operationView('rider',{...moving,network:{...r.network,directDepartedAt:'2026-12-24'}}).ready,true);
+});

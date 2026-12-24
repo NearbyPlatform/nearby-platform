@@ -16,9 +16,10 @@ export function operationView(role,record){
   const handoff={booked:'Confirm collection',picked_up:'Confirm hub receipt',in_transit:'Confirm delivery'}[record?.status];
   const n=record?.network;
   let ready=task?task.actionAllowed===true:record?.handoffAllowed===true;
+  if(role==='rider'&&record?.status==='picked_up'&&n?.routeMode==='direct_delivery')ready=true;
   if(role==='outlet'&&n?.transfer?.arrivedAt&&!n.transfer.receivedAt)ready=true;
   if(role==='rider'&&record?.status==='in_transit'&&n?.transfer&&!n.transfer.releasedAt)ready=false;
-  if(n&&((role==='owner'&&!n.allocated)||(role==='transport_partner'&&task?.step===1&&!n.hubReleasedAt)||(role==='rider'&&record.status==='in_transit'&&!n.hubReleasedAt)))ready=false;
+  if(n&&((role==='owner'&&!n.allocated)||(role==='transport_partner'&&task?.step===1&&!n.hubReleasedAt)||(role==='rider'&&record.status==='in_transit'&&!(n.routeMode==='direct_delivery'?n.directDepartedAt:n.hubReleasedAt))))ready=false;
   const done=task?task.step===task.maxStep:record?.status==='delivered'||(role==='outlet'&&record?.status==='in_transit'&&(!n?.transfer?.arrivedAt||!!n.transfer.receivedAt));
   const tasks=Array.isArray(record?.tasks)?record.tasks:[];
   const complete=tasks.filter(t=>t.step===t.maxStep).length;
@@ -50,7 +51,7 @@ export function departmentLane(role,record){
  switch(role){
  case 'customer':return status==='delivered'?'delivered':status!=='booked'?'moving':done?'handover':'prepare';
  case 'merchant':return status!=='booked'?'shipped':done?'handover':'prepare';
- case 'rider':return ({booked:'collect',picked_up:'hub',in_transit:'delivery',delivered:'complete'})[status]||'collect';
+ case 'rider':return ({booked:'collect',picked_up:record?.network?.routeMode==='direct_delivery'?'delivery':'hub',in_transit:'delivery',delivered:'complete'})[status]||'collect';
  case 'owner':return status==='delivered'?'complete':done?'confirmed':'requested';
  case 'outlet':return status==='booked'?'expected':status==='picked_up'||(record?.network?.transfer?.arrivedAt&&!record.network.transfer.receivedAt)?'receive':'received';
  case 'carrier':return status==='delivered'?'complete':done?'coordinate':'accept';
