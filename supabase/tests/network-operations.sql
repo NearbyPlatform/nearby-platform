@@ -17,7 +17,9 @@ update nearby_private.readiness_config set enabled=true where singleton;
 update nearby_private.road_budget set enabled=true,daily_limit=3,hourly_user_limit=2 where singleton;
 set local role anon;
 do $$begin
- if has_table_privilege(current_user,'nearby_private.onboarding_requests','SELECT') or has_table_privilege(current_user,'nearby_private.onboarding_requests','INSERT') or has_function_privilege(current_user,'public.nearby_pilot_onboarding_list(text)','EXECUTE') then raise exception 'Anonymous intake data or review permission';end if;
+ if has_function_privilege(current_user,'public.nearby_pilot_onboarding_list(text)','EXECUTE') then raise exception 'Anonymous review permission';end if;
+ begin perform email from nearby_private.onboarding_requests;raise exception 'Anonymous intake data access';exception when insufficient_privilege then null;end;
+ begin insert into nearby_private.onboarding_requests(email,portal_role) values('fixture@example.invalid','customer');raise exception 'Anonymous direct intake bypass';exception when insufficient_privilege then null;end;
  begin perform public.nearby_pilot_request_access('customer','fixture@example.invalid',true);raise exception 'Disabled intake accepted';exception when sqlstate 'PT503' then null;end;
  if has_function_privilege(current_user,'public.nearby_pilot_road_attempt(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_sync_topic(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') then raise exception 'Anonymous network access';end if;
 end$$;
@@ -224,3 +226,4 @@ do $$begin
  (select sum(used) from nearby_private.road_user_budget)<>3 then raise exception 'Denied or invalid attempt consumed budget';end if;
 end$$;
 rollback;
+
