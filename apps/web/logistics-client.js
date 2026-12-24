@@ -38,6 +38,8 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
   }
   return {
     get role(){return role;},
+    requestAccess:(role,email,consent)=>request('/onboarding-request',{method:'POST',data:{role,email,consent}}),
+    onboardingRequests:()=>request('/onboarding'),
     async setRole(value,accessCode) {
       const session=await request(pilot?'/login':'/demo/session',{method:'POST',data:database?{role:value,email:accessCode?.email,password:accessCode?.password}:pilot?{role:value,accessCode}:{role:value}});
       role=session.role;bookings=[];networkSupported=null;

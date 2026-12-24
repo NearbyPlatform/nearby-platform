@@ -96,3 +96,21 @@ The additive migration `20261223210000_private_sync.sql` introduces server-autho
 The carrier sees an advisory rank of eligible registered vehicles (pickup region, rider duty, unreserved weight, straight-line distance to area anchor, least unused capacity), with exclusions explained; the existing locked database allocator remains authoritative. The owner sees online capacity, utilization and reserved-load restrictions. The hub has an exact-reference/QR lookup across its own assigned records, retaining the existing independent receipt and release verification. Journey maps present a coordinate-only diagram while the real MapLibre basemap loads or fails; no fabricated roads or ETA. The admin sees reconciliation of frozen test shares; a database trigger blocks an unbalanced simulated settlement. Each portal can export its own scoped test ledger CSV. Actual customer payments, payouts, commercial pricing, multi-rider optimization, live road routing, and physical-device verification remain out of scope for this release.
 
 Acceptance covers actual Realtime cross-account denial, a committed duty event delivered via the server relay, eight separate browser sessions with private joins and fallback, both journey types, dispatch recommendation, QR lookup, custody, PIN retry, balances, reconnect and responsive layouts. No production test data or credentials are used by CI.
+
+### Main entrance and workspace links
+
+The hosted root is the Nearby landing page. The eight shareable workspace links use
+`/?portal=customer`, `merchant`, `rider`, `owner`, `outlet`, `carrier`,
+`transport_partner`, and `administrator` respectively as the portal value. Add
+`&intent=signup` to open the invitation request view. A workspace selection is
+never an account grant. Every login still requires the matching server-side role.
+
+The onboarding migration defaults intake to disabled. Once the protected pilot
+passes acceptance, enable it with `update nearby_private.onboarding_config set enabled=true where singleton;`.
+The invitation form collects only email, role and express consent; it does not
+create an Auth user, grant an account, deliver an email, or accept administrator
+requests. The designated pilot administrator can inspect the private queue in
+Account → Review access requests; the existing owner-controlled provisioning
+process remains necessary. Intake deduplicates and limits requests to 40 per day
+and 500 retained active requests. Expired requests are purged when the intake or
+review RPC runs and cannot be reviewed after 30 days. No public launch is implied.
