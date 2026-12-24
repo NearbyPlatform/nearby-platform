@@ -37,3 +37,4 @@ jobs:
           run_sql supabase/tests/connected-operations.sql
           run_sql supabase/tests/network-operations.sql
           run_sql supabase/tests/managed-pricing-dispatch.sql
+          run_sql supabase/tests/interstate-destination.sql
