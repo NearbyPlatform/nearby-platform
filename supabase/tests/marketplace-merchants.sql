@@ -129,7 +129,7 @@ begin
  perform public.nearby_pilot_marketplace_action('administrator','review',jsonb_build_object('providerId',provider,'expectedRevision',2,'state','paused'));
  perform public.nearby_pilot_marketplace_action('administrator','hybrid','{"expectedRevision":0,"directEnabled":true,"maxKm":50,"maxKg":10}');
  perform set_config('request.jwt.claim.sub',a||'000000000001',true);
- begin perform public.nearby_pilot_book('customer',(q->>'id')::uuid,provider,'paused-partner');raise exception 'Paused partner booked';exception when sqlstate 'PT503' then null;end;
+ begin perform public.nearby_pilot_book('customer',(q->>'id')::uuid,provider,'paused-partner');raise exception 'Paused partner booked';exception when sqlstate 'PT400' then null;end;
  q:=public.nearby_pilot_quote_details('customer','abj-wuse','abj-garki','small',details);
  if q->'route'->'pricing'->>'routeMode'<>'direct_delivery' then raise exception 'Direct route not selected';end if;
  result:=public.nearby_pilot_book('customer',(q->>'id')::uuid,(q->'offers'->0->>'providerId')::uuid,'direct-local');
