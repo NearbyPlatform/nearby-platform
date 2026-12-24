@@ -132,6 +132,22 @@ test('hosted instance budget limits bursts and resets, without exposing upstream
   assert.equal(calls, 2);
 });
 
+test('session restoration retains a bounded budget independent of saturated status reads', async () => {
+  const h=createHostedPilotHandler({env,now:()=>0,limits:{login:1,api:1,mutation:1,session:2},fetcher:async(url,options)=>{
+    assert.ok(url.endsWith('/nearby_pilot_access'));
+    assert.equal(options.headers.Authorization,'Bearer '+token);
+    return json({role:'owner',mode:'database_pilot'});
+  }});
+  const headers={Cookie:'nearby_sb_access='+token+'; nearby_sb_portal=owner'};
+  assert.equal((await h(request('network'))).status,401);
+  assert.equal((await h(request('network'))).status,429);
+  for(let i=0;i<2;i++){
+    const response=await h(request('session',{headers}));
+    assert.equal(response.status,200);assert.equal((await response.json()).role,'owner');
+  }
+  assert.equal((await h(request('session',{headers}))).status,429);
+});
+
 test('static hosting output contains only allowed assets and forces database mode', () => {
   execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
   const files = readdirSync('dist/hosted').sort();

@@ -37,6 +37,7 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
         const response=await handler(new Request(origin+u.pathname+u.search,{method:req.method,headers,signal:abort.signal,...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})}));
         for(const [k,v] of response.headers)if(k!=='set-cookie')res.setHeader(k,v);
         // Diagnostic only: record mutation status, never payloads, tokens or pins.
+        if(response.status>=400&&req.method==='GET')console.log('MULTIDEVICE read response '+response.status+' '+u.searchParams.get('nearby_route'));
         if(req.method==='POST'&&u.searchParams.get('nearby_route')?.startsWith('operations/'))console.log('MULTIDEVICE operation response '+response.status);
         if(response.headers.getSetCookie().length)res.setHeader('Set-Cookie',response.headers.getSetCookie());
         if(response.headers.get('content-type')?.startsWith('text/event-stream')){

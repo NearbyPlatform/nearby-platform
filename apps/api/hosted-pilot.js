@@ -77,7 +77,7 @@ async function readJson(request,route) {
 
 // This lightweight warm-instance budget is defense in depth, not a distributed
 // rate limiter. Enable the pilot only after configuring platform-wide WAF limits.
-export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 240, mutation: 120 }, socketFactory } = {}) {
+export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 240, mutation: 120, session: 60 }, socketFactory } = {}) {
   const origin = originFor(env.NEARBY_HOSTED_ORIGIN);
   let config = null;
   if (origin && env.NEARBY_HOSTED_ENABLE === 'true') {
@@ -88,7 +88,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
   }
   const realtime = env.NEARBY_REALTIME_ENABLE === 'true';
   const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher));
-  let windowStart = -1, attempts = { login: 0, api: 0, mutation: 0 };
+  let windowStart = -1, attempts = { login: 0, api: 0, mutation: 0, session: 0 };
   return async request => {
     const headers = new Headers(security);
     const setHeader = (key, values) => {
@@ -111,10 +111,10 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       if (route !== 'availability') {
         if (!config) fail(503, 'pilot_disabled', 'The development database pilot is not enabled.');
         const minute = Math.floor(now() / 60000);
-        if (minute !== windowStart) { windowStart = minute; attempts = { login: 0, api: 0, mutation: 0 }; }
+        if (minute !== windowStart) { windowStart = minute; attempts = { login: 0, api: 0, mutation: 0, session: 0 }; }
         // Keep bursty status reads/SSE from consuming the reserved mutation budget.
         // The per-instance limiter complements, not replaces, distributed WAF limits.
-        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : request.method==='POST'&&route!=='price-preview' ? 'mutation' : 'api';
+        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : route==='session' ? 'session' : request.method==='POST'&&route!=='price-preview' ? 'mutation' : 'api';
         if (++attempts[bucket] > (limits[bucket]??limits.api)) {
           headers.set('Retry-After', String(Math.max(1, Math.ceil((60000 - now() % 60000) / 1000))));
           fail(429, 'request_capacity', 'Too many requests. Try again shortly.');
