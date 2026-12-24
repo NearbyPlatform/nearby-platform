@@ -38,6 +38,7 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     if(path==='/auth/v1/logout?scope=local')return response(null,204);
     if(path.endsWith('_access'))return revoked||!['customer','administrator'].includes(body.p_role)?response({code:'PT403',message:'forbidden'},403):response({role:body.p_role,mode:'database_pilot'});
     if(path.endsWith('_list'))return revoked?response({code:'PT403',message:'forbidden'},403):response([]);
+    if(path.endsWith('_launch_readiness'))return response({pilotOnly:true,tariffRevision:0,poolEnabled:false,regions:[]});
     if(path.endsWith('_tariff_settings'))return response({revision:0,rules:null});
     if(path.endsWith('_tariff_publish'))return response({revision:1,rules:body.p_rules});
     if(path.endsWith('_dispatch_settings'))return response({revision:0,enabled:false,members:[],eligible:[]});
@@ -72,6 +73,7 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     assert.equal((await store.pricePreview({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',weightKg:1.25,p_role:'administrator',amount:1})).type,'local');
     assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_pickup_id:'abj-wuse',p_dropoff_id:'abj-garki',p_parcel_type:'small',p_weight_kg:1.25,p_stops:null});
     await assert.rejects(store.tariffSettings(),{code:'forbidden'});
+    await assert.rejects(store.launchReadiness(),{code:'forbidden'});
     await assert.rejects(store.dispatchSettings(),{code:'forbidden'});
     await assert.rejects(store.publishTariff(0,{}),{code:'forbidden'});
     await assert.rejects(store.updateDispatch(0,true,[]),{code:'forbidden'});
@@ -93,6 +95,8 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     await store.logout();assert.equal(jar.size,0);assert.equal(calls.at(-1).path,'/auth/v1/logout?scope=local');
     await assert.rejects(store.refresh(),{code:'session_required'});
     await store.setRole('administrator',{email:'fixture-admin@example.invalid',password:'synthetic-test-password'});
+    assert.equal((await store.launchReadiness()).poolEnabled,false);
+    assert.deepEqual(calls.at(-1).body,{p_role:'administrator'});
     assert.equal((await store.tariffSettings()).revision,0);
     assert.deepEqual(calls.at(-1).body,{p_role:'administrator'});
     const rules={local:[{maxKm:3000,baseMinor:100000,perKmMinor:10000,perKgMinor:5000,standardMinor:20000,expressMinor:40000}]};

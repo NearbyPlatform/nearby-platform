@@ -132,6 +132,37 @@ test('hosted instance budget limits bursts and resets, without exposing upstream
   assert.equal(calls, 2);
 });
 
+test('session restoration retains a bounded budget independent of saturated status reads', async () => {
+  const h=createHostedPilotHandler({env,now:()=>0,limits:{login:1,api:1,mutation:1,session:2},fetcher:async(url,options)=>{
+    assert.ok(url.endsWith('/nearby_pilot_access'));
+    assert.equal(options.headers.Authorization,'Bearer '+token);
+    return json({role:'owner',mode:'database_pilot'});
+  }});
+  const headers={Cookie:'nearby_sb_access='+token+'; nearby_sb_portal=owner'};
+  assert.equal((await h(request('network'))).status,401);
+  assert.equal((await h(request('network'))).status,429);
+  for(let i=0;i<2;i++){
+    const response=await h(request('session',{headers}));
+    assert.equal(response.status,200);assert.equal((await response.json()).role,'owner');
+  }
+  assert.equal((await h(request('session',{headers}))).status,429);
+});
+
+test('read bursts cannot starve another token or the separate sync budget; total ceiling remains bounded',async()=>{
+ const h=createHostedPilotHandler({env,now:()=>0,limits:{login:1,api:5,mutation:1,session:2,sync:3,perSessionApi:2,perSessionSync:1,anonymousApi:1},fetcher:async()=>json([])});
+ const owner={Cookie:'nearby_sb_access='+token+'; nearby_sb_portal=owner'};
+ const other={Cookie:'nearby_sb_access=fake.other.signature; nearby_sb_portal=owner'};
+ assert.equal((await h(request('network',{headers:owner}))).status,200);
+ assert.equal((await h(request('network',{headers:owner}))).status,200);
+ assert.equal((await h(request('network',{headers:owner}))).status,429);
+ assert.equal((await h(request('network',{headers:other}))).status,200);
+ assert.equal((await h(request('network',{headers:other}))).status,200);
+ assert.equal((await h(request('network',{headers:other}))).status,429);
+ assert.equal((await h(request('sync-stream',{headers:owner}))).status,503); // relay disabled, quota independent
+ assert.equal((await h(request('sync-stream',{headers:owner}))).status,429);
+ assert.equal((await h(request('sync-stream',{headers:other}))).status,503);
+ assert.equal((await h(request('sync-stream',{headers:other}))).status,429);
+});
 test('static hosting output contains only allowed assets and forces database mode', () => {
   execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
   const files = readdirSync('dist/hosted').sort();

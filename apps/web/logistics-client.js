@@ -40,6 +40,7 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     get role(){return role;},
     pricePreview:data=>request('/price-preview',{method:'POST',data}),
     tariffSettings:()=>request('/tariff-settings'),
+    launchReadiness:()=>request('/launch-readiness'),
     publishTariff:(expectedRevision,rules)=>request('/tariff-publish',{method:'POST',data:{expectedRevision,rules}}),
     dispatchSettings:()=>request('/dispatch-settings'),
     updateDispatch:(expectedRevision,enabled,members)=>request('/dispatch-update',{method:'POST',data:{expectedRevision,enabled,members}}),

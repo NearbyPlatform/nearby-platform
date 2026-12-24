@@ -577,6 +577,7 @@ try{
     if(url.includes('/auth/v1/logout'))return response(null,204);
     if(options.headers.Authorization!=='Bearer fixture.'+role+'.signature'||!operationsRoles.includes(role))return response({message:'forbidden'},403);
     if(url.endsWith('_access'))return response({role,mode:'database_pilot'});
+    if(url.endsWith('_launch_readiness'))return response({pilotOnly:true,tariffRevision:0,poolEnabled:false,rosterMembers:0,onDutyRiders:0,availableVehicles:1,networkEnabled:true,connectedEnabled:true,syncEnabled:true,readinessEnabled:true,roadBudgetEnabled:false,benchmarkKg:5,regions:[{region:'FCT',areas:5,riders:0,owners:0,hubs:0,eligible:false}]});
     if(url.endsWith('_list'))return response([]);
     if(url.endsWith('_operations'))return response({enabled:true,items:[operationFixtures[role]]});
     const record=operationFixtures[role];
@@ -716,6 +717,7 @@ try{
     await waitFor(()=>exec('return !document.querySelector("#workspace").hasAttribute("aria-busy")'),'connected refresh '+role);
     assert.equal(await exec('return document.querySelectorAll(".ops-card").length'),1);
     await click('#mobile-nav [data-view="account"]');
+    if(role==='administrator'){await click('[data-action=launch-readiness]');await visible('Pickup regions with eligible teams');await visible('FCT');await visible('Publish approved test rates');await assertNoOverflow('390px launch readiness');await shot('nearby-launch-readiness');await click('.dialog-close');}
     await click('[data-entry="exit"]');await visible('Choose your');
   }
   // Enhanced database fixture: exercise role-specific actions with the real
