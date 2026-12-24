@@ -165,6 +165,8 @@ export function createLiveSignal({url,connect=u=>new EventSource(u),onSignal=()=
 // service-area anchor, then least spare capacity. The allocator rechecks all
 // permissions and locks capacity on the server; this is never a reservation.
 export function dispatchRecommendation(record,fleet,presence,pointFor,anchorFor){
+ if(record&&Object.hasOwn(record,'dispatchPresence'))presence=record.dispatchPresence;
+ if(Array.isArray(record?.ownerFleetIds))fleet=(fleet||[]).filter(v=>record.ownerFleetIds.includes(v.id));
  const pickup=record?.route?.pickup,pickupAnchor=anchorFor(pickup?.id),weight=record?.route?.parcelDetails?.weightKg;
  const region=pickup?.region,validWeight=Number.isFinite(weight)&&weight>0;
  const riderReady=!!presence?.available&&pointFor(presence.areaId)?.region===region;

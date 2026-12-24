@@ -69,7 +69,7 @@ export function makeServer({ logistics = createLogisticsStore(), secureCookies =
     let size = 0; const parts = [];
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > (/\/(quotes|network-action)$/.test(new URL(req.url,'http://localhost').pathname) ? 132000 : 8192)) throw new DomainError(413, 'body_too_large', 'Request is too large.');
+      if (size > (/\/(quotes|network-action|tariff-publish)$/.test(new URL(req.url,'http://localhost').pathname) ? 132000 : 8192)) throw new DomainError(413, 'body_too_large', 'Request is too large.');
       parts.push(chunk);
     }
     try {

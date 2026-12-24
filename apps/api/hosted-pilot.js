@@ -4,7 +4,7 @@ import { privateSyncStream } from './private-sync.js';
 import { DomainError } from '../../packages/core/logistics.js';
 
 const base = '/api/v1/database/';
-const maxBody = route => ['quotes','network-action'].includes(route) ? 132000 : 8192;
+const maxBody = route => ['quotes','network-action','tariff-publish'].includes(route) ? 132000 : 8192;
 const security = {
   'Cache-Control': 'no-store',
   'Content-Type': 'application/json; charset=utf-8',
@@ -35,12 +35,12 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|tariff-settings|tariff-publish|price-preview|dispatch-settings|dispatch-update|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
-  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
-    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request'].includes(route) ||
+  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','tariff-settings','dispatch-settings','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
+    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','tariff-publish','price-preview','dispatch-update'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request,route) {
@@ -77,7 +77,7 @@ async function readJson(request,route) {
 
 // This lightweight warm-instance budget is defense in depth, not a distributed
 // rate limiter. Enable the pilot only after configuring platform-wide WAF limits.
-export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 240 }, socketFactory } = {}) {
+export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 240, mutation: 120 }, socketFactory } = {}) {
   const origin = originFor(env.NEARBY_HOSTED_ORIGIN);
   let config = null;
   if (origin && env.NEARBY_HOSTED_ENABLE === 'true') {
@@ -88,7 +88,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
   }
   const realtime = env.NEARBY_REALTIME_ENABLE === 'true';
   const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher));
-  let windowStart = -1, attempts = { login: 0, api: 0 };
+  let windowStart = -1, attempts = { login: 0, api: 0, mutation: 0 };
   return async request => {
     const headers = new Headers(security);
     const setHeader = (key, values) => {
@@ -111,9 +111,11 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       if (route !== 'availability') {
         if (!config) fail(503, 'pilot_disabled', 'The development database pilot is not enabled.');
         const minute = Math.floor(now() / 60000);
-        if (minute !== windowStart) { windowStart = minute; attempts = { login: 0, api: 0 }; }
-        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : 'api';
-        if (++attempts[bucket] > limits[bucket]) {
+        if (minute !== windowStart) { windowStart = minute; attempts = { login: 0, api: 0, mutation: 0 }; }
+        // Keep bursty status reads/SSE from consuming the reserved mutation budget.
+        // The per-instance limiter complements, not replaces, distributed WAF limits.
+        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : request.method==='POST'&&route!=='price-preview' ? 'mutation' : 'api';
+        if (++attempts[bucket] > (limits[bucket]??limits.api)) {
           headers.set('Retry-After', String(Math.max(1, Math.ceil((60000 - now() % 60000) / 1000))));
           fail(429, 'request_capacity', 'Too many requests. Try again shortly.');
         }
