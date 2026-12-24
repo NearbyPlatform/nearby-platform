@@ -1,3 +1,4 @@
+import { publicPortalPages } from '../web/portal-routes.js';
 import { createSupabasePilot } from './supabase-pilot.js';
 import { createRolePilot } from './role-pilot.js';
 import { createServer } from 'node:http';
@@ -32,10 +33,13 @@ const assets = new Map([
   ['/location-preview.js', ['location-preview.js', 'text/javascript; charset=utf-8']],
   ['/map-provider.js', ['map-provider.js', 'text/javascript; charset=utf-8']],
   ['/icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
+  ['/portal-routes.js', ['portal-routes.js', 'text/javascript; charset=utf-8']],
+  ['/network-hub.jpg', ['network-hub.jpg', 'image/jpeg']],
   ['/courier.jpg', ['courier.jpg', 'image/jpeg']],
   ['/merchant.jpg', ['merchant.jpg', 'image/jpeg']],
   ['/brand-reference.jpg', ['brand-reference.jpg', 'image/jpeg']]
 ]);
+const portalPages=new Map(publicPortalPages().flatMap(p=>[[p.path,p],[p.path+'.html',p],[p.path+'/',p]]));
 const SESSION_TTL = 8 * 60 * 60 * 1000;
 export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {}, supabaseConfig, supabaseFetch, roadRouting = null } = {}) {
   const handleSupabasePilot=createSupabasePilot(supabaseConfig,secureCookies,supabaseFetch,roadRouting);
@@ -84,6 +88,11 @@ export function makeServer({ logistics = createLogisticsStore(), secureCookies =
       const method = req.method;
       if(await handleSupabasePilot(req,res,pathname,json,readJson))return;
       if(await handleRolePilot(req,res,pathname,json,readJson))return;
+      if(method==='GET'&&portalPages.has(pathname)){
+        const page=portalPages.get(pathname);
+        const html=(await readFile(new URL('index.html',web),'utf8')).replaceAll('href="./','href="/').replaceAll('src="./','src="/').replace(/<title>[^<]*<\/title>/,'<title>'+page.title+'</title>');
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html);
+      }
       if (method === 'GET' && assets.has(pathname)) {
         const [file, contentType] = assets.get(pathname);
         const body = await readFile(new URL(file, web));

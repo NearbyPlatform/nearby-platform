@@ -1,3 +1,4 @@
+import {publicPortalPages,portalPath} from '../apps/web/portal-routes.js';
 // Eight concurrently active browser sessions against the disposable local
 // Supabase stack. Run only through supabase-local-smoke.js (no hosted credentials).
 import assert from 'node:assert/strict';
@@ -8,6 +9,7 @@ import {once} from 'node:events';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {join,basename} from 'node:path';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const allowedPages=new Set(publicPortalPages().map(p=>p.path));
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.jpg':'image/jpeg'};
 
 export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=false}){
@@ -42,8 +44,9 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
         }
         res.writeHead(response.status).end(Buffer.from(await response.arrayBuffer()));return;
       }
-      const filename=u.pathname==='/'?'index.html':basename(u.pathname);
-      if(u.pathname!=='/'&&u.pathname!=='/'+filename){res.writeHead(404).end();return;}
+      const routedPage=allowedPages.has(u.pathname);
+      const filename=routedPage?u.pathname.slice(1)+'.html':u.pathname==='/'?'index.html':basename(u.pathname);
+      if(!routedPage&&u.pathname!=='/'&&u.pathname!=='/'+filename){res.writeHead(404).end();return;}
       const mime=types[filename.slice(filename.lastIndexOf('.'))];if(!mime){res.writeHead(404).end();return;}
       const content=await readFile(join(source,filename));for(const {key,value} of security)res.setHeader(key,value);
       res.setHeader('Content-Type',mime);res.writeHead(200).end(content);
@@ -153,7 +156,7 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
       sessions[role]=s.sessionId;await renderSize(role,...roleProfiles[role]);
     }
     await Promise.all(roles.map(async r=>{
-      await wd('/session/'+sessions[r]+'/url','POST',{url:base+'/?portal='+r});
+      await wd('/session/'+sessions[r]+'/url','POST',{url:base+portalPath(r)});
       await fill(r,'#pilot-email',accounts[r].email);await fill(r,'#pilot-code',accounts[r].password);await click(r,'#pilot-login-form button[type="submit"]');
       await waitText(r,'Test ledger',45000);await gotoWork(r);await reflow(r,'initial');await screenshot(r,'initial');
     }));
@@ -232,7 +235,7 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
     await Promise.all(roles.map(async r=>{
       for(const [w,h,t] of [[320,780,true],[390,844,true],[768,1024,true],[1440,900,false]]){await renderSize(r,w,h,t);await reflow(r,w+'px');}
       await renderSize(r,...roleProfiles[r]);await screenshot(r,'final');
-      await wd('/session/'+sessions[r]+'/url','POST',{url:base+'/?portal='+r});await waitText(r,'Test ledger');await gotoWork(r);await reflow(r,'session restored');
+      await wd('/session/'+sessions[r]+'/url','POST',{url:base+portalPath(r,'dashboard')});await waitText(r,'Test ledger');await gotoWork(r);await reflow(r,'session restored');
     }));
     // Offline/reconnection is tested in the real browser: no shipment write.
     await cdp('rider','Network.enable',{});await cdp('rider','Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});

@@ -1,3 +1,4 @@
+import {portalPath} from '../apps/web/portal-routes.js';
 // Runs on the GitHub-hosted Ubuntu runner's installed Chrome and ChromeDriver.
 // No third-party npm browser dependency. Only the local synthetic preview is used.
 import assert from 'node:assert/strict';
@@ -626,12 +627,23 @@ try{
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
   await wd('/session/'+session+'/window/rect','POST',{width:1440,height:1000});
   await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database'});
-  await visible('Choose your workspace.');
-  const portalLinks=await exec('return [...document.querySelectorAll("[data-pilot-portal]")].map(a=>new URL(a.href).searchParams.get("portal"))');
-  assert.deepEqual(portalLinks,operationsRoles);
-  await assertNoOverflow('1440px landing');await shot('nearby-landing-desktop');
+  await visible('From here.');
+  assert.equal(await exec('return document.querySelectorAll("[data-pilot-portal]").length'),0,'homepage is not the directory');
+  assert.equal(await exec('return [...document.querySelectorAll(".logistics-site a")].some(a=>new URL(a.href).hash)'),false,'homepage links navigate to independent pages');
+  await assertNoOverflow('1440px logistics homepage');await shot('nearby-landing-desktop');
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
-  await assertNoOverflow('390px landing');await shot('nearby-landing-mobile');
+  await assertNoOverflow('390px logistics homepage');await shot('nearby-landing-mobile');
+  await click('.logistics-journey a');await visible('Every handoff.');
+  assert.equal(await exec('return location.pathname'),'/network');
+  await assertNoOverflow('390px network overview');await shot('nearby-network-overview');
+  await click('.network-intro .logistics-cta');await visible('Choose your workspace.');
+  assert.equal(await exec('return location.pathname'),'/workspaces');
+  assert.equal(await exec('return !!document.querySelector(".logistics-hero")'),false);
+  const portalLinks=await exec('return [...document.querySelectorAll("[data-pilot-portal]")].map(a=>new URL(a.href).pathname)');
+  assert.deepEqual(portalLinks,operationsRoles.map(r=>portalPath(r)));
+  await assertNoOverflow('390px workspace directory');await shot('nearby-workspace-directory');
+  await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});await assertNoOverflow('320px workspace directory');
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
   await click('[data-pilot-portal="rider"]');await visible('Welcome back.');
   await waitFor(()=>exec('return !!document.querySelector("#pilot-code")'),'rider login ready');
   assert.equal(await exec('return document.querySelector("#portal-switch").value'),'rider');
@@ -639,17 +651,20 @@ try{
   await click('[data-entry-password]');assert.equal(await exec('return document.querySelector("#pilot-code").type'),'text');
   await click('[data-entry-password]');assert.equal(await exec('return document.querySelector("#pilot-code").type'),'password');
   await exec('const s=document.querySelector("#portal-switch");s.value="merchant";s.dispatchEvent(new Event("change",{bubbles:true}))');
-  await waitFor(()=>exec('return location.search.includes("portal=merchant") && !!document.querySelector("#pilot-code")'),'merchant workspace');
-  await click('.auth-tabs a[href*="intent=signup"]');await visible('Request an account.');
+  await waitFor(()=>exec('return location.pathname==="/portal/merchant/sign-in" && !!document.querySelector("#pilot-code")'),'merchant workspace');
+  await click('.auth-tabs a[href*="/sign-up"]');await visible('Request an account.');
+  assert.equal(await exec('return location.pathname'),'/portal/merchant/sign-up');
   await waitFor(()=>exec('return !!document.querySelector("#onboarding-request-form")'),'invitation form ready');
   assert.equal(await exec('return !!document.querySelector("input[type=password]")'),false);
   await wd('/session/'+session+'/element/'+await element('#onboarding-email')+'/value','POST',{text:'merchant@example.invalid'});
   await click('#onboarding-request-form input[type=checkbox]');
   await assertNoOverflow('390px signup');await shot('nearby-landing-signup');
   await click('#onboarding-request-form button[type=submit]');await visible('Request received.');
-  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal=administrator&intent=signup'});
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/portal/administrator/sign-up?mode=database'});
   await visible('Administrator access is assigned privately.');
   assert.equal(await exec('return !!document.querySelector("#onboarding-request-form")'),false);
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/portal/administrator/dashboard?mode=database'});
+  await waitFor(()=>exec('return location.pathname==="/portal/administrator/sign-in" && !!document.querySelector("#pilot-code")'),'unauthenticated dashboard redirects to its sign-in');
   console.log('Portal landing: eight deep links, desktop/mobile layout, role switching, password visibility, invitation request and admin restriction passed.');
   for(const [idx,role] of operationsRoles.entries()){
     await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal='+role});
@@ -658,6 +673,7 @@ try{
     await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
     await click('#pilot-login-form button[type=submit]');
     await visible(operationHeadings[idx]);await visible(fixtureRef);
+    assert.equal(await exec('return location.pathname'),portalPath(role,'dashboard'));
     assert.equal(await exec('return document.querySelector(".ops-heading h2").textContent'),operationHeadings[idx]);
     assert.equal(await exec('return document.querySelector(".department-ops").dataset.departmentLayout'),departmentLayouts[idx]);
     assert.equal(await exec('return document.querySelectorAll(".dept-metric").length'),['rider','customer'].includes(role)?4:3);

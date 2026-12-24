@@ -59,3 +59,19 @@ test('admin and partner role boundaries and safe errors',()=>withServer(async(ca
   assert.equal((await call(path+'/demo/session',{body:{role:'customer'},headers:{'Content-Type':'text/plain'}})).status,415);
   assert.equal((await call(path+'/demo/session',{body:{role:'customer',padding:'x'.repeat(9000)}})).status,413);
 }));
+
+test('independent public portal pages use canonical titles and root assets',()=>withServer(async(_call,base)=>{
+ const {publicPortalPages,parsePortalPath,portalPath}=await import('../apps/web/portal-routes.js');
+ for(const page of publicPortalPages()){
+   const res=await fetch(base+page.path+'?mode=database');
+   assert.equal(res.status,200,page.path);
+   const html=await res.text();
+   assert.ok(html.includes('<title>'+page.title+'</title>'));
+   assert.match(html,/src="\/app.js\?/);
+ }
+ assert.equal(parsePortalPath('/portal/dispatch-rider/dashboard').role,'rider');
+ assert.equal(portalPath('rider','dashboard'),'/portal/dispatch-rider/dashboard');
+ assert.equal(parsePortalPath('/portal/unknown/dashboard'),null);
+ assert.equal((await fetch(base+'/portal/unknown/dashboard')).status,404);
+ assert.equal((await fetch(base+'/network-hub.jpg')).status,200);
+}));

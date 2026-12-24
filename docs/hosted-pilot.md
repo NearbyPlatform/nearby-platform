@@ -114,3 +114,19 @@ Account → Review access requests; the existing owner-controlled provisioning
 process remains necessary. Intake deduplicates and limits requests to 40 per day
 and 500 retained active requests. Expired requests are purged when the intake or
 review RPC runs and cannot be reviewed after 30 days. No public launch is implied.
+
+### Independent logistics pages
+
+The hosted root now presents a logistics-led homepage, not the workspace
+directory. `/network` explains the connected parcel handoffs and
+`/workspaces` is the dedicated eight-role directory. Each role has its own
+static, refreshable page at `/portal/<slug>/sign-in`,
+`/portal/<slug>/sign-up`, and `/portal/<slug>/dashboard`. Slugs are customer,
+merchant, dispatch-rider, vehicle-owner, hub, carrier, transport-partner and
+administrator. Vercel clean URLs serve the separately generated HTML files;
+no catch-all rewrite is used. Links use normal document navigation; the old
+query-string portal URLs remain compatible. A completed login navigates to
+the authenticated dashboard, where the matching account grant is rechecked.
+Unauthenticated or wrong-role dashboard visits go to that role's sign-in,
+not to another user's data. The new marketing artwork is illustrative and
+the stage diagram shows the delivery process, not live tracking.
