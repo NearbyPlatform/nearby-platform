@@ -634,6 +634,15 @@ try{
   await assertNoOverflow('1440px logistics homepage');await shot('nearby-landing-desktop');
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
   await assertNoOverflow('390px logistics homepage');await shot('nearby-landing-mobile');
+  assert.equal(await exec('return document.querySelector(".logistics-header .logistics-nav-button").textContent.trim().startsWith("Choose workspace")'),true);
+  assert.equal(await exec('return new URL(document.querySelector(".logistics-hero .logistics-cta").href).pathname'),'/portal/customer/sign-in');
+  assert.equal(await exec('return new URL(document.querySelector(".customer-signup").href).pathname'),'/portal/customer/sign-up');
+  assert.equal(await exec('return document.querySelectorAll(".logistics-hero a[href*=workspaces]").length'),0);
+  await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});await assertNoOverflow('320px customer homepage');
+  await click('.logistics-header .logistics-nav-button');await visible('Choose your workspace.');
+  assert.equal(await exec('return location.pathname'),'/workspaces');
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database'});await visible('From here.');
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
   await click('.logistics-journey a');await visible('Every handoff.');
   assert.equal(await exec('return location.pathname'),'/network');
   await assertNoOverflow('390px network overview');await shot('nearby-network-overview');
