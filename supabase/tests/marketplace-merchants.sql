@@ -156,6 +156,8 @@ begin
  item:=batch->'items'->0;
  begin perform public.nearby_pilot_book('merchant',(item->'quote'->>'id')::uuid,(item->'quote'->'offers'->0->>'providerId')::uuid,'batch-'||(item->>'id'));raise exception 'Standalone batch quote booked';exception when sqlstate 'PT409' then null;end;
  select jsonb_object_agg(value->>'id',value->'quote'->'offers'->0->>'providerId') into choices from jsonb_array_elements(batch->'items');
+ begin perform public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices||jsonb_build_object(batch->'items'->1->>'id','invalid')));raise exception 'Invalid batch accepted';exception when sqlstate 'PT400' then null;end;
+ if public.nearby_pilot_merchant_batches('merchant')->0->'items'->0->'booking' is distinct from 'null'::jsonb then raise exception 'Failed batch partially booked';end if;
  batch:=public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices));
  if batch->>'bookedAt' is null or jsonb_array_length(batch->'items')<>2 or batch->'items'->0->'booking'->>'id' is null then raise exception 'Batch booking missing';end if;
  if public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices)) is distinct from batch then raise exception 'Batch retry changed';end if;
@@ -169,6 +171,9 @@ begin
  old_quote:=public.nearby_pilot_return_action('customer','quote',jsonb_build_object('returnId',ret->>'id'));
  q:=public.nearby_pilot_return_action('customer','quote',jsonb_build_object('returnId',ret->>'id'));
  if q->'route'->'pickup'->>'id'<>'abj-garki' or q->'route'->'dropoff'->>'id'<>'abj-wuse' then raise exception 'Return route not reversed';end if;
+ begin perform public.nearby_pilot_book('customer',(old_quote->>'id')::uuid,(old_quote->'offers'->0->>'providerId')::uuid,'stale-return');raise exception 'Superseded return quote booked';exception when sqlstate 'PT409' then null;end;
+ result:=public.nearby_pilot_book('customer',(q->>'id')::uuid,(q->'offers'->0->>'providerId')::uuid,'confirmed-return');
+ if public.nearby_pilot_returns('customer')->0->>'returnBookingId' is distinct from result->>'id' then raise exception 'Return booking not linked';end if;
  if has_table_privilege(current_user,'nearby_private.merchant_orders','SELECT') or has_table_privilege(current_user,'nearby_private.partner_rates','SELECT') then raise exception 'Private marketplace access';end if;
  if has_table_privilege(current_user,'nearby_private.interstate_transfers','SELECT') then raise exception 'Direct private transfer access';end if;
 end $$;
