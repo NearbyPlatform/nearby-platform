@@ -178,10 +178,10 @@ function startOperationSync(){
       if(sessionStore!==store||entryStage)return;
       // Defer the entire result if a user started an edit while fetching.
       if(!syncSurfaceActive()){syncDeferred=true;return;}
-      const changed=syncDeferred||operationsError||syncLastKey!==JSON.stringify(result.operations)||JSON.stringify(canBook()?store.list():pilotAssigned)!==JSON.stringify(result.shipments);
+      const changed=operationsError||syncLastKey!==JSON.stringify(result.operations)||JSON.stringify(canBook()?store.list():pilotAssigned)!==JSON.stringify(result.shipments);
       operationsSnapshot=result.operations;operationsError='';syncLastKey=JSON.stringify(result.operations);operationsSynced=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
       sessionStore.acceptShipments(result.shipments);if(['rider','outlet'].includes(store.role))pilotAssigned=result.shipments;
-      if(changed){renderSyncedWorkspace();announce('Assigned shipment information updated.');}else showSyncStatus();
+      if(changed){renderSyncedWorkspace();announce('Assigned shipment information updated.');}else{syncDeferred=false;showSyncStatus();}
     },
     onError:error=>{
       if(['session_required','forbidden'].includes(error.code)){const oldRole=store.role;resetOperations();store=newStore();pilotAssigned=[];activeBooking=null;quote=null;parcelDraft=emptyParcel();demoRole=oldRole;showEntry('pilot-login');announce('Your session ended. Sign in again.',true);return;}
@@ -199,7 +199,7 @@ function startOperationSync(){
 // snapshot after the interaction instead. The server still checks every step.
 function beginInteraction(){interactionHeld=true;clearTimeout(interactionTimer);}
 function endInteraction(){
- clearTimeout(interactionTimer);interactionTimer=setTimeout(()=>{interactionHeld=false;if(syncDeferred)autoSync?.wake();},250);
+ clearTimeout(interactionTimer);interactionTimer=setTimeout(()=>{interactionHeld=false;if(syncDeferred)autoSync?.wake();},500);
 }
 document.addEventListener('pointerdown',e=>{if(workspace.contains(e.target))beginInteraction();},true);
 document.addEventListener('pointerup',endInteraction,true);
