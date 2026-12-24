@@ -1,3 +1,4 @@
+import { portalPath, parsePortalPath } from './portal-routes.js';
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=platform-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=parcel-v1';
 import { validateParcelDetails, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js';
@@ -84,18 +85,19 @@ const portalChoices=[
   ['administrator','Administrator','Review and supervise the platform','shield']
 ];
 const portalTitle=role=>portalChoices.find(p=>p[0]===role)?.[1]||'Customer';
-const knownPortal=portalChoices.some(p=>p[0]===params.get('portal'))?params.get('portal'):null;
-let entryStage=pilotMode?(knownPortal?'pilot-login':'pilot-portals'):(knownPortal?'auth':'welcome'), demoProfile=false, demoRole=knownPortal||'customer', entryMode=knownPortal&&params.get('intent')!=='signup'?'sign-in':'register', codeError=false;
+const pageRoute=parsePortalPath(location.pathname);
+const knownPortal=pageRoute?.role||(portalChoices.some(p=>p[0]===params.get('portal'))?params.get('portal'):null);
+const publicPath=location.pathname.replace(/\/$/,'').replace(/\.html$/,'');
+const isSignup=pageRoute?pageRoute.stage==='sign-up':params.get('intent')==='signup';
+let entryStage=pilotMode?(knownPortal?'pilot-login':publicPath==='/network'?'pilot-network':publicPath==='/workspaces'||publicPath.endsWith('role-pilot-v1')?'pilot-portals':'pilot-home'):(knownPortal?'auth':'welcome'), demoProfile=false, demoRole=knownPortal||'customer', entryMode=knownPortal&&!isSignup?'sign-in':'register', codeError=false;
 const entryBrand=()=>'<button class="brand entry-brand" data-entry="welcome" aria-label="Nearby welcome"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></button>';
 const feature=(glyph,title,description)=>`<div class="entry-feature"><span class="service-icon green">${icon(glyph)}</span><div><strong>${title}</strong><p>${description}</p></div></div>`;
-// Keep the role in a shareable URL, never treat it as authorization.
-const entryUrl=(role=null,signup=false)=>{
-  const query=new URLSearchParams();
-  if(!hostedMode)query.set('mode',databaseMode?'database':'pilot');
-  if(role)query.set('portal',role);
-  if(signup&&role)query.set('intent','signup');
-  return location.pathname+(query.size?'?'+query:'');
-};
+// Each public page has a distinct, refreshable URL. The API still checks grants.
+const withPilotMode=path=>hostedMode?path:path+'?mode='+(databaseMode?'database':'pilot');
+const entryUrl=(role=null,signup=false)=>withPilotMode(role?portalPath(role,signup?'sign-up':'sign-in'):'/workspaces');
+const homeUrl=()=>withPilotMode('/');
+const networkUrl=()=>withPilotMode('/network');
+const dashboardUrl=role=>withPilotMode(portalPath(role,'dashboard'));
 const portalDetails={
  customer:['Personal','Send something. Stay in control.','Book a parcel, compare delivery options and follow its journey.','package'],
  merchant:['Business','Keep your business moving.','Manage customer orders, bookings and dispatch from one workspace.','business'],
@@ -106,15 +108,28 @@ const portalDetails={
  transport_partner:['Routes','Connect cities and communities.','Manage linehaul routes, capacity and arrival handoffs.','pin'],
  administrator:['Management','See the whole picture.','Review permissions, exceptions and operational activity.','shield']
 };
-const landingBrand=()=>'<a class="brand landing-brand" href="'+esc(entryUrl())+'" aria-label="Nearby home"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></a>';
+const landingBrand=()=>'<a class="brand landing-brand" href="'+esc(homeUrl())+'" aria-label="Nearby home"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></a>';
 let accessRequested=false;
 function landingFooter(){return '<footer class="landing-footer"><span>Nearby · Made for Nigeria</span><span>'+icon('shield')+' Invitation-only access · No real deliveries or payments yet</span></footer>'}
+function publicHeader(current='home'){
+ return `<header class="logistics-header">${landingBrand()}<nav aria-label="Main navigation"><a href="${esc(homeUrl())}" ${current==='home'?'aria-current="page"':''}>Home</a><a href="${esc(networkUrl())}" ${current==='network'?'aria-current="page"':''}>Our network</a><a href="${esc(entryUrl())}" ${current==='workspaces'?'aria-current="page"':''}>Workspaces</a><a class="logistics-nav-button" href="${esc(entryUrl())}">Sign in ${icon('arrow')}</a></nav></header>`;
+}
+function publicFooter(){return `<footer class="logistics-footer"><div>${landingBrand()}<small>Moving people, parcels and businesses across Nigeria.</small></div><nav aria-label="Footer navigation"><a href="${esc(networkUrl())}">How it works</a><a href="${esc(entryUrl())}">All workspaces</a></nav><span>${icon('shield')} Invitation-only development · No real deliveries or payments</span></footer>`;}
+function landingHome(){
+ return `<div class="logistics-site">${publicHeader()}<div class="logistics-content"><section class="logistics-hero" aria-labelledby="logistics-hero-title"><div class="logistics-hero-photo" role="img" aria-label="Illustrative active Nigerian logistics hub with couriers, delivery vans and parcel loading"></div><div class="logistics-hero-shade"></div><div class="logistics-hero-content"><span class="logistics-eyebrow"><i></i> BUILT FOR THE WAY NIGERIA MOVES</span><h1 id="logistics-hero-title">From here.<br>To <em>anywhere.</em></h1><p>Send a parcel, move your business, or power the delivery network. Nearby connects the entire journey in one logistics platform.</p><div class="logistics-actions"><a class="logistics-cta" href="${esc(entryUrl('customer'))}">Send a parcel ${icon('arrow')}</a><a class="logistics-cta secondary" href="${esc(entryUrl())}">Choose your workspace ${icon('chevron')}</a></div></div><div class="logistics-journey" aria-label="Illustrative delivery stages"><div class="journey-top"><span>${icon('track')} THE DELIVERY JOURNEY</span><small>Illustration</small></div><ol><li><span>${icon('package')}</span><strong>Pickup</strong></li><li><span>${icon('warehouse')}</span><strong>Hub</strong></li><li><span>${icon('truck')}</span><strong>Linehaul</strong></li><li><span>${icon('check')}</span><strong>Delivery</strong></li></ol><a href="${esc(networkUrl())}">Explore the network ${icon('arrow')}</a></div></section>
+ <section class="logistics-launch" aria-label="Start your journey"><a href="${esc(entryUrl('customer'))}"><span class="launch-icon">${icon('package')}</span><div><strong>Send &amp; track</strong><small>Personal deliveries and parcel visibility</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('merchant'))}"><span class="launch-icon amber">${icon('business')}</span><div><strong>Move your business</strong><small>Order fulfilment and shipping operations</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('rider'))}"><span class="launch-icon blue">${icon('bike')}</span><div><strong>Deliver with Nearby</strong><small>Dispatch assignments and secure handoffs</small></div>${icon('arrow')}</a></section>
+ <section class="logistics-bottom"><div><h2>One journey. Every department.</h2><p>From booking and dispatch to hub custody and delivery confirmation, each team has its own workspace.</p></div><a class="logistics-text-link" href="${esc(entryUrl())}">Explore all eight workspaces ${icon('arrow')}</a></section></div>${publicFooter()}</div>`;
+}
 function landingPortals(){
- return `<div class="landing-stage"><header class="landing-header">${landingBrand()}<nav aria-label="Landing navigation"><a href="#workspace-picker">Workspaces</a><a class="landing-nav-cta" href="#workspace-picker">Get started ${icon('arrow')}</a></nav></header>
- <div class="landing-grid"><section class="landing-hero"><div class="landing-copy"><div class="landing-kicker"><span></span> THE CONNECTED DELIVERY NETWORK</div><h1>Good things<br>move <em>closer.</em></h1><p>Send parcels, move business forward, and connect every step of the journey. One Nearby, built for the way Nigeria moves.</p><a class="landing-primary" href="#workspace-picker">Choose your workspace ${icon('arrow')}</a></div><div class="landing-image" role="img" aria-label="Illustrative Nigerian courier holding a parcel beside a van"><div class="landing-image-tint"></div><div class="journey-chip"><div class="journey-symbol">${icon('package')}</div><div><strong>Every step, connected.</strong><small>Pickup · Handoff · Delivery</small></div></div><div class="journey-glass"><span>${icon('pin')} Pickup</span><i aria-hidden="true"></i><span>${icon('check')} Delivery</span></div></div><div class="landing-principles"><span>${icon('shield')} Role-based access</span><span>${icon('track')} Connected operations</span><span>${icon('package')} Parcel traceability</span></div></section>
- <section id="workspace-picker" class="landing-picker" aria-labelledby="workspace-title"><div class="picker-intro"><span class="picker-label">YOUR NEARBY</span><h2 id="workspace-title">Choose your workspace.</h2><p>Select who you are to sign in or request an account.</p></div><div class="landing-role-grid">${portalChoices.map(([id,title,desc,glyph])=>`<a class="landing-role role-${id}" href="${esc(entryUrl(id))}" data-pilot-portal="${id}"><span class="landing-role-icon">${icon(glyph)}</span><span class="landing-role-copy"><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="landing-role-arrow">${icon('chevron')}</span></a>`).join('')}</div><div class="picker-note">${icon('shield')}<span>Each workspace has its own access and permissions. Selecting a workspace does not grant access.</span></div></section></div>${landingFooter()}</div>`;
+ return `<div class="logistics-site directory-site">${publicHeader('workspaces')}<div class="logistics-content directory-content"><a class="logistics-back" href="${esc(homeUrl())}">${icon('back')} Nearby home</a><section class="directory-heading"><div><h1>Choose your workspace.</h1><p>One connected logistics network. Select your role to sign in or request an invitation.</p></div><div class="directory-emblem" aria-hidden="true">${icon('grid')}</div></section><div class="directory-grid">${portalChoices.map(([id,title,desc,glyph])=>`<a class="directory-card role-${id}" href="${esc(entryUrl(id))}" data-pilot-portal="${id}"><span class="landing-role-icon">${icon(glyph)}</span><span><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="directory-arrow">${icon('arrow')}</span></a>`).join('')}</div><div class="directory-access">${icon('shield')} <div><strong>Your account controls your access.</strong><p>Selecting a role opens its sign-in page. It never grants permissions automatically.</p></div></div></div>${publicFooter()}</div>`;
+}
+function landingNetwork(){
+ const stages=[['customer','package','Book & prepare','Declare the parcel, select a route and review available delivery options.'],['rider','bike','Collect & dispatch','A rider receives an assignment and records the collection.'],['outlet','warehouse','Hub custody','Hub staff verify the reference, receive and release parcels.'],['transport_partner','truck','Connect routes','Transport partners coordinate manifests and interstate movement.'],['rider','shield','Secure delivery','Confirm recipient handoff with the delivery verification process.']];
+ return `<div class="logistics-site network-site">${publicHeader('network')}<div class="logistics-content directory-content"><a class="logistics-back" href="${esc(homeUrl())}">${icon('back')} Nearby home</a><section class="network-intro"><div><h1>Every handoff.<br><em>Connected.</em></h1><p>A parcel moves through different teams. Nearby gives each team a dedicated workspace and keeps its authorized journey connected.</p><a class="logistics-cta" href="${esc(entryUrl())}">Choose your workspace ${icon('arrow')}</a></div><div class="network-intro-photo" role="img" aria-label="Illustrative logistics hub receiving parcels and preparing vehicles"></div></section><section class="network-journey-list" aria-label="Parcel journey">${stages.map(([id,glyph,title,desc])=>`<a href="${esc(entryUrl(id))}"><span class="launch-icon">${icon(glyph)}</span><div><strong>${title}</strong><p>${desc}</p></div>${icon('arrow')}</a>`).join('')}</section><div class="directory-access">${icon('shield')}<div><strong>Development network</strong><p>Connected workflows are available to invited testers. No commercial deliveries or payments are enabled.</p></div></div></div>${publicFooter()}</div>`;
 }
 function pilotEntryScreen(){
+  if(entryStage==='pilot-home')return landingHome();
+  if(entryStage==='pilot-network')return landingNetwork();
   if(entryStage!=='pilot-login')return landingPortals();
   const [category,headline,description,glyph]=portalDetails[demoRole]||portalDetails.customer;
   const signup=entryMode==='register';
@@ -239,7 +254,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)void stopFo
 window.addEventListener('online',()=>{maintainLiveSignal();autoSync?.wake();});
 window.addEventListener('offline',()=>{maintainLiveSignal();if(databaseMode&&!entryStage){operationsError='No network connection.';renderSyncedWorkspace();showSyncStatus();}});
 async function enterWorkspace(profile,accessCode,restored=false){
-  if(!restored)await store.setRole(profile?demoRole:'customer',accessCode);
+  if(!restored){await store.setRole(profile?demoRole:'customer',accessCode);if(databaseMode){location.replace(dashboardUrl(store.role));return;}}
+  if(databaseMode&&restored&&pageRoute?.stage!=='dashboard'){history.replaceState(null,'',dashboardUrl(store.role));}
   pilotAssigned=pilotMode&&['rider','outlet'].includes(store.role)?await store.assigned():[];
   resetOperations();await loadOperations();
   demoProfile=profile;resetRoleWorkspace();networkTab='work';stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;
@@ -252,7 +268,7 @@ async function handleEntry(action){
   if(action==='sign-in'){entryMode='sign-in';demoRole='customer';showEntry('intro');return;}
   if(action==='register'){demoRole=$('input[name="entry-role"]:checked')?.value||demoRole;showEntry('auth');return;}
   if(action==='auth-back'){showEntry('auth');return;}
-  if(action==='exit'){await stopForegroundLocation();stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;autoSync?.stop();liveSignal?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();if(pilotMode){history.replaceState(null,'',entryUrl());accessRequested=false;}showEntry(pilotMode?'pilot-portals':'welcome');return;}
+  if(action==='exit'){await stopForegroundLocation();stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;autoSync?.stop();liveSignal?.stop();await store.logout();demoProfile=false;store=newStore();resetRoleWorkspace();demoRole='customer';route={...defaultLocationPair,parcelType:'small'};parcelDraft=emptyParcel();quoteProblem='';pilotAssigned=[];resetOperations();if(pilotMode){location.replace(entryUrl());return;}showEntry('welcome');return;}
   if(['welcome','intro','verify'].includes(action)){if(action==='welcome')entryMode='register';showEntry(action);}
 }
 
@@ -965,7 +981,7 @@ function account(){
 function render(){
   entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
   $('#skip-link').href=entryStage?'#entry':'#workspace';
-  if(entryStage){maintainLiveSignal();pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();document.title=pilotMode&&entryStage==='pilot-login'?portalTitle(demoRole)+' | Nearby':'Nearby | Your world. Within reach.';return;}
+  if(entryStage){maintainLiveSignal();pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();document.title=pilotMode&&entryStage==='pilot-login'?portalTitle(demoRole)+' · '+(entryMode==='register'?'Request access':'Sign in')+' | Nearby':entryStage==='pilot-portals'?'Choose your workspace | Nearby':entryStage==='pilot-network'?'The Nearby delivery network | Nearby':'Nearby | Logistics, connected.';return;}
   document.title=portalTitle(store.role)+' | Nearby';
   document.body.dataset.role=store.role;
   renderNav();
@@ -1360,6 +1376,7 @@ if(databaseMode)(async()=>{
   try{
     const restored=await store.restore();
     if(restored&&knownPortal===restored&&entryMode==='sign-in'){demoRole=restored;await enterWorkspace(true,undefined,true);return;}
+    if(pageRoute?.stage==='dashboard'){location.replace(entryUrl(pageRoute.role));return;}
   }catch(error){notify(error.message,true);}
   render();
 })();
