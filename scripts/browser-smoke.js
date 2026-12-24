@@ -577,6 +577,8 @@ try{
     if(url.includes('/auth/v1/logout'))return response(null,204);
     if(options.headers.Authorization!=='Bearer fixture.'+role+'.signature'||!operationsRoles.includes(role))return response({message:'forbidden'},403);
     if(url.endsWith('_access'))return response({role,mode:'database_pilot'});
+    if(url.endsWith('_journey_settings'))return response({revision:0,rules:null,pilotOnly:true});
+    if(url.endsWith('_journey_earnings'))return response([]);
     if(url.endsWith('_marketplace'))return response({pilotOnly:true,partners:[],hybrid:role==='administrator'?{revision:0,directEnabled:false,maxKm:20,maxKg:5}:null});
     if(url.endsWith('_merchant_batches')||url.endsWith('_returns'))return response([]);
     if(url.endsWith('_launch_readiness'))return response({pilotOnly:true,tariffRevision:0,poolEnabled:false,rosterMembers:0,onDutyRiders:0,availableVehicles:1,networkEnabled:true,connectedEnabled:true,syncEnabled:true,readinessEnabled:true,roadBudgetEnabled:false,benchmarkKg:5,regions:[{region:'FCT',areas:5,riders:0,owners:0,hubs:0,eligible:false}]});
@@ -771,7 +773,7 @@ try{
     }else if(role==='administrator'||role==='transport_partner'){
       await click('.network-launch [data-action=marketplace]');
       await visible(role==='administrator'?'Hybrid routing policy':'Registered company name');
-      await assertNoOverflow('Partner marketplace '+role);await click('.dialog-close');
+      await assertNoOverflow('Partner marketplace '+role);if(role==='administrator'){await click('[data-action=journey-settings]');await visible('Journey pricing rules');await visible('Planned overnight storage');await assertNoOverflow('Journey tariff editor');}await click('.dialog-close');
     }
     await click('.network-launch [data-action=network-tab][data-id=work]');await visible('Network desk');
     if(role==='customer'){

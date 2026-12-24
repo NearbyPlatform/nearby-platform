@@ -46,6 +46,9 @@ const errors={
   invalid_tariff:[400,'Enter valid, ordered distance bands covering 0–3000 km with non-negative integer-kobo rates.'],
   tariff_conflict:[409,'Someone changed the tariff. Reload current rates before publishing again.'],
   tariff_unavailable:[503,'No matching tariff is available. Contact Nearby.'],
+  invalid_journey:[400,'Enter valid journey tariffs, hub references and allocation percentages.'],
+  journey_unavailable:[503,'No approved journey tariff or hub reference is available for this route.'],
+  journey_conflict:[409,'Journey allocation or storage reconciliation requires review.'],
   invalid_partner:[400,'Enter a valid company, approved corridor or routing configuration.'],
   partner_conflict:[409,'Partner configuration or tracking reference changed. Refresh and try again.'],
   invalid_batch:[400,'Enter valid, distinct order references and parcel details (up to ten orders).'],
@@ -164,9 +167,25 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       const result=await invoke('sync_topic');
       json(res,200,{topic:result.topic,token:s.token});return true;
     }
-    if(method==='GET'&&['/tariff-settings','/dispatch-settings','/launch-readiness'].includes(route)){
+    if(method==='GET'&&['/tariff-settings','/dispatch-settings','/launch-readiness','/journey-settings'].includes(route)){
       if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
       json(res,200,await invoke(route.slice(1).replaceAll('-','_')));return true;
+    }
+    if(method==='GET'&&route==='/journey-earnings'){
+      if(!['administrator','rider','owner','carrier','outlet','transport_partner'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await invoke('journey_earnings'));return true;
+    }
+    if(method==='POST'&&route==='/journey-publish'){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      const {expectedRevision,rules}=await readJson(req);
+      if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!rules||typeof rules!=='object'||Array.isArray(rules))fail(400,'invalid_journey',errors.invalid_journey[1]);
+      json(res,200,await invoke('journey_publish',{p_expected_revision:expectedRevision,p_rules:rules}));return true;
+    }
+    if(method==='POST'&&route==='/journey-review'){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      const {bookingId}=await readJson(req);
+      if(typeof bookingId!=='string'||!uuidPattern.test(bookingId))fail(400,'invalid_journey',errors.invalid_journey[1]);
+      json(res,200,await invoke('journey_review',{p_booking_id:bookingId}));return true;
     }
     if(method==='GET'&&['/marketplace','/merchant-batches','/returns'].includes(route)){
       const grants={'/marketplace':['administrator','transport_partner'],'/merchant-batches':['merchant'],'/returns':['administrator','customer','merchant']};

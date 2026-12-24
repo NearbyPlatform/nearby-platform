@@ -39,6 +39,10 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
   return {
     get role(){return role;},
     pricePreview:data=>request('/price-preview',{method:'POST',data}),
+    journeySettings:()=>request('/journey-settings'),
+    publishJourney:(expectedRevision,rules)=>request('/journey-publish',{method:'POST',data:{expectedRevision,rules}}),
+    journeyEarnings:()=>request('/journey-earnings'),
+    journeyReview:bookingId=>request('/journey-review',{method:'POST',data:{bookingId}}),
     tariffSettings:()=>request('/tariff-settings'),
     launchReadiness:()=>request('/launch-readiness'),
     marketplace:()=>request('/marketplace'),
