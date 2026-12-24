@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createRoadRouting } from './road-routing.js';
 import { createSupabasePilot, validateSupabaseConfig } from './supabase-pilot.js';
 import { privateSyncStream } from './private-sync.js';
@@ -77,7 +78,7 @@ async function readJson(request,route) {
 
 // This lightweight warm-instance budget is defense in depth, not a distributed
 // rate limiter. Enable the pilot only after configuring platform-wide WAF limits.
-export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 240, mutation: 120, session: 60 }, socketFactory } = {}) {
+export function createHostedPilotHandler({ env = process.env, fetcher = globalThis.fetch, now = Date.now, limits = { login: 20, api: 720, mutation: 120, session: 60, sync: 120, perSessionApi: 120, perSessionSync: 15, anonymousApi: 30 }, socketFactory } = {}) {
   const origin = originFor(env.NEARBY_HOSTED_ORIGIN);
   let config = null;
   if (origin && env.NEARBY_HOSTED_ENABLE === 'true') {
@@ -88,7 +89,8 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
   }
   const realtime = env.NEARBY_REALTIME_ENABLE === 'true';
   const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher));
-  let windowStart = -1, attempts = { login: 0, api: 0, mutation: 0, session: 0 };
+  let windowStart = -1, attempts = { login: 0, api: 0, mutation: 0, session: 0, sync: 0 };
+  const sessionAttempts = new Map();
   return async request => {
     const headers = new Headers(security);
     const setHeader = (key, values) => {
@@ -111,11 +113,22 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       if (route !== 'availability') {
         if (!config) fail(503, 'pilot_disabled', 'The development database pilot is not enabled.');
         const minute = Math.floor(now() / 60000);
-        if (minute !== windowStart) { windowStart = minute; attempts = { login: 0, api: 0, mutation: 0, session: 0 }; }
-        // Keep bursty status reads/SSE from consuming the reserved mutation budget.
-        // The per-instance limiter complements, not replaces, distributed WAF limits.
-        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : route==='session' ? 'session' : request.method==='POST'&&route!=='price-preview' ? 'mutation' : 'api';
-        if (++attempts[bucket] > (limits[bucket]??limits.api)) {
+        if (minute !== windowStart) { windowStart = minute; attempts = { login: 0, api: 0, mutation: 0, session: 0, sync: 0 }; sessionAttempts.clear(); }
+        // Independent, bounded mutation, restore and live-connection budgets.
+        // Partition reads by a one-minute token digest, never by raw JWT.
+        // A global ceiling still bounds forged-token or multi-account bursts.
+        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : route==='session' ? 'session' : route==='sync-stream' ? 'sync' : request.method==='POST'&&route!=='price-preview' ? 'mutation' : 'api';
+        // Count global attempts first. A cookie's shape is NOT authentication;
+        // the underlying Supabase RPC still verifies every token and role.
+        let limited=++attempts[bucket] > (limits[bucket]??limits.api);
+        if(!limited&&['api','sync'].includes(bucket)){
+          const raw=(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('nearby_sb_access='))?.slice(17)||'';
+          const shaped=raw.length<=3500&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(raw);
+          const key=bucket+':'+(shaped?createHash('sha256').update(raw).digest('hex'):'anonymous');
+          const count=(sessionAttempts.get(key)||0)+1;sessionAttempts.set(key,count);
+          limited=count>(shaped?(bucket==='sync'?(limits.perSessionSync??15):(limits.perSessionApi??120)):(limits.anonymousApi??30));
+        }
+        if (limited) {
           headers.set('Retry-After', String(Math.max(1, Math.ceil((60000 - now() % 60000) / 1000))));
           fail(429, 'request_capacity', 'Too many requests. Try again shortly.');
         }
