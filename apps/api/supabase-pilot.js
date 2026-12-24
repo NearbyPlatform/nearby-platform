@@ -43,6 +43,9 @@ const errors={
   invalid_scan:[400,'The scanned or entered reference does not match this shipment.'],
   invalid_pin:[400,'Enter the six-digit delivery PIN.'],
   quote_capacity:[429,'Too many recent quote requests. Try again shortly.'],
+  invalid_onboarding:[400,'Choose an eligible workspace, enter a valid email and confirm consent.'],
+  onboarding_disabled:[503,'Invitation requests are not open yet. Contact your Nearby onboarding representative.'],
+  onboarding_capacity:[429,'The invitation request queue is currently full. Please try again later.'],
   routing_capacity:[429,'The pilot road estimate budget has been reached. Try again later.'],
   routing_disabled:[503,'Road estimates have not been enabled.'],
   routing_stops:[400,'Distinct declared pickup and delivery pins are required.']
@@ -103,6 +106,13 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     const route=pathname.slice(path.length),method=req.method;
     if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings});return true;}
     if(!settings)fail(503,'pilot_disabled','The development database connection is not configured.');
+    if(method==='POST'&&route==='/onboarding-request'){
+      const data=await readJson(req),{role,email,consent}=data||{};
+      if(!data||Object.keys(data).some(k=>!['role','email','consent'].includes(k))||typeof role!=='string'||!Object.hasOwn(DEMO_ROLES,role)||role==='administrator'||typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||consent!==true)fail(400,'invalid_onboarding',errors.invalid_onboarding[1]);
+      const result=await rpc('request_access',null,{p_role:role,p_email:email.trim(),p_consent:true});
+      if(result?.accepted!==true)fail(502,'database_response','The invitation service returned an unexpected response.');
+      json(res,202,{accepted:true});return true;
+    }
     if(method==='POST'&&route==='/login'){
       const {role,email,password}=await readJson(req);
       if(typeof role!=='string'||!Object.hasOwn(DEMO_ROLES,role)||typeof email!=='string'||email.length>254||!email.includes('@')||typeof password!=='string'||!password||password.length>256)fail(400,'invalid_login','Enter your invited account email and password.');
@@ -133,6 +143,10 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       catch(error){if(error.status===401||error.status===403){json(res,200,{role:null,mode:'database_pilot'},cookies());return true;}throw error;}
     }
     if(!s)fail(401,'session_required','Sign in to your invited account.');
+    if(method==='GET'&&route==='/onboarding'){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await rpc('onboarding_list',s.token,{p_role:s.role}));return true;
+    }
     const invoke=(name,args={})=>rpc(name,s.token,{p_role:s.role,...args});
     // Never expose token/topic through the ordinary JSON or local HTTP adapter.
     if(method==='GET'&&route==='/sync-stream'&&internal.serverOnly===true){

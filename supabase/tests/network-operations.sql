@@ -17,10 +17,31 @@ update nearby_private.readiness_config set enabled=true where singleton;
 update nearby_private.road_budget set enabled=true,daily_limit=3,hourly_user_limit=2 where singleton;
 set local role anon;
 do $$begin
+ if has_function_privilege(current_user,'public.nearby_pilot_onboarding_list(text)','EXECUTE') then raise exception 'Anonymous review permission';end if;
+ begin perform email from nearby_private.onboarding_requests;raise exception 'Anonymous intake data access';exception when insufficient_privilege then null;end;
+ begin insert into nearby_private.onboarding_requests(email,portal_role) values('fixture@example.invalid','customer');raise exception 'Anonymous direct intake bypass';exception when insufficient_privilege then null;end;
+ begin perform public.nearby_pilot_request_access('customer','fixture@example.invalid',true);raise exception 'Disabled intake accepted';exception when sqlstate 'PT503' then null;end;
  if has_function_privilege(current_user,'public.nearby_pilot_road_attempt(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_sync_topic(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_network_action(text,text,uuid,jsonb)','EXECUTE') then raise exception 'Anonymous network access';end if;
 end$$;
 reset role;
+update nearby_private.onboarding_config set enabled=true where singleton;
+set local role anon;
+do $$begin
+ if public.nearby_pilot_request_access('rider','TESTER@example.invalid',true)<> '{"accepted":true}'::jsonb then raise exception 'Intake request failed';end if;
+ if public.nearby_pilot_request_access('rider','tester@example.invalid',true)<> '{"accepted":true}'::jsonb then raise exception 'Duplicate invitation request not accepted';end if;
+ begin perform public.nearby_pilot_request_access('administrator','admin@example.invalid',true);raise exception 'Public administrator enrollment';exception when sqlstate 'PT400' then null;end;
+ begin perform public.nearby_pilot_request_access('customer','fixture@example.invalid',false);raise exception 'Consent bypass';exception when sqlstate 'PT400' then null;end;
+end$$;
+reset role;
 set local role authenticated;
+do $$begin
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',true);
+ begin perform public.nearby_pilot_onboarding_list('customer');raise exception 'Customer queue access';exception when sqlstate 'PT403' then null;end;
+ begin perform public.nearby_pilot_onboarding_list('administrator');raise exception 'Forged administrator queue access';exception when sqlstate 'PT403' then null;end;
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',true);
+ if jsonb_array_length(public.nearby_pilot_onboarding_list('administrator'))<>1 then raise exception 'Duplicate or missing intake record';end if;
+ if public.nearby_pilot_onboarding_list('administrator')->0->>'email'<>'tester@example.invalid' then raise exception 'Intake email normalization failed';end if;
+end$$;
 do $$
 declare q jsonb; b jsonb; id1 uuid; id2 uuid; tracking1 text; tracking2 text; pin1 text; pin2 text; rec jsonb; r jsonb; v uuid; expected bigint; real_total bigint;
  details jsonb:='{"weightKg":1.25,"description":"Synthetic sealed carton","handling":"standard","instructions":""}'::jsonb;
@@ -205,3 +226,4 @@ do $$begin
  (select sum(used) from nearby_private.road_user_budget)<>3 then raise exception 'Denied or invalid attempt consumed budget';end if;
 end$$;
 rollback;
+

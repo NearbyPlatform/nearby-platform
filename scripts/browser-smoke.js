@@ -544,7 +544,7 @@ try{
   assert.equal(await exec('return document.querySelector(".tracking-estimate").textContent'),'Delivered');
   await visible(trackingRef);await assertNoOverflow('390px role pilot customer tracking');await shot('nearby-role-pilot-delivered');
   await wd('/session/'+session+'/url','POST',{url:base+'/role-pilot-v1.html?mode=database&portal=rider'});
-  await visible('Database pilot unavailable.');
+  await visible('Secure account access is unavailable.');
   assert.equal(await exec('return !!document.querySelector("#pilot-login-form")'),false,'unconfigured host must not collect credentials');
   await assertNoOverflow('390px unavailable database pilot');
   // Exercise the new database-mode DOM with isolated synthetic upstream
@@ -566,6 +566,9 @@ try{
   const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
   const fixtureUpstream=async(url,options)=>{
     const payload=JSON.parse(options.body),role=payload.p_role;
+    if(url.endsWith('_request_access')){
+      assert.equal(options.headers.Authorization,undefined);assert.equal(role,'merchant');assert.equal(payload.p_email,'merchant@example.invalid');assert.equal(payload.p_consent,true);return response({accepted:true});
+    }
     if(url.includes('/auth/v1/token')){
       const account=payload.email.split('@')[0];
       return operationsRoles.includes(account)&&payload.password==='mobile-fixture-only'?response({access_token:'fixture.'+account+'.signature',expires_in:3600}):response({message:'invalid'},400);
@@ -621,6 +624,33 @@ try{
   connectedUiServer.listen(0,'127.0.0.1');
   const connectedBase=await once(connectedUiServer,'listening').then(()=> 'http://127.0.0.1:'+connectedUiServer.address().port);
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+  await wd('/session/'+session+'/window/rect','POST',{width:1440,height:1000});
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database'});
+  await visible('Choose your workspace.');
+  const portalLinks=await exec('return [...document.querySelectorAll("[data-pilot-portal]")].map(a=>new URL(a.href).searchParams.get("portal"))');
+  assert.deepEqual(portalLinks,operationsRoles);
+  await assertNoOverflow('1440px landing');await shot('nearby-landing-desktop');
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+  await assertNoOverflow('390px landing');await shot('nearby-landing-mobile');
+  await click('[data-pilot-portal="rider"]');await visible('Welcome back.');
+  await waitFor(()=>exec('return !!document.querySelector("#pilot-code")'),'rider login ready');
+  assert.equal(await exec('return document.querySelector("#portal-switch").value'),'rider');
+  await assertNoOverflow('390px rider sign in');await shot('nearby-landing-rider');
+  await click('[data-entry-password]');assert.equal(await exec('return document.querySelector("#pilot-code").type'),'text');
+  await click('[data-entry-password]');assert.equal(await exec('return document.querySelector("#pilot-code").type'),'password');
+  await exec('const s=document.querySelector("#portal-switch");s.value="merchant";s.dispatchEvent(new Event("change",{bubbles:true}))');
+  await waitFor(()=>exec('return location.search.includes("portal=merchant") && !!document.querySelector("#pilot-code")'),'merchant workspace');
+  await click('.auth-tabs a[href*="intent=signup"]');await visible('Request an account.');
+  await waitFor(()=>exec('return !!document.querySelector("#onboarding-request-form")'),'invitation form ready');
+  assert.equal(await exec('return !!document.querySelector("input[type=password]")'),false);
+  await wd('/session/'+session+'/element/'+await element('#onboarding-email')+'/value','POST',{text:'merchant@example.invalid'});
+  await click('#onboarding-request-form input[type=checkbox]');
+  await assertNoOverflow('390px signup');await shot('nearby-landing-signup');
+  await click('#onboarding-request-form button[type=submit]');await visible('Request received.');
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal=administrator&intent=signup'});
+  await visible('Administrator access is assigned privately.');
+  assert.equal(await exec('return !!document.querySelector("#onboarding-request-form")'),false);
+  console.log('Portal landing: eight deep links, desktop/mobile layout, role switching, password visibility, invitation request and admin restriction passed.');
   for(const [idx,role] of operationsRoles.entries()){
     await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal='+role});
     await visible('Email address');await visible('Password');

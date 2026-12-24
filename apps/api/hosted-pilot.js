@@ -35,12 +35,12 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
-  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
-    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route'].includes(route) ||
+  return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
+    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request,route) {
@@ -112,7 +112,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
         if (!config) fail(503, 'pilot_disabled', 'The development database pilot is not enabled.');
         const minute = Math.floor(now() / 60000);
         if (minute !== windowStart) { windowStart = minute; attempts = { login: 0, api: 0 }; }
-        const bucket = route === 'login' ? 'login' : 'api';
+        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : 'api';
         if (++attempts[bucket] > limits[bucket]) {
           headers.set('Retry-After', String(Math.max(1, Math.ceil((60000 - now() % 60000) / 1000))));
           fail(429, 'request_capacity', 'Too many requests. Try again shortly.');
