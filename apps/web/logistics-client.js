@@ -47,6 +47,8 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     launchReadiness:()=>request('/launch-readiness'),
     marketplace:()=>request('/marketplace'),
     marketplaceAction:(action,data)=>request('/marketplace-action',{method:'POST',data:{action,data}}),
+    paymentStart:bookingId=>request('/payment-start',{method:'POST',data:{bookingId}}),
+    paymentVerify:bookingId=>request('/payment-verify',{method:'POST',data:{bookingId}}),
     partnerProgress:(bookingId,action,reference=null)=>request('/partner-progress',{method:'POST',data:{bookingId,action,reference}}),
     merchantBatches:()=>request('/merchant-batches'),
     merchantBatchAction:(action,data)=>request('/merchant-batch-action',{method:'POST',data:{action,data}}),

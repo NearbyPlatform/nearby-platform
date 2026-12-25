@@ -16,10 +16,10 @@ export function operationView(role,record){
   const handoff={booked:'Confirm collection',picked_up:'Confirm hub receipt',in_transit:'Confirm delivery'}[record?.status];
   const n=record?.network;
   let ready=task?task.actionAllowed===true:record?.handoffAllowed===true;
-  if(role==='rider'&&record?.status==='picked_up'&&n?.routeMode==='direct_delivery')ready=true;
+  if(role==='rider'&&record?.status==='picked_up'&&['direct_delivery','direct_partner'].includes(n?.routeMode))ready=true;
   if(role==='outlet'&&n?.transfer?.arrivedAt&&!n.transfer.receivedAt)ready=true;
   if(role==='rider'&&record?.status==='in_transit'&&n?.transfer&&!n.transfer.releasedAt)ready=false;
-  if(n&&((role==='owner'&&!n.allocated)||(role==='transport_partner'&&task?.step===1&&!n.hubReleasedAt)||(role==='rider'&&record.status==='in_transit'&&!(n.routeMode==='direct_delivery'?n.directDepartedAt:n.hubReleasedAt))))ready=false;
+  if(n&&((role==='owner'&&!n.allocated)||(role==='transport_partner'&&task?.step===1&&!n.hubReleasedAt&&!n.partnerTrip?.directReceivedAt)||(role==='rider'&&record.status==='in_transit'&&!(n.routeMode==='direct_delivery'?n.directDepartedAt:n.routeMode==='direct_partner'?n.partnerTrip?.directReceivedAt:n.hubReleasedAt))))ready=false;
   const done=task?task.step===task.maxStep:record?.status==='delivered'||(role==='outlet'&&record?.status==='in_transit'&&(!n?.transfer?.arrivedAt||!!n.transfer.receivedAt));
   const tasks=Array.isArray(record?.tasks)?record.tasks:[];
   const complete=tasks.filter(t=>t.step===t.maxStep).length;
