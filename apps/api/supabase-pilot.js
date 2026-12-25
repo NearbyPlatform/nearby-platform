@@ -6,6 +6,9 @@ const fail=(status,code,message)=>{throw new DomainError(status,code,message);};
 const jwtPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const errors={
+  payment_required:[409,'Verified payment is required before parcel collection.'],
+  payment_unavailable:[503,'No approved payable journey is available.'],
+  payment_settlement_hold:[409,'Settlement held: verify collection, storage, provider fees and disputes.'],
   forbidden:[403,'This account does not have permission for that portal or action.'],
   session_required:[401,'Your sign-in expired. Sign in again.'],
   pilot_disabled:[503,'The development database pilot has not been enabled.'],
@@ -82,7 +85,7 @@ export function validateSupabaseConfig({url,publishableKey}={}){
 
 // Uses the individual user's Auth JWT and a low-privilege application key.
 // Every read/write is an authorized RPC; no service role or privileged DB connection.
-export function createSupabasePilot(config,secureCookies=false,fetcher=globalThis.fetch,roadRouting=null){
+export function createSupabasePilot(config,secureCookies=false,fetcher=globalThis.fetch,roadRouting=null,payments=null){
   const settings=config?validateSupabaseConfig(config):null;
   const path='/api/v1/database';
   const cookie=(name,value,age)=>name+'='+value+'; Path='+path+'; HttpOnly; SameSite=Strict; Max-Age='+age+(secureCookies?'; Secure':'');
@@ -199,10 +202,18 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       if(!p[action].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
       json(res,200,await invoke(route.slice(1).replaceAll('-','_'),{p_action:action,p_data:data}));return true;
     }
+    if(method==='POST'&&['/payment-start','/payment-verify'].includes(route)){
+      if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      if(!payments)fail(503,'payment_unavailable',errors.payment_unavailable[1]);
+      const data=await readJson(req);
+      if(Object.keys(data).length!==1||!uuidPattern.test(data.bookingId||''))fail(400,'invalid_booking',errors.invalid_booking[1]);
+      const prepared=await invoke('payment_prepare',{p_booking_id:data.bookingId});
+      json(res,200,route==='/payment-start'?await payments.start(prepared,s.role):await payments.verify(prepared));return true;
+    }
     if(method==='POST'&&route==='/partner-progress'){
       if(s.role!=='transport_partner')fail(403,'forbidden',errors.forbidden[1]);
       const {bookingId,action,reference=null}=await readJson(req);
-      if(typeof bookingId!=='string'||!uuidPattern.test(bookingId)||!['accept','depart','arrive'].includes(action)||(reference!==null&&(typeof reference!=='string'||reference.length>64)))fail(400,'invalid_partner',errors.invalid_partner[1]);
+      if(typeof bookingId!=='string'||!uuidPattern.test(bookingId)||!['accept','receive','depart','arrive'].includes(action)||(reference!==null&&(typeof reference!=='string'||reference.length>64)))fail(400,'invalid_partner',errors.invalid_partner[1]);
       json(res,200,await invoke('partner_progress',{p_booking_id:bookingId,p_action:action,p_reference:reference}));return true;
     }
     if(method==='POST'&&route==='/tariff-publish'){
@@ -265,7 +276,7 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       const {action,bookingId=null,data={}}=await readJson(req);
       const roles={
         register_vehicle:['owner'],vehicle_availability:['owner'],vehicle_readiness:['owner'],support_open:Object.keys(DEMO_ROLES).filter(role=>role!=='administrator'),support_update:['administrator'],rider_availability:['rider'],allocate:['carrier'],
-        direct_depart:['rider'],hub_receive:['outlet'],hub_release:['outlet'],deliver:['rider'],proof_photo:['customer','merchant','rider','administrator'],
+        direct_depart:['rider'],partner_handoff:['rider'],hub_receive:['outlet'],hub_release:['outlet'],deliver:['rider'],proof_photo:['customer','merchant','rider','administrator'],
         location:['rider'],stop_location:['rider'],settle:['administrator'],read_notifications:Object.keys(DEMO_ROLES)
       };
       if(typeof action!=='string'||!Object.hasOwn(roles,action)||!data||typeof data!=='object'||Array.isArray(data))fail(400,'invalid_network',errors.invalid_network[1]);

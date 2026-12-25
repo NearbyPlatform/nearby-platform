@@ -1,3 +1,4 @@
+import { createPaymentService } from './payments.js';
 import { createHash } from 'node:crypto';
 import { createRoadRouting } from './road-routing.js';
 import { createSupabasePilot, validateSupabaseConfig } from './supabase-pilot.js';
@@ -36,12 +37,12 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|tariff-settings|launch-readiness|tariff-publish|price-preview|dispatch-settings|dispatch-update|journey-settings|journey-publish|journey-earnings|journey-review|marketplace|marketplace-action|partner-progress|merchant-batches|merchant-batch-action|returns|return-action|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|tariff-settings|launch-readiness|tariff-publish|price-preview|dispatch-settings|dispatch-update|journey-settings|journey-publish|journey-earnings|journey-review|marketplace|marketplace-action|partner-progress|payment-start|payment-verify|payment-webhook|payment-worker|merchant-batches|merchant-batch-action|returns|return-action|sync-stream|parcel-photo\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
   return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','tariff-settings','dispatch-settings','launch-readiness','journey-settings','journey-earnings','marketplace','merchant-batches','returns','sync-stream'].includes(route)||route.startsWith('parcel-photo/')) ||
-    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','tariff-publish','price-preview','dispatch-update','journey-publish','journey-review','marketplace-action','partner-progress','merchant-batch-action','return-action'].includes(route) ||
+    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','tariff-publish','price-preview','dispatch-update','journey-publish','journey-review','marketplace-action','partner-progress','payment-start','payment-verify','payment-webhook','payment-worker','merchant-batch-action','return-action'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request,route) {
@@ -88,7 +89,8 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
     } catch { /* Fail closed; never expose configuration or secrets. */ }
   }
   const realtime = env.NEARBY_REALTIME_ENABLE === 'true';
-  const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher));
+  const payments = config ? createPaymentService(env,fetcher,now) : null;
+  const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher),payments);
   let windowStart = -1, attempts = { login: 0, api: 0, mutation: 0, session: 0, sync: 0 };
   const sessionAttempts = new Map();
   return async request => {
@@ -102,6 +104,15 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       const host = request.headers.get('host');
       if (!origin || url.origin !== origin || (host && host !== url.host)) {
         fail(403, 'host_not_approved', 'This host is not the approved Nearby development deployment.');
+      }
+      const external = routeFor(url);
+      if (request.method==='POST' && ['payment-webhook','payment-worker'].includes(external)) {
+        if(!payments)fail(503,'payment_unavailable','Payments are not enabled.');
+        if(external==='payment-worker')return response(200,await payments.runWorker(request.headers.get('authorization')),headers);
+        const reader=request.body?.getReader();const chunks=[];let size=0;
+        try{if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();fail(413,'body_too_large','Request is too large.');}chunks.push(Buffer.from(value));}}
+        finally{reader?.releaseLock();}
+        return response(200,await payments.webhook(Buffer.concat(chunks),request.headers),headers);
       }
       const source = request.headers.get('origin');
       const site = request.headers.get('sec-fetch-site');
