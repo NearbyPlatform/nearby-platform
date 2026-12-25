@@ -286,7 +286,7 @@ async function handleEntry(action){
 }
 
 function renderNav(){
-  if(!$('#quick-command'))$('.header-right').insertAdjacentHTML('afterbegin',`<button id="quick-command" class="quick-command" data-action="command-open" aria-label="Find a workspace tool" aria-haspopup="dialog">${icon('search')}<span>Find a tool</span><kbd aria-hidden="true">Ctrl K</kbd></button>`);
+  if(databaseMode&&!$('#quick-command'))$('.header-right').insertAdjacentHTML('afterbegin',`<button id="quick-command" class="quick-command" data-action="command-open" aria-label="Find a workspace tool" aria-haspopup="dialog">${icon('search')}<span>Find a tool</span><kbd aria-hidden="true">Ctrl K</kbd></button>`);
   const nav=activeNav();let active=view==='role-detail'?roleReturnView:view;
   if(['capability','capability-detail','network'].includes(active))active='home';
   if(store.role==='merchant'&&active==='role-history')active='role-queue';
@@ -318,7 +318,7 @@ function commandResults(){
  $('#command-count').textContent=items.length+' '+(items.length===1?'tool':'tools');
 }
 function openCommand(){
- if(entryStage||dialog.open||mutationPending)return;
+ if(!databaseMode||entryStage||dialog.open||mutationPending)return;
  planDialog(`<header class="plan-heading"><h2 id="dialog-title">Find a tool</h2><p id="dialog-description">Search your ${esc(roleName())} workspace.</p></header><label class="command-input">${icon('search')}<input id="command-query" placeholder="Search pages and tools" type="search" autocomplete="off" aria-label="Search workspace tools"></label><small id="command-count" role="status" class="command-count"></small><div id="command-results" class="command-results"></div>`);
  commandResults();$('#command-query').focus();
 }
@@ -329,7 +329,7 @@ function chooseCommand(key){
  if(item.network){networkTab=item.network;view='network';render();focusPage();}
 }
 document.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!entryStage&&!dialog.open&&!mutationPending){e.preventDefault();openCommand();}
+ if(databaseMode&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!entryStage&&!dialog.open&&!mutationPending){e.preventDefault();openCommand();}
  if(e.target.id==='command-query'&&e.key==='Enter'){const first=$('#command-results .command-result');if(first){e.preventDefault();chooseCommand(first.dataset.commandKey);}}
 });
 function navigate(next,reset=false,preserveFilters=false){

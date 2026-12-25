@@ -1939,4 +1939,4 @@ body[data-connection-mode=database] .network-launch{margin-block:12px 20px}
 @media(prefers-reduced-motion:reduce){.customer-home .logistics-launch>a,.directory-card,.practice-drawer>summary>.icon{transition:none}}
 @media(prefers-reduced-transparency:reduce){.customer-home .logistics-journey{background:#f5f8ef;backdrop-filter:none}}
 @media(forced-colors:active){.service-selector button[aria-pressed=true]{outline:2px solid Highlight}.quick-command,.command-result,.practice-drawer,.service-explorer{border:1px solid ButtonText;background:Canvas;color:CanvasText}}
-@media(max-width:390px){body[data-connection-mode=database] .topbar .workspace-switch:disabled{display:none}}
+@media(max-width:740px){body[data-connection-mode=database] .topbar .workspace-switch:disabled{display:none}}
