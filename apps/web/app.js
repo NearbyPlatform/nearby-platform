@@ -1460,7 +1460,7 @@ document.addEventListener('click',e=>{
       case 'network-vehicle-toggle':runStoreTask(b,()=>performNetwork('vehicle_availability',null,{vehicleId:d.id,available:d.stage==='true'},'Vehicle availability saved.'));break;
       case 'network-allocate':runStoreTask(b,()=>performNetwork('allocate',d.id,{},'Eligible vehicle reserved. Owner can confirm readiness.'));break;
       case 'network-release':runStoreTask(b,()=>performNetwork('hub_release',d.id,{},'Hub release recorded.'));break;
-      case 'network-settle':runStoreTask(b,()=>performNetwork('settle',d.id,{},'Settlement approval recorded; provider payout status is verified separately. No payout is implied.'));break;
+      case 'network-settle':runStoreTask(b,()=>performNetwork('settle',d.id,{},networkRecord(d.id)?.network?.financial?.payment?'Settlement approval recorded; provider payout status is verified separately. No payout is implied.':'Simulated settlement recorded. No real funds moved.'));break;
       case 'network-read-all':runStoreTask(b,()=>performNetwork('read_notifications',null,{ids:networkNotices().filter(x=>!x.read).map(x=>x.id)},'Updates marked read.'));break;
       case 'network-pin':networkModal('pin',d.id);break;
       case 'network-qr':networkModal('qr',d.id);break;
