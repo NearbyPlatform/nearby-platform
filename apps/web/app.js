@@ -319,7 +319,7 @@ function commandResults(){
 }
 function openCommand(){
  if(!databaseMode||entryStage||dialog.open||mutationPending)return;
- planDialog(`<header class="plan-heading"><h2 id="dialog-title">Find a tool</h2><p id="dialog-description">Search your ${esc(roleName())} workspace.</p></header><label class="command-input">${icon('search')}<input id="command-query" placeholder="Search pages and tools" type="search" autocomplete="off" aria-label="Search workspace tools"></label><small id="command-count" role="status" class="command-count"></small><div id="command-results" class="command-results"></div>`);
+ planDialog(`<header class="plan-heading"><h2 id="dialog-title">Find a tool</h2><p id="dialog-description">Search your ${esc(roleName())} workspace.</p></header><label class="command-input">${icon('search')}<input id="command-query" placeholder="Search pages and tools" type="text" inputmode="search" role="searchbox" autocomplete="off" aria-label="Search workspace tools"></label><small id="command-count" role="status" class="command-count"></small><div id="command-results" class="command-results"></div>`);
  commandResults();$('#command-query').focus();
 }
 function chooseCommand(key){
@@ -330,6 +330,7 @@ function chooseCommand(key){
 }
 document.addEventListener('keydown',e=>{
  if(databaseMode&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!entryStage&&!dialog.open&&!mutationPending){e.preventDefault();openCommand();}
+ if(e.target.id==='command-query'&&e.key==='Escape'&&dialog.open&&!mutationPending){e.preventDefault();dialog.close();return;}
  if(e.target.id==='command-query'&&e.key==='Enter'){const first=$('#command-results .command-result');if(first){e.preventDefault();chooseCommand(first.dataset.commandKey);}}
 });
 function navigate(next,reset=false,preserveFilters=false){
