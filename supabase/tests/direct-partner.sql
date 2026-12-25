@@ -25,7 +25,7 @@ revoke all on function public.nearby_ci_confirm(text,bigint) from public;
 grant execute on function public.nearby_ci_confirm(text,bigint) to authenticated;
 set local role authenticated;
 do $$
-declare a text:='30000000-0000-4000-8000-'; q jsonb; booking uuid; policy jsonb; before_amount bigint; provider uuid; direct_id uuid; batch jsonb; choices jsonb; input jsonb; ret jsonb; old_quote jsonb; item jsonb; result jsonb; v uuid; origin_v uuid; dest_v uuid; pin text; ref text; r jsonb;
+declare a text:='30000000-0000-4000-8000-'; q jsonb; booking uuid; policy jsonb; before_amount bigint; revision bigint; provider uuid; direct_id uuid; batch jsonb; choices jsonb; input jsonb; ret jsonb; old_quote jsonb; item jsonb; result jsonb; v uuid; origin_v uuid; dest_v uuid; pin text; ref text; r jsonb;
  details jsonb:='{"weightKg":2,"description":"Synthetic sealed carton","handling":"standard","instructions":""}';
  roster jsonb:='[]'; n int; role_name text; area text;
 begin
@@ -45,9 +45,9 @@ begin
  perform public.nearby_pilot_marketplace_action('administrator','rate',jsonb_build_object('providerId',provider,'expectedRevision',1,'originArea','abj-wuse','destinationArea','lag-ikeja','maxKg',10,'etaHours',24,'enabled',true,'directOriginArea','abj-jabi','components','{"pickup":50000,"originHub":20000,"linehaul":400000,"destinationHub":20000,"lastMile":50000,"platform":10000}'::jsonb));
  policy:='{"dispatchBase":50000,"dispatchKm":20000,"dispatchKg":1000,"hubHandling":50000,"storageNight":25000,"linehaulBase":100000,"linehaulKm":1000,"linehaulKg":1000,"platformFee":100000,"originNights":1,"destinationNights":1,"riderBps":6000,"ownerBps":2500,"carrierBps":1500,"hubs":{"FCT":"abj-jabi","Lagos State":"lag-ikeja"}}';
  if public.nearby_pilot_journey_settings('administrator')->>'revision'<>'0' then raise exception 'Unexpected active policy';end if;
- perform public.nearby_pilot_journey_publish('administrator',0,policy);
- begin perform public.nearby_pilot_journey_publish('administrator',0,policy);raise exception 'Stale policy accepted';exception when sqlstate 'PT409' then null;end;
- begin perform public.nearby_pilot_journey_publish('administrator',1,policy||'{"ownerBps":100}'::jsonb);raise exception 'Invalid allocation accepted';exception when sqlstate 'PT400' then null;end;
+ revision:=(public.nearby_pilot_journey_publish('administrator',0,policy)->>'revision')::bigint;
+ begin revision:=(public.nearby_pilot_journey_publish('administrator',0,policy)->>'revision')::bigint;raise exception 'Stale policy accepted';exception when sqlstate 'PT409' then null;end;
+ begin perform public.nearby_pilot_journey_publish('administrator',revision,policy||'{"ownerBps":100}'::jsonb);raise exception 'Invalid allocation accepted';exception when sqlstate 'PT400' then null;end;
 
  for n in 10..14 by 3 loop
   area:=case when n=10 then 'abj-wuse' else 'lag-ikeja' end;
@@ -75,7 +75,7 @@ begin
  if (select sum(value::bigint) from jsonb_each_text(item->'components'))<>before_amount then raise exception 'Quote not balanced';end if;
  begin perform public.nearby_pilot_journey_settings('customer');raise exception 'Customer read policy';exception when sqlstate 'PT403' then null;end;
  perform set_config('request.jwt.claim.sub',a||'000000000008',true);
- perform public.nearby_pilot_journey_publish('administrator',1,policy||'{"platformFee":150000}'::jsonb);
+ perform public.nearby_pilot_journey_publish('administrator',revision,policy||'{"platformFee":150000}'::jsonb);
  perform set_config('request.jwt.claim.sub',a||'000000000001',true);
  result:=public.nearby_pilot_book('customer',(q->>'id')::uuid,provider,'destination-ready');
  booking:=(result->>'id')::uuid;ref:=result->>'tracking';
@@ -161,4 +161,25 @@ begin
  if r->'network'->>'hubReceivedAt' is not null or r->'network'->>'hubReleasedAt' is not null then raise exception 'Fake origin hub custody';end if;
 end $$;
 reset role;
+-- Simulate an actual overnight in this disposable fixture, then verify queue
+-- generation, unique provider reference, and service-only claiming.
+update nearby_private.interstate_transfers t set received_at=t.released_at-interval '1 day',arrived_at=t.released_at-interval '1 day' where booking_id in (select booking_id from nearby_private.payment_intents);
+insert into nearby_private.payment_recipients(actor_id,role,mode,recipient_code,active)
+ select distinct actor_id,role,'test','RCP_fixture_'||replace(actor_id::text,'-',''),true from nearby_private.journey_entitlements where role<>'platform' and booking_id in (select booking_id from nearby_private.payment_intents);
+do $$
+declare b uuid; p jsonb; ref text; n bigint;
+begin
+ select booking_id into strict b from nearby_private.payment_intents;
+ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',true);
+ perform public.nearby_pilot_network_action('administrator','settle',b,'{}');
+ select count(*) into n from nearby_private.payment_payouts where booking_id=b;
+ if n<5 then raise exception 'Payout queue incomplete';end if;
+ perform public.nearby_pilot_network_action('administrator','settle',b,'{}');
+ if (select count(*) from nearby_private.payment_payouts where booking_id=b)<>n then raise exception 'Duplicate payout queue';end if;
+ if has_function_privilege('authenticated','public.nearby_payment_claim(text)','EXECUTE') then raise exception 'Customer can claim payouts';end if;
+ p:=public.nearby_payment_claim('test');ref:=p->>'reference';
+ if p->>'initialize'<>'true' or ref is null then raise exception 'No payout claim';end if;
+ if public.nearby_payment_transfer_result(ref,'9182',(p->>'amountMinor')::bigint,p->>'recipient','test','success')->>'state'<>'success' then raise exception 'Verify transfer failed';end if;
+ if public.nearby_payment_transfer_result(ref,'9182',(p->>'amountMinor')::bigint,p->>'recipient','test','success')->>'state'<>'success' then raise exception 'Idempotent transfer failed';end if;
+end $$;
 rollback;

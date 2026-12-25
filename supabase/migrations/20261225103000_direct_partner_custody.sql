@@ -127,7 +127,7 @@ begin
  return p_offer||jsonb_build_object('components',comp,'amount',jsonb_build_object('minor',total,'currency','NGN'),
  'breakdown',jsonb_build_object('base',first_cost+origin_hub+dest_hub+last_cost,'route',haul_cost,'parcel',os+ds+fee),
  'journey',jsonb_build_object('revision',p_version.revision,'mode',p_mode,'pickupKm',first_km,'linehaulKm',haul_km,'lastMileKm',last_km,
- 'originHubArea',h.point_id,'destinationHubArea',d.point_id,'originNights',onights,'destinationNights',dnights,'nightMinor',night,
+ 'originHubArea',case when p_mode='direct_partner' then null else h.point_id end,'partnerTerminalArea',case when p_mode='direct_partner' then h.point_id else null end,'destinationHubArea',d.point_id,'originNights',onights,'destinationNights',dnights,'nightMinor',night,
  'distanceSource',case when p_stops is null then 'area_centres' else 'declared_pins' end,'approximateDistance',true,
  'riderBps',(p->>'riderBps')::int,'ownerBps',(p->>'ownerBps')::int,'carrierBps',(p->>'carrierBps')::int,
  'storagePolicy','fixed_quote_actual_dwell_reconciled','pilotOnly',true));
@@ -282,6 +282,16 @@ begin
  raise sqlstate 'PT409' using message='network_gate';end if;
  return new;
 end $$;
+create or replace function nearby_private.network_guard_task()
+returns trigger language plpgsql set search_path='' as $$
+declare n nearby_private.network_jobs%rowtype;
+begin
+ if old.step=new.step then return new;end if;
+ select * into n from nearby_private.network_jobs where booking_id=old.booking_id;
+ if not found then return new;end if;
+ if (old.role='owner' and n.vehicle_id is null) or (old.role='transport_partner' and old.step=1 and n.hub_released_at is null and not exists(select 1 from nearby_private.partner_trips p where p.booking_id=old.booking_id and p.direct_received_at is not null)) then
+ raise sqlstate 'PT409' using message='network_gate';end if;return new;
+end $$;
 create or replace function nearby_private.network_action_base(p_role text,p_action text,p_booking_id uuid,p_data jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare actor uuid:=nearby_private.require_pilot_role(p_role); n nearby_private.network_jobs%rowtype; b public.bookings%rowtype;
@@ -365,6 +375,7 @@ begin
    if p_role<>'rider' or nearby_private.booking_mode(b.id)<>'direct_partner' then raise sqlstate 'PT403' using message='forbidden';end if;
    if jsonb_typeof(p_data->'tracking') is distinct from 'string' or upper(btrim(p_data->>'tracking'))<>b.tracking_reference then raise sqlstate 'PT400' using message='invalid_scan';end if;
    if b.status<>'picked_up' or not exists(select 1 from nearby_private.partner_trips p where p.booking_id=b.id and p.accepted_at is not null) then raise sqlstate 'PT409' using message='network_gate';end if;
+   if exists(select 1 from nearby_private.partner_trips p where p.booking_id=b.id and p.rider_handoff_at is not null) then return jsonb_build_object('ok',true);end if;
    update nearby_private.partner_trips set rider_handoff_at=coalesce(rider_handoff_at,clock_timestamp()) where booking_id=b.id;
    perform nearby_private.network_event(b.id,'partner_handoff',p_role);perform nearby_private.sync_booking(b.id);
    return jsonb_build_object('ok',true);

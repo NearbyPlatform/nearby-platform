@@ -31,7 +31,7 @@ create function public.nearby_pilot_payment_prepare(p_role text,p_booking_id uui
 declare actor uuid:=nearby_private.require_pilot_role(p_role); i nearby_private.payment_intents%rowtype; mail text;
 begin
  if p_role not in ('customer','merchant') then raise sqlstate 'PT403' using message='forbidden';end if;
- select p.* into i from nearby_private.payment_intents p join public.bookings b on b.id=p.booking_id where b.id=p_booking_id and b.customer_id=actor and b.status not in ('cancelled','exception');
+ select p.* into i from nearby_private.payment_intents p join public.bookings b on b.id=p.booking_id where b.id=p_booking_id and b.customer_id=actor and nearby_private.network_visible(b.id,p_role,actor) and b.status not in ('cancelled','exception');
  if not found then raise sqlstate 'PT404' using message='not_found';end if;
  select email into mail from auth.users where id=actor;
  if mail is null or not exists(select 1 from nearby_private.payment_config where mode=i.mode) then raise sqlstate 'PT503' using message='payment_unavailable';end if;
