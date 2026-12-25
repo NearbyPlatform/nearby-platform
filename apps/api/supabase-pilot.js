@@ -6,6 +6,9 @@ const fail=(status,code,message)=>{throw new DomainError(status,code,message);};
 const jwtPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const errors={
+  invalid_freight:[400,'Enter a valid freight route, dimensions and tariff.'],
+  freight_unavailable:[409,'This freight estimate or service is no longer eligible. Refresh the freight desk.'],
+  freight_limit:[429,'Too many freight estimates requested. Try again later.'],
   payment_required:[409,'Verified payment is required before parcel collection.'],
   payment_unavailable:[503,'No approved payable journey is available.'],
   payment_settlement_hold:[409,'Settlement held: verify collection, storage, provider fees and disputes.'],
@@ -190,13 +193,13 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       if(typeof bookingId!=='string'||!uuidPattern.test(bookingId))fail(400,'invalid_journey',errors.invalid_journey[1]);
       json(res,200,await invoke('journey_review',{p_booking_id:bookingId}));return true;
     }
-    if(method==='GET'&&['/marketplace','/merchant-batches','/returns'].includes(route)){
-      const grants={'/marketplace':['administrator','transport_partner'],'/merchant-batches':['merchant'],'/returns':['administrator','customer','merchant']};
+    if(method==='GET'&&['/freight','/marketplace','/merchant-batches','/returns'].includes(route)){
+      const grants={'/freight':['customer','merchant','administrator','transport_partner'],'/marketplace':['administrator','transport_partner'],'/merchant-batches':['merchant'],'/returns':['administrator','customer','merchant']};
       if(!grants[route].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
       json(res,200,await invoke(route.slice(1).replaceAll('-','_')));return true;
     }
-    if(method==='POST'&&['/marketplace-action','/merchant-batch-action','/return-action'].includes(route)){
-      const grants={'/marketplace-action':{apply:['transport_partner'],review:['administrator'],rate:['administrator'],hybrid:['administrator']},'/merchant-batch-action':{create:['merchant'],refresh:['merchant'],book:['merchant']},'/return-action':{request:['customer','merchant'],review:['administrator'],quote:['customer','merchant']}};
+    if(method==='POST'&&['/freight-action','/marketplace-action','/merchant-batch-action','/return-action'].includes(route)){
+      const grants={'/freight-action':{publish:['administrator'],pause:['administrator'],quote:['customer','merchant'],request:['customer','merchant'],cancel:['customer','merchant'],review:['transport_partner'],decline:['transport_partner']},'/marketplace-action':{apply:['transport_partner'],review:['administrator'],rate:['administrator'],hybrid:['administrator']},'/merchant-batch-action':{create:['merchant'],refresh:['merchant'],book:['merchant']},'/return-action':{request:['customer','merchant'],review:['administrator'],quote:['customer','merchant']}};
       const {action,data}=await readJson(req),p=grants[route];
       if(typeof action!=='string'||!Object.hasOwn(p,action)||!data||typeof data!=='object'||Array.isArray(data))fail(400,'invalid_network',errors.invalid_network[1]);
       if(!p[action].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);

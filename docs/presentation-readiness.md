@@ -1,0 +1,23 @@
+# Nearby demonstration and release acceptance
+
+Use the existing protected Vercel pilot URL. Sign in with the assigned tester account for each role; never share passwords in slides or recordings. Present the central customer experience first, then independently open the eight portals. Use only synthetic parcels; no real money or physical collection occurs.
+
+## Demonstration sequence
+
+1. Public home: local road, air and international options; workspace selection and role-specific URLs.
+2. Customer: enter a route, parcel dimensions/weight, compare itemized road pricing and create a pilot booking.
+3. Courier: accept and allocate; vehicle owner: register/check fleet and confirm readiness; rider: collect.
+4. Hub: scan intake/release; transport partner: accept a reference, receive directly if eligible, depart and report arrival. Destination hub and final rider: confirm custody and PIN delivery.
+5. Merchant: batch orders and fulfilment.
+6. Administrator: tariff versions, dispatch roster, partner approval, storage reconciliation, settlement controls.
+7. Air/international freight: approve a **synthetic** partner and corridor tariff in a dedicated disposable test environment. Compare air, cross-border road or sea estimates for the same city pair using chargeable weight, request partner review and see partner feedback. No carrier reservation, customs clearance, insurance quote, live freight booking or funds transfer.
+8. Show Realtime and role isolation using separate authenticated sessions; verify that each account sees only assigned records.
+
+## Acceptance
+
+- Existing Foundation CI: browser widths 320px, 390px and desktop; independent routes, touch targets, keyboard focus, role-specific dashboards, overflow, auth, state and error handling.
+- Expanded browser checks: freight desk entry, clear pilot disclosures, role-specific presentation, no overflow.
+- PostgreSQL: private freight tables; role isolation; approved corridor only; volumetric weight; immutable estimates; itemized total; quote ownership, expiry and pause gates; review and cancellation.
+- Actual local Supabase: eight portal accounts, custody lifecycle, Realtime, ledger.
+- Commercial gates: provider agreements, licences, insurance, real tariffs, payment credentials, reconciliation/refunds, independent field testing, customs and overseas last-mile coverage.
+- Do not label the pilot as fully operational. International rates are NGN estimates only; taxes, duties, insurance and exchange differences are excluded pending confirmed quotes.
