@@ -45,6 +45,8 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     journeyReview:bookingId=>request('/journey-review',{method:'POST',data:{bookingId}}),
     tariffSettings:()=>request('/tariff-settings'),
     launchReadiness:()=>request('/launch-readiness'),
+    freight:()=>request('/freight'),
+    freightAction:(action,data)=>request('/freight-action',{method:'POST',data:{action,data}}),
     marketplace:()=>request('/marketplace'),
     marketplaceAction:(action,data)=>request('/marketplace-action',{method:'POST',data:{action,data}}),
     paymentStart:bookingId=>request('/payment-start',{method:'POST',data:{bookingId}}),

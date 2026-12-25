@@ -11,24 +11,24 @@ jobs:
     name: PostgreSQL migrations and RPC isolation
     runs-on: ubuntu-24.04
     timeout-minutes: 6
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: nearby-ci-ephemeral
-          POSTGRES_DB: nearby_test
-        options: >-
-          --health-cmd "pg_isready -U postgres -d nearby_test"
-          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
       - name: Execute additive SQL migrations and isolation tests
-        env:
-          DB_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
+          # Private ephemeral container with a per-run secret and no network.
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          DB_CONTAINER="$(docker run -d --network none -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=nearby_test postgres:16)"
+          unset password
+          trap 'docker rm -f "$DB_CONTAINER" >/dev/null' EXIT
+          for attempt in $(seq 1 40); do
+            if docker exec "$DB_CONTAINER" pg_isready -U postgres -d nearby_test >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec "$DB_CONTAINER" pg_isready -U postgres -d nearby_test
           run_sql() { echo "Executing $1"; docker exec -i "$DB_CONTAINER" psql -X -U postgres -d nearby_test -v ON_ERROR_STOP=1 < "$1"; }
           run_sql supabase/tests/ci/auth-shim.sql
           for migration in supabase/migrations/*.sql; do run_sql "$migration"; done
@@ -41,3 +41,4 @@ jobs:
           run_sql supabase/tests/marketplace-merchants.sql
           run_sql supabase/tests/journey-pricing.sql
           run_sql supabase/tests/direct-partner.sql
+          run_sql supabase/tests/freight.sql

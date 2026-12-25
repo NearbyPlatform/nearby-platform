@@ -579,6 +579,7 @@ try{
     if(url.endsWith('_access'))return response({role,mode:'database_pilot'});
     if(url.endsWith('_journey_settings'))return response({revision:0,rules:null,pilotOnly:true});
     if(url.endsWith('_journey_earnings'))return response([]);
+    if(url.endsWith('_freight'))return response({pilotOnly:true,payable:false,rates:[],requests:[],partners:[]});
     if(url.endsWith('_marketplace'))return response({pilotOnly:true,partners:[],hybrid:role==='administrator'?{revision:0,directEnabled:false,maxKm:20,maxKg:5}:null});
     if(url.endsWith('_merchant_batches')||url.endsWith('_returns'))return response([]);
     if(url.endsWith('_launch_readiness'))return response({pilotOnly:true,tariffRevision:0,poolEnabled:false,rosterMembers:0,onDutyRiders:0,availableVehicles:1,networkEnabled:true,connectedEnabled:true,syncEnabled:true,readinessEnabled:true,roadBudgetEnabled:false,benchmarkKg:5,regions:[{region:'FCT',areas:5,riders:0,owners:0,hubs:0,eligible:false}]});
@@ -755,6 +756,9 @@ try{
     await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:role+'@example.invalid'});
     await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
     await click('#pilot-login-form button[type=submit]');await visible(fixtureRef);await visible('Test ledger');
+    if(['customer','merchant','administrator','transport_partner'].includes(role)){
+      await click('.freight-launch [data-action=freight]');await visible('Air & international freight');await visible('Planning estimates only.');await assertNoOverflow('Freight desk '+role);await click('.dialog-close');
+    }
     if(role==='customer'){
       enhancedNotices[role].push({id:2,bookingId:fixtureId,tracking:fixtureRef,kind:'vehicle_allocated',role:'carrier',at:'2026-12-23T12:00:00Z',read:false});
       await sleep(13000);await visible('Updates · 2'); // No refresh action.

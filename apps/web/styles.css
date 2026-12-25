@@ -1839,3 +1839,30 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 .batch-labels .network-qr{width:100%;max-width:140px;height:auto;margin:5px auto;display:block}
 @media(max-width:380px){.market-grid{grid-template-columns:1fr}.batch-labels{grid-template-columns:1fr}}
 @media print{body:has(.batch-labels) *{visibility:hidden}body:has(.batch-labels) .batch-labels,body:has(.batch-labels) .batch-labels *{visibility:visible}body:has(.batch-labels) .batch-labels{position:absolute;inset:0;grid-template-columns:repeat(2,minmax(0,1fr));color:#000;background:#fff}body:has(.batch-labels) dialog{overflow:visible;position:static;max-height:none}body:has(.batch-labels) #dialog-content{overflow:visible;max-height:none}}
+
+/* Presentation polish: brand-coherent glass service and role surfaces. */
+.freight-public{margin:24px 0;padding:clamp(16px,3vw,28px);border:1px solid #dce4df;border-radius:28px;background:linear-gradient(135deg,#fff,#eef5ef);box-shadow:0 16px 42px #153e3510}
+.freight-public-title h2{font-size:clamp(1.35rem,3vw,2rem);margin:0;color:#144d47;letter-spacing:-.035em}
+.freight-public-title p{margin:.4rem 0 1rem;color:#536b64}
+.freight-public-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.freight-public-grid a{display:grid;gap:7px;text-decoration:none;color:#16483f;background:#fff;border:1px solid #d8e7df;border-radius:18px;padding:15px;min-width:0;min-height:110px}
+.freight-public-grid a small{font-size:.83rem;line-height:1.35;color:#536b64}
+.freight-public-grid a:focus-visible,.freight-launch button:focus-visible{outline:3px solid #c17528;outline-offset:3px}
+.freight-launch{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:12px 0 18px;padding:17px;border-radius:22px;background:linear-gradient(125deg,#e8f3ea,#f7faf8);border:1px solid #cde0d4;color:#15493e;box-shadow:0 8px 28px #16483f0b}
+.freight-launch>div{flex:1;min-width:170px}.freight-launch h2{font-size:1.1rem;margin:0 0 4px}.freight-launch p{margin:0;color:#456458;font-size:.84rem}
+.freight-launch-symbol{display:grid;place-items:center;width:46px;height:46px;background:#16483f;color:white;border-radius:15px;font-size:1.5rem;flex-shrink:0}
+.freight-notice{background:#edf5f0;border:1px solid #d1e2d7;padding:12px;border-radius:12px;color:#315a4a;font-size:.86rem;line-height:1.5}
+.freight-dimensions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.freight-dimensions input{min-width:0;width:100%}
+.freight-request small{overflow-wrap:anywhere}
+.presentation-role{--role-accent:#144d47;border-radius:23px;padding:clamp(13px,2vw,22px);border:1px solid color-mix(in srgb,var(--role-accent) 22%,white);background:linear-gradient(125deg,color-mix(in srgb,var(--role-accent) 10%,white),#fff);box-shadow:0 8px 24px #1b3d3610}
+.presentation-role[data-workspace-role="merchant"]{--role-accent:#926021}
+.presentation-role[data-workspace-role="rider"]{--role-accent:#345f8b}
+.presentation-role[data-workspace-role="owner"]{--role-accent:#406348}
+.presentation-role[data-workspace-role="outlet"]{--role-accent:#855b33}
+.presentation-role[data-workspace-role="carrier"]{--role-accent:#3d6781}
+.presentation-role[data-workspace-role="transport_partner"]{--role-accent:#5b5481}
+.presentation-role[data-workspace-role="administrator"]{--role-accent:#16483f}
+.presentation-role-icon{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:13px;background:var(--role-accent);color:white;margin:0 0 8px}
+.presentation-role-icon .icon{width:21px;height:21px}
+@media(max-width:520px){.freight-public-grid{grid-template-columns:1fr}.freight-public-grid a{grid-template-columns:44px 1fr;min-height:75px;align-items:center;column-gap:12px}.freight-public-grid a .launch-icon{grid-row:span 2}.freight-public-grid a small{grid-column:2}.freight-launch>button{width:100%}.presentation-role{padding:14px}.presentation-role .workspace-sample{max-width:100%;white-space:normal}}
+@media(prefers-reduced-transparency:reduce){.freight-launch,.freight-public,.presentation-role{background:#fff;box-shadow:none}}
