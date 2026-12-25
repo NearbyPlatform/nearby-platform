@@ -21,3 +21,6 @@ Use the existing protected Vercel pilot URL. Sign in with the assigned tester ac
 - Actual local Supabase: eight portal accounts, custody lifecycle, Realtime, ledger.
 - Commercial gates: provider agreements, licences, insurance, real tariffs, payment credentials, reconciliation/refunds, independent field testing, customs and overseas last-mile coverage.
 - Do not label the pilot as fully operational. International rates are NGN estimates only; taxes, duties, insurance and exchange differences are excluded pending confirmed quotes.
+
+### Minimal experience refinement
+The public homepage keeps a single primary booking action, independent workspace links, a finite-motion photographic hero and a compact road/air/international explorer. Freight remains estimate-only. In authenticated development workspaces, a role-scoped "Find a tool" command sheet (Ctrl/Cmd+K on desktop) opens existing pages and connected desks without exposing additional permissions. Sample and planned tools are collapsed by default, separated from actual assigned pilot records, and remain expandable. The design deliberately defers decorative dashboards and dark mode until accessibility and physical-device acceptance can be verified.

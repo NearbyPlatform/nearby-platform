@@ -639,6 +639,12 @@ try{
   await assertNoOverflow('1440px logistics homepage');await shot('nearby-landing-desktop');
   await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
   await assertNoOverflow('390px logistics homepage');await shot('nearby-landing-mobile');
+  await click('[data-public-mode="air"]');await visible('Domestic air freight');
+  assert.equal(await exec('return document.querySelector("[data-public-mode=air]").getAttribute("aria-pressed")'),'true');
+  await click('[data-public-mode="international"]');await visible('Cross-border freight');
+  assert.equal(await exec('return new URL(document.querySelector(".service-detail-link").href).pathname'),'/portal/customer/sign-in');
+  await click('[data-public-mode="road"]');await visible('Local & interstate');
+  await assertNoOverflow('390px service explorer');
   assert.equal(await exec('return document.querySelector(".logistics-header .logistics-nav-button").textContent.trim().startsWith("Choose workspace")'),true);
   assert.equal(await exec('return new URL(document.querySelector(".logistics-hero .logistics-cta").href).pathname'),'/portal/customer/sign-in');
   assert.equal(await exec('return new URL(document.querySelector(".customer-signup").href).pathname'),'/portal/customer/sign-up');
@@ -689,6 +695,20 @@ try{
     await click('#pilot-login-form button[type=submit]');
     await visible(operationHeadings[idx]);await visible(fixtureRef);
     assert.equal(await exec('return location.pathname'),portalPath(role,'dashboard'));
+    assert.equal(await exec('return document.querySelector(".practice-drawer").open'),false,'Sample tools are collapsed by default');
+    await click('.practice-drawer summary');
+    assert.equal(await exec('return document.querySelector(".practice-drawer").open'),true);
+    await click('.practice-drawer summary');
+    await click('#quick-command');
+    assert.equal(await active('#command-query'),true);
+    await wd('/session/'+session+'/element/'+await element('#command-query')+'/value','POST',{text:'no-such-tool'});
+    await visible('No matching tools');
+    await key('\uE00C');await waitFor(()=>active('#quick-command'),'Command sheet restores focus');
+    await click('#quick-command');
+    await wd('/session/'+session+'/element/'+await element('#command-query')+'/value','POST',{text:'Account'});
+    await click('[data-command-key="view:account"]');await visible('Your development account');
+    await click('#mobile-nav [data-view="home"]');await visible(operationHeadings[idx]);
+
     assert.equal(await exec('return document.querySelector(".ops-heading h2").textContent'),operationHeadings[idx]);
     assert.equal(await exec('return document.querySelector(".department-ops").dataset.departmentLayout'),departmentLayouts[idx]);
     assert.equal(await exec('return document.querySelectorAll(".dept-metric").length'),['rider','customer'].includes(role)?4:3);

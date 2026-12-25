@@ -112,14 +112,25 @@ const landingBrand=()=>'<a class="brand landing-brand" href="'+esc(homeUrl())+'"
 let accessRequested=false;
 function landingFooter(){return '<footer class="landing-footer"><span>Nearby · Made for Nigeria</span><span>'+icon('shield')+' Invitation-only access · No real deliveries or payments yet</span></footer>'}
 function publicHeader(current='home'){
- return `<header class="logistics-header">${landingBrand()}<nav aria-label="Main navigation"><a href="${esc(homeUrl())}" ${current==='home'?'aria-current="page"':''}>Home</a><a href="${esc(networkUrl())}" ${current==='network'?'aria-current="page"':''}>Our network</a><a class="logistics-nav-button" href="${esc(entryUrl())}" ${current==='workspaces'?'aria-current="page"':''}><span>Choose workspace</span> ${icon('chevron')}</a></nav></header>`;
+ return `<header class="logistics-header">${landingBrand()}<nav aria-label="Main navigation"><a href="${esc(homeUrl())}" ${current==='home'?'aria-current="page"':''}>Home</a><a href="${esc(networkUrl())}" ${current==='network'?'aria-current="page"':''}>Our network</a><a class="public-sign-in" href="${esc(entryUrl('customer'))}">Sign in</a><a class="logistics-nav-button" href="${esc(entryUrl())}" ${current==='workspaces'?'aria-current="page"':''}><span>Choose workspace</span> ${icon('chevron')}</a></nav></header>`;
 }
 function publicFooter(){return `<footer class="logistics-footer"><div>${landingBrand()}<small>Moving people, parcels and businesses across Nigeria.</small></div><nav aria-label="Footer navigation"><a href="${esc(networkUrl())}">How it works</a><a href="${esc(entryUrl())}">All workspaces</a></nav><span>${icon('shield')} Invitation-only development · No real deliveries or payments</span></footer>`;}
 function landingHome(){
- return `<div class="logistics-site customer-home">${publicHeader()}<div class="logistics-content"><section class="logistics-hero" aria-labelledby="logistics-hero-title"><div class="logistics-hero-photo" role="img" aria-label="Illustrative active Nigerian logistics hub with couriers, delivery vans and parcel loading"></div><div class="logistics-hero-shade"></div><div class="logistics-hero-content"><span class="logistics-eyebrow"><i></i> BUILT FOR THE WAY NIGERIA MOVES</span><h1 id="logistics-hero-title"><span>From here.</span><span>To <em>anywhere.</em></span></h1><p>Send across town or across states. Explore air and international freight estimates as they become available, all from one connected network.</p><div class="logistics-actions"><a class="logistics-cta" href="${esc(entryUrl('customer'))}">Send a parcel ${icon('arrow')}</a><a class="customer-signup" href="${esc(entryUrl('customer',true))}">New to Nearby? Create an account ${icon('chevron')}</a></div></div><div class="logistics-journey" aria-label="Illustrative delivery stages"><div class="journey-top"><span>${icon('track')} THE DELIVERY JOURNEY</span><small>Illustration</small></div><ol class="journey-motion"><li><span>${icon('package')}</span><strong>Pickup</strong></li><li><span>${icon('warehouse')}</span><strong>Hub</strong></li><li><span>${icon('truck')}</span><strong>Linehaul</strong></li><li><span>${icon('check')}</span><strong>Delivery</strong></li></ol><a href="${esc(networkUrl())}">Explore the network ${icon('arrow')}</a></div></section>
+ return `<div class="logistics-site customer-home">${publicHeader()}<div class="logistics-content"><section class="logistics-hero" aria-labelledby="logistics-hero-title"><div class="logistics-hero-photo" role="img" aria-label="Illustrative active Nigerian logistics hub with couriers, delivery vans and parcel loading"></div><div class="logistics-hero-shade"></div><div class="logistics-hero-content"><h1 id="logistics-hero-title"><span>From here.</span><span>To <em>anywhere.</em></span></h1><p>Send across town, across states or across borders. One connected logistics network.</p><div class="logistics-actions"><a class="logistics-cta" href="${esc(entryUrl('customer'))}">Send a parcel ${icon('arrow')}</a><a class="customer-signup" href="${esc(entryUrl('customer',true))}">New to Nearby? Create an account ${icon('chevron')}</a></div></div><div class="logistics-journey" aria-label="Illustrative delivery stages"><div class="journey-top"><span>${icon('track')} THE DELIVERY JOURNEY</span><small>Illustration</small></div><ol class="journey-motion"><li><span>${icon('package')}</span><strong>Pickup</strong></li><li><span>${icon('warehouse')}</span><strong>Hub</strong></li><li><span>${icon('truck')}</span><strong>Linehaul</strong></li><li><span>${icon('check')}</span><strong>Delivery</strong></li></ol><a href="${esc(networkUrl())}">Explore the network ${icon('arrow')}</a></div></section>
  <section class="logistics-launch" aria-label="Start your journey"><a href="${esc(entryUrl('customer'))}"><span class="launch-icon">${icon('package')}</span><div><strong>Send &amp; track</strong><small>Personal deliveries and parcel visibility</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('merchant'))}"><span class="launch-icon amber">${icon('business')}</span><div><strong>Move your business</strong><small>Order fulfilment and shipping operations</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('rider'))}"><span class="launch-icon blue">${icon('bike')}</span><div><strong>Deliver with Nearby</strong><small>Dispatch assignments and secure handoffs</small></div>${icon('arrow')}</a></section>
- <section class="freight-public" aria-label="Delivery services"><div class="freight-public-title"><h2>Choose how it moves.</h2><p>One network, multiple ways to send.</p></div><div class="freight-public-grid"><a href="${esc(entryUrl('customer'))}"><span class="launch-icon">${icon('truck')}</span><strong>Road delivery</strong><small>Local and interstate pilot</small></a><a href="${esc(entryUrl('customer'))}"><span class="launch-icon">✈</span><strong>Air express</strong><small>Partner-approved estimates</small></a><a href="${esc(entryUrl('customer'))}"><span class="launch-icon">${icon('track')}</span><strong>International freight</strong><small>Request a freight estimate</small></a></div></section>
+ ${publicServices()}
  <section class="logistics-bottom"><div><h2>One journey. Every department.</h2><p>From booking and dispatch to hub custody and delivery confirmation, each team has its own workspace.</p></div><a class="logistics-text-link" href="${esc(entryUrl())}">Explore all eight workspaces ${icon('arrow')}</a></section></div>${publicFooter()}</div>`;
+}
+const publicModes=[
+ ['road','Road','truck','Local & interstate','Pickup, road transport and delivery. Hub or direct partner handover depends on the journey.','Send by road'],
+ ['air','Air','✈','Domestic air freight','Request an estimate based on dimensions, weight and approved partner corridors.','Explore air estimates'],
+ ['international','International','track','Cross-border freight','Explore international air, road and sea estimates. Partner review is required before confirmation.','Explore freight estimates']
+];
+function publicServices(){
+ return `<section class="freight-public service-explorer" aria-labelledby="service-explorer-title"><div class="freight-public-title"><h2 id="service-explorer-title">How are we moving it?</h2></div><div class="service-selector" role="group" aria-label="Delivery mode">${publicModes.map(([id,label,glyph],i)=>`<button data-public-mode="${id}" aria-pressed="${i===0}">${glyph==='✈'?'<span aria-hidden="true">✈</span>':icon(glyph)}${label}</button>`).join('')}</div><div id="service-explorer-detail" aria-live="polite">${serviceDetail(publicModes[0])}</div></section>`;
+}
+function serviceDetail([id,label,glyph,title,description,action]){
+ return `<div class="service-detail"><div><h3>${esc(title)}</h3><p>${esc(description)}</p><small>${id==='road'?'Invitation-only test bookings':'Estimates only · no carrier reservation yet'}</small></div><a class="service-detail-link" href="${esc(entryUrl('customer'))}">${esc(action)} ${icon('arrow')}</a></div>`;
 }
 function landingPortals(){
  return `<div class="logistics-site directory-site">${publicHeader('workspaces')}<div class="logistics-content directory-content"><a class="logistics-back" href="${esc(homeUrl())}">${icon('back')} Nearby home</a><section class="directory-heading"><div><h1>Choose your workspace.</h1><p>One connected logistics network. Select your role to sign in or request an invitation.</p></div><div class="directory-emblem" aria-hidden="true">${icon('grid')}</div></section><div class="directory-grid">${portalChoices.map(([id,title,desc,glyph])=>`<a class="directory-card role-${id}" href="${esc(entryUrl(id))}" data-pilot-portal="${id}"><span class="landing-role-icon">${icon(glyph)}</span><span><strong>${esc(title)}</strong><small>${esc(desc)}</small></span><span class="directory-arrow">${icon('arrow')}</span></a>`).join('')}</div><div class="directory-access">${icon('shield')} <div><strong>Your account controls your access.</strong><p>Selecting a role opens its sign-in page. It never grants permissions automatically.</p></div></div></div>${publicFooter()}</div>`;
@@ -201,10 +212,11 @@ function renderSyncedWorkspace(){
   const old=document.activeElement, selectors=['data-action','data-view','data-id','data-stage','data-network'];
   const attrs=old&&workspace.contains(old)?selectors.filter(a=>old.hasAttribute(a)).map(a=>'['+a+'="'+CSS.escape(old.getAttribute(a))+'"]'):[];
   const open=[...workspace.querySelectorAll('.ops-card details[open]')].map(el=>({id:el.closest('[data-operation-id]')?.dataset.operationId,selector:el.closest('.dispatch-assessment')?'.dispatch-assessment details':'.ops-details'})).filter(x=>x.id);
-  const connectionOpen=!!$('.dept-connection[open]');
+  const connectionOpen=!!$('.dept-connection[open]'),practiceOpen=!!$('.practice-drawer[open]');
   const y=window.scrollY;
   render();for(const item of open){const details=$('[data-operation-id="'+CSS.escape(item.id)+'"] '+item.selector);if(details)details.open=true;}
   if(connectionOpen&&$('.dept-connection'))$('.dept-connection').open=true;
+  if(practiceOpen&&$('.practice-drawer'))$('.practice-drawer').open=true;
   const next=attrs.length?workspace.querySelector(attrs.join('')):null;
   if(next&&!next.disabled)next.focus({preventScroll:true});
   window.scrollTo({top:y,behavior:'instant'});syncDeferred=false;
@@ -274,6 +286,7 @@ async function handleEntry(action){
 }
 
 function renderNav(){
+  if(databaseMode&&!$('#quick-command'))$('.header-right').insertAdjacentHTML('afterbegin',`<button id="quick-command" class="quick-command" data-action="command-open" aria-label="Find a workspace tool" aria-haspopup="dialog">${icon('search')}<span>Find a tool</span><kbd aria-hidden="true">Ctrl K</kbd></button>`);
   const nav=activeNav();let active=view==='role-detail'?roleReturnView:view;
   if(['capability','capability-detail','network'].includes(active))active='home';
   if(store.role==='merchant'&&active==='role-history')active='role-queue';
@@ -290,6 +303,36 @@ function renderNav(){
   $('#sidebar-role').textContent=roleName();
   $('#breadcrumb').textContent=['capability','capability-detail'].includes(view)?(currentArea()?.title||'Workspace'):nav.find(n=>n[0]===view)?.[1]||'Overview';
 }
+function commandItems(){
+ const items=activeNav().map(([id,label,glyph])=>({key:'view:'+id,label,detail:'Workspace page',glyph,view:id}));
+ if(databaseMode&&operationsSnapshot&&Object.hasOwn(operationsSnapshot,'networkEnabled')){
+  const title={customer:'Shipment tools',merchant:'Fulfilment tools',rider:'Duty & tracking',owner:'Fleet desk',outlet:'Hub inventory',carrier:'Allocation desk',transport_partner:'Route control',administrator:'Network oversight'}[store.role];
+  for(const [id,label,glyph] of [['work',title,'grid'],['alerts','Shipment updates','clock'],['finance','Test ledger','chart'],...(readinessEnabled()?[['support','Support cases','info']]:[])])items.push({key:'network:'+id,label,detail:'Connected network',glyph,network:id});
+ }
+ return items;
+}
+function commandResults(){
+ const root=$('#command-results'),query=$('#command-query');if(!root||!query)return;
+ const term=query.value.trim().toLowerCase(),items=commandItems().filter(i=>(i.label+' '+i.detail).toLowerCase().includes(term));
+ root.innerHTML=items.map(i=>`<button class="command-result" data-command-key="${esc(i.key)}"><span class="command-glyph">${icon(i.glyph)}</span><span><strong>${esc(i.label)}</strong><small>${esc(i.detail)}</small></span>${icon('chevron')}</button>`).join('')||'<p class="command-empty">No matching tools. Try a different search.</p>';
+ $('#command-count').textContent=items.length+' '+(items.length===1?'tool':'tools');
+}
+function openCommand(){
+ if(!databaseMode||entryStage||dialog.open||mutationPending)return;
+ planDialog(`<header class="plan-heading"><h2 id="dialog-title">Find a tool</h2><p id="dialog-description">Search your ${esc(roleName())} workspace.</p></header><label class="command-input">${icon('search')}<input id="command-query" placeholder="Search pages and tools" type="text" inputmode="search" role="searchbox" autocomplete="off" aria-label="Search workspace tools"></label><small id="command-count" role="status" class="command-count"></small><div id="command-results" class="command-results"></div>`);
+ commandResults();$('#command-query').focus();
+}
+function chooseCommand(key){
+ const item=commandItems().find(i=>i.key===key);if(!item)return;
+ dialogOpener=null;dialog.close();
+ if(item.view){navigate(item.view);return;}
+ if(item.network){networkTab=item.network;view='network';render();focusPage();}
+}
+document.addEventListener('keydown',e=>{
+ if(databaseMode&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!entryStage&&!dialog.open&&!mutationPending){e.preventDefault();openCommand();}
+ if(e.target.id==='command-query'&&e.key==='Escape'&&dialog.open&&!mutationPending){e.preventDefault();dialog.close();return;}
+ if(e.target.id==='command-query'&&e.key==='Enter'){const first=$('#command-results .command-result');if(first){e.preventDefault();chooseCommand(first.dataset.commandKey);}}
+});
 function navigate(next,reset=false,preserveFilters=false){
   const nav=activeNav();
   if(!nav.some(n=>n[0]===next)&&!(store.role==='merchant'&&['explore','role-history'].includes(next))&&next!=='send')return;
@@ -651,7 +694,7 @@ function home(){
     <section class="sender-launch"><div class="sender-launch-text"><span class="sender-launch-icon">${icon('package')}</span><h2>Send it.<br>Stay close.</h2><p>Within your city or across states.</p><div class="sender-launch-actions">${btn('Send a parcel','data-view="send" data-reset="true"','arrow','light')}${btn('Track shipments','data-view="activity"','track','secondary')}</div></div><div class="sender-launch-photo" role="img" aria-label="Courier carrying a parcel"></div></section>
     ${freightLaunch()}${networkLaunch()}${connectedOperations()}
     <section class="activity-section">${sectionTitle('Your shipments','<button class="text-btn" data-view="activity">See all '+icon('arrow')+'</button>')}${shipmentSnapshot(list)}${latest?shipmentCard(latest):`<div class="empty-card"><span class="service-icon green">${icon('track')}</span><div><h3>No bookings yet</h3><p>Create a test shipment to follow its journey.</p></div></div>`}</section>
-    ${workspaceAreas()}`;
+    ${practiceDrawer(workspaceAreas())}`;
   return `<section class="page-heading home-heading"><div><h1>Good to see you${demoProfile&&!pilotMode?', Ada': ''}.</h1><p>What are we moving today?</p></div><div class="city-chip">${icon('pin')}<span>Sample cities · Nigeria</span></div></section>
     <div class="home-grid">
       <section class="hero"><div class="hero-copy"><h2>Send it. <br>Stay close.</h2><p>Local or interstate, from pickup to delivery.</p></div><div class="hero-photo" role="img" aria-label="Illustrative courier with a parcel"></div><div class="hero-noise" aria-hidden="true"></div></section>
@@ -1073,7 +1116,7 @@ function partnerHome(){
   return `<section class="page-heading role-heading presentation-role" data-workspace-role="${esc(store.role)}"><div><span class="presentation-role-icon">${icon(p.icon)}</span><h1>${esc(p.title)}</h1><p>${esc(databaseMode?departmentSpec(store.role).mission:p.subtitle)}</p></div><span class="workspace-sample">${icon('info')} ${databaseMode?'Development workspace':'Sample workspace'}</span></section>
     ${freightLaunch()}${networkLaunch()}${connectedOperations()}
     ${pilotHandoffs()}
-    ${databaseMode?'<div class="dept-practice-heading"><h2>Practice & planned tools</h2><p>Independent sample records for capabilities not yet connected to live logistics operations.</p></div>':''}
+    ${databaseMode?practiceStart():''}
     ${roleMetrics(p,records)}
     ${workOverview(p,records)}
     <div class="role-columns"><section class="role-panel"><div class="role-panel-heading"><div><h2>${esc(p.queue)} needing attention</h2><p>Sample records · ${open.length} open</p></div><button class="text-btn" data-view="role-queue">View all ${icon('arrow')}</button></div>
@@ -1084,7 +1127,7 @@ function partnerHome(){
     <div class="role-quick-actions">${store.role==='merchant'?roleQuick('package','Send a parcel','Compare sample delivery options','send')+roleQuick('track','Track shipments','View your sample bookings','activity')+roleQuick('clock','Order history','Review completed sample orders','role-history')+roleQuick('grid','Explore Nearby','Browse all services','explore'):roleQuick('clock',p.history,'Review completed sample records','role-history')+roleQuick('grid',store.role==='administrator'?'Module registry':'Explore Nearby','See the service catalogue and readiness','explore')+roleQuick('user',pilotMode?'Tester account':'Switch workspace',pilotMode?'Manage your test sign-in':'Explore another sample role','account')}</div>
     ${workspaceAreas()}
     ${store.role==='administrator'?adminModulesPreview()+(networkEnabled()?'':adminFinancePreview()):''}
-    <p class="role-footnote">${icon('info')} Illustrative records only. No real work, payment, verification or delivery occurs.</p>`;
+    <p class="role-footnote">${icon('info')} Illustrative records only. No real work, payment, verification or delivery occurs.</p>${databaseMode?'</div></details>':''}`;
 }
 function roleQuick(glyph,title,text,destination){
   return `<button class="role-quick" data-view="${destination}" ${destination==='send'?'data-reset="true"':''}><span class="role-metric-icon">${icon(glyph)}</span><span><strong>${esc(title)}</strong><small>${esc(text)}</small></span>${icon('chevron','chevron')}</button>`;
@@ -1170,6 +1213,8 @@ function render(){
   workspace.innerHTML=views[view]();
   maintainLiveSignal();drawRouteDiagrams();schedulePricePreview();
 }
+function practiceStart(){return `<details class="practice-drawer"><summary><span><strong>Practice & planned tools</strong><small>Sample workflows · separate from connected operations</small></span>${icon('chevron')}</summary><div class="practice-body">`;}
+function practiceDrawer(content){return practiceStart()+content+'</div></details>';}
 function workspaceAreas(){
   const areas=dashboardAreas[store.role]||[];
   const heading=store.role==='customer'?'More from Nearby':'Workspace tools & services';
@@ -1319,6 +1364,7 @@ if(window.visualViewport){
 }
 
 document.addEventListener('input',e=>{
+  if(e.target.id==='command-query'){commandResults();return;}
   if(e.target.closest('#route-form')&&e.target.id!=='parcel-image'){saveRoute(e.target.closest('#route-form'));if(!['parcelDescription','parcelInstructions','parcelHandling'].includes(e.target.name))schedulePricePreview();}
   if(e.target.id==='device-review-notes'){deviceReview.notes(e.target.value);refreshDeviceReviewReport();return;}
   if(e.target.id!=='picker-search'||!pickerField)return;
@@ -1433,6 +1479,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(mutationPending){e.preventDefault();return;}
   const d=b.dataset;
+  if(d.publicMode){const mode=publicModes.find(m=>m[0]===d.publicMode);if(mode){for(const item of document.querySelectorAll('[data-public-mode]'))item.setAttribute('aria-pressed',String(item===b));$('#service-explorer-detail').innerHTML=serviceDetail(mode);}return;}
+  if(d.commandKey){chooseCommand(d.commandKey);return;}
   if(d.pilotPortal&&pilotMode){demoRole=d.pilotPortal;showEntry('pilot-login');return;}
   if(d.pickerPoint){choosePickerPoint(d.pickerPoint);return;}
   if(d.entry){if(['guest','exit'].includes(d.entry))runStoreTask(b,()=>handleEntry(d.entry));else handleEntry(d.entry);return;}
@@ -1448,6 +1496,7 @@ document.addEventListener('click',e=>{
   if(!d.action)return;
   safeDo(()=>{
     switch(d.action){
+      case 'command-open':openCommand();break;
 
       case 'journey-settings':runStoreTask(b,async()=>openJourneySettings(await store.journeySettings()));break;
       case 'journey-earnings':runStoreTask(b,async()=>openJourneyEarnings(await store.journeyEarnings()));break;

@@ -1866,3 +1866,77 @@ body[data-connection-mode="database"] .role-metric-icon{background:var(--portal-
 .presentation-role-icon .icon{width:21px;height:21px}
 @media(max-width:520px){.freight-public-grid{grid-template-columns:1fr}.freight-public-grid a{grid-template-columns:44px 1fr;min-height:75px;align-items:center;column-gap:12px}.freight-public-grid a .launch-icon{grid-row:span 2}.freight-public-grid a small{grid-column:2}.freight-launch>button{width:100%}.presentation-role{padding:14px}.presentation-role .workspace-sample{max-width:100%;white-space:normal}}
 @media(prefers-reduced-transparency:reduce){.freight-launch,.freight-public,.presentation-role{background:#fff;box-shadow:none}}
+
+/* Nearby Minimal — focus, hierarchy and restrained glass. */
+.logistics-site{background:#f3f5ef}
+.logistics-header{border-radius:22px;box-shadow:0 4px 24px #183d3010}
+.customer-home .logistics-hero{min-height:clamp(520px,45vw,660px);border-radius:32px}
+.customer-home .logistics-hero-photo{background-position:64% center}
+.customer-home .logistics-hero-shade{background:linear-gradient(90deg,#092e27 0%,#092e27f2 22%,#0c3027a9 43%,#0c302725 68%,transparent 100%),linear-gradient(0deg,#092d2690,transparent 45%)}
+.customer-home .logistics-hero-content{padding:clamp(30px,5.6vw,84px);width:min(66%,800px)}
+.customer-home .logistics-hero h1{font-size:clamp(56px,6.2vw,98px);line-height:.98;letter-spacing:-.068em;margin:0 0 22px}
+.customer-home .logistics-hero-content>p{max-width:405px;font-size:clamp(15px,1.5vw,19px)}
+.customer-home .logistics-journey{background:#f5f8efed;border-radius:22px;box-shadow:0 8px 32px #062d2838;padding:16px}
+.customer-home .logistics-launch{gap:12px}
+.customer-home .logistics-launch>a,.directory-card{border-radius:20px;box-shadow:none;background:#fff;transition:transform .18s ease,border-color .18s ease}
+.customer-home .logistics-launch>a:hover,.directory-card:hover{transform:translateY(-2px);border-color:#80a397}
+.service-explorer{margin:10px 0;padding:clamp(16px,3vw,30px);box-shadow:none;background:#fff}
+.service-explorer .freight-public-title h2{font-size:clamp(1.4rem,2.8vw,2rem);color:#153f35;margin-bottom:18px}
+.service-selector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #dce6dd;border-radius:17px;background:#eff4ed}
+.service-selector button{display:flex;justify-content:center;align-items:center;gap:7px;min-height:48px;padding:8px;border-radius:13px;font-weight:730;color:#3b5b50;font-size:14px}
+.service-selector button[aria-pressed=true]{background:#194f43;color:#fff;box-shadow:0 3px 7px #123a3120}
+.service-selector .icon{width:19px;height:19px}
+.service-detail{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:20px;min-height:126px}
+.service-detail h3{font-size:1.35rem;letter-spacing:-.035em;margin:0 0 5px;color:#153f35}
+.service-detail p{max-width:580px;line-height:1.5;font-size:14px;margin:0 0 10px;color:#466358}
+.service-detail small{display:block;color:#4c695d;font-size:12px}
+.service-detail-link{min-height:46px;display:flex;align-items:center;gap:9px;justify-content:space-between;flex-shrink:0;background:#edf3e9;border-radius:13px;padding:10px 15px;color:#194f43;font-weight:750;font-size:14px}
+.service-detail-link .icon{width:18px;height:18px}
+.service-selector button:focus-visible,.service-detail-link:focus-visible,.quick-command:focus-visible,.command-result:focus-visible,.practice-drawer>summary:focus-visible{outline:3px solid #277e69;outline-offset:3px}
+body[data-connection-mode=database] .presentation-role{background:#fff;box-shadow:none;border:1px solid #dce5dd;border-radius:24px;position:relative}
+body[data-connection-mode=database] .presentation-role-icon{background:color-mix(in srgb,var(--role-accent) 12%,white);color:var(--role-accent);width:44px;height:44px}
+body[data-connection-mode=database] .presentation-role .workspace-sample{background:transparent;box-shadow:none;border-color:#dbe5df}
+body[data-connection-mode=database] .department-ops,body[data-connection-mode=database] .network-launch>button,body[data-connection-mode=database] .freight-launch,body[data-connection-mode=database] .ops-card{box-shadow:none}
+body[data-connection-mode=database] .dept-metric{box-shadow:none;border-radius:16px}
+body[data-connection-mode=database] .sender-launch{box-shadow:none;border-radius:25px}
+body[data-connection-mode=database] .network-launch{margin-block:12px 20px}
+.quick-command{display:inline-flex;align-items:center;gap:8px;border:1px solid #d6e2d9;background:#fff;color:#335b4e;border-radius:14px;padding:8px 12px;min-height:42px;white-space:nowrap;font-weight:700;font-size:13px}
+.quick-command .icon{width:19px;height:19px;flex-shrink:0}
+.quick-command kbd{font:inherit;font-size:10px;color:#567469;background:#eef4ed;border-radius:5px;padding:3px 5px}
+.command-input{display:flex;align-items:center;gap:8px;background:#f1f6f1;border:1px solid #cdded3;border-radius:14px;padding:8px 12px}
+.command-input .icon{flex-shrink:0;color:#426e5d;width:20px;height:20px}
+.command-input input{width:100%;min-width:0;min-height:38px;border:0;background:transparent;padding:5px;font:inherit;color:#173f35}
+.command-count{color:#466558;font-size:12px}
+.command-results{display:grid;gap:5px;max-height:45vh;overflow:auto;padding:4px}
+.command-result{display:flex;align-items:center;gap:12px;text-align:left;min-height:60px;border:1px solid #e2eae2;border-radius:13px;padding:9px;color:#1d4538;background:#fff}
+.command-result:hover{background:#edf4eb}.command-result>span:nth-child(2){flex:1;min-width:0}
+.command-result strong,.command-result small{display:block}.command-result small{color:#557065;font-size:11px;margin-top:3px}.command-result>.icon{width:17px;height:17px}
+.command-glyph{width:36px;height:36px;display:grid;place-items:center;flex-shrink:0;border-radius:11px;background:#e8f1e7;color:#295f4e}
+.command-glyph .icon{width:19px;height:19px}.command-empty{padding:12px;color:#577065}
+.practice-drawer{margin:20px 0;border:1px solid #d8e3da;background:#fff;border-radius:19px;min-width:0}
+.practice-drawer>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px;cursor:pointer;list-style:none;min-height:66px}
+.practice-drawer>summary::-webkit-details-marker{display:none}
+.practice-drawer>summary strong,.practice-drawer>summary small{display:block}
+.practice-drawer>summary strong{font-size:15px;color:#1e493c}.practice-drawer>summary small{font-size:12px;color:#536f63;line-height:1.4;margin-top:4px}
+.practice-drawer>summary>.icon{flex-shrink:0;width:18px;height:18px;transition:transform .18s}
+.practice-drawer[open]>summary>.icon{transform:rotate(90deg)}
+.practice-body{padding:0 15px 15px;min-width:0}
+@media(max-width:900px){.customer-home .logistics-hero-content{width:100%;padding-bottom:210px}.customer-home .logistics-hero{min-height:620px}.quick-command span,.quick-command kbd{display:none}.quick-command{min-width:42px;justify-content:center;padding:9px}.logistics-header .public-sign-in{display:none!important}}
+@media(max-width:600px){
+ .customer-home .logistics-hero{min-height:0;border-radius:26px}
+ .customer-home .logistics-hero-photo{background-position:65% top;background-size:auto 77%}
+ .customer-home .logistics-hero-content{padding:clamp(115px,36vw,195px) 20px 18px}
+ .customer-home .logistics-hero-shade{background:linear-gradient(0deg,#0c342a 0%,#0c342a 30%,#0c342ae0 52%,#0b302721 80%,#0b302710 100%)}
+ .customer-home .logistics-hero h1{font-size:clamp(45px,12vw,68px);margin-bottom:14px}
+ .customer-home .logistics-hero-content>p{font-size:14px;max-width:300px}
+ .customer-home .logistics-journey{padding:12px;border-radius:18px}
+ .service-detail{align-items:stretch;flex-direction:column;gap:12px;min-height:0}.service-selector button{font-size:12px;gap:4px;min-height:44px;padding:7px 3px}.service-selector .icon{width:15px;height:15px}
+ .service-detail-link{justify-content:space-between}
+ .quick-command{min-width:36px;min-height:36px;border-radius:12px;padding:7px}
+ .practice-body{padding:0 8px 8px}
+}
+@media(max-width:370px){.quick-command{min-width:32px;padding:5px}.topbar .preview-pill{max-width:65px;white-space:normal;font-size:8px;line-height:1.1}.service-selector button{font-size:11px}.service-selector .icon{width:14px;height:14px}}
+@media(prefers-reduced-motion:reduce){.customer-home .logistics-launch>a,.directory-card,.practice-drawer>summary>.icon{transition:none}}
+@media(prefers-reduced-transparency:reduce){.customer-home .logistics-journey{background:#f5f8ef;backdrop-filter:none}}
+@media(forced-colors:active){.service-selector button[aria-pressed=true]{outline:2px solid Highlight}.quick-command,.command-result,.practice-drawer,.service-explorer{border:1px solid ButtonText;background:Canvas;color:CanvasText}}
+@media(max-width:740px){body[data-connection-mode=database] .topbar .workspace-switch:disabled{display:none}}
