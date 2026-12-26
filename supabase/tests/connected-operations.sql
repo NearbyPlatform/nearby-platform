@@ -159,10 +159,19 @@ end$$;
 reset role;
 set local role anon;
 do $$declare v jsonb; begin
- if has_table_privilege(current_user,'nearby_private.receiver_tracking_links','SELECT') or has_function_privilege(current_user,'public.nearby_pilot_receiver_share(text,uuid,text)','EXECUTE') then raise exception 'Public share management access';end if;
+ if has_table_privilege(current_user,(select c.oid from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='nearby_private' and c.relname='receiver_tracking_links'),'SELECT') or has_function_privilege(current_user,'public.nearby_pilot_receiver_share(text,uuid,text)','EXECUTE') then raise exception 'Public share management access';end if;
  v:=public.nearby_pilot_receiver_status(current_setting('nearby.test.receiver_link'));
  if (select count(*) from jsonb_object_keys(v))<>3 or v?'recipient' or v?'pin' or v?'location' then raise exception 'Receiver status over-disclosure';end if;
  begin perform public.nearby_pilot_receiver_status(repeat('0',64));raise exception 'Unknown token accepted';exception when sqlstate 'PT404' then null;end;
+end$$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
+do $$declare v jsonb; begin
+ v:=public.nearby_pilot_receiver_share('customer',current_setting('nearby.test.local')::uuid,'create');
+ begin perform public.nearby_pilot_receiver_status(current_setting('nearby.test.receiver_link'));raise exception 'Rotated token accepted';exception when sqlstate 'PT404' then null;end;
+ if public.nearby_pilot_receiver_status(v->>'token')->>'status'<>'delivered' then raise exception 'New token missing';end if;
+ perform set_config('nearby.test.receiver_link',v->>'token',true);
 end$$;
 reset role;
 update nearby_private.receiver_tracking_links set expires_at=now()-interval '1 second' where booking_id=current_setting('nearby.test.local')::uuid;
@@ -175,7 +184,6 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
 do $$declare v jsonb; begin
  v:=public.nearby_pilot_receiver_share('customer',current_setting('nearby.test.local')::uuid,'create');
- begin perform public.nearby_pilot_receiver_status(current_setting('nearby.test.receiver_link'));raise exception 'Rotated token accepted';exception when sqlstate 'PT404' then null;end;
  perform public.nearby_pilot_receiver_share('customer',current_setting('nearby.test.local')::uuid,'revoke');
  begin perform public.nearby_pilot_receiver_status(v->>'token');raise exception 'Revoked token accepted';exception when sqlstate 'PT404' then null;end;
 end$$;
