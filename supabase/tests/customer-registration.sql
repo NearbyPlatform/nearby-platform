@@ -25,7 +25,8 @@ insert into auth.users(id,email,created_at,email_confirmed_at) values
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000009',true);
 do $$begin
- if public.nearby_pilot_customer_activate()->>'role'<>'customer' or public.nearby_pilot_access('customer')->>'role'<>'customer' then raise exception 'Verified customer activation failed';end if;
+ if public.nearby_pilot_customer_activate()->>'role'<>'customer' then raise exception 'Verified customer activation failed';end if;
+ if public.nearby_pilot_access('customer')->>'role'<>'customer' then raise exception 'Customer access missing';end if;
  begin perform public.nearby_pilot_access('administrator');raise exception 'Admin escalation';exception when sqlstate 'PT403' then null;end;
 end$$;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000010',true);
