@@ -37,12 +37,12 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|onboarding|tariff-settings|launch-readiness|tariff-publish|price-preview|dispatch-settings|dispatch-update|journey-settings|journey-publish|journey-earnings|journey-review|freight|freight-action|marketplace|marketplace-action|partner-progress|payment-start|payment-verify|payment-webhook|payment-worker|merchant-batches|merchant-batch-action|returns|return-action|sync-stream|(?:parcel-photo|recipient)\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|guest-estimate|onboarding|tariff-settings|launch-readiness|tariff-publish|price-preview|dispatch-settings|dispatch-update|journey-settings|journey-publish|journey-earnings|journey-review|freight|freight-action|marketplace|marketplace-action|partner-progress|payment-start|payment-verify|payment-webhook|payment-worker|merchant-batches|merchant-batch-action|returns|return-action|sync-stream|(?:parcel-photo|recipient)\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
   return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','tariff-settings','dispatch-settings','launch-readiness','journey-settings','journey-earnings','freight','marketplace','merchant-batches','returns','sync-stream'].includes(route)||(route.startsWith('parcel-photo/')||route.startsWith('recipient/'))) ||
-    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','tariff-publish','price-preview','dispatch-update','journey-publish','journey-review','freight-action','marketplace-action','partner-progress','payment-start','payment-verify','payment-webhook','payment-worker','merchant-batch-action','return-action'].includes(route) ||
+    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','guest-estimate','tariff-publish','price-preview','dispatch-update','journey-publish','journey-review','freight-action','marketplace-action','partner-progress','payment-start','payment-verify','payment-webhook','payment-worker','merchant-batch-action','return-action'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request,route) {
@@ -128,7 +128,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
         // Independent, bounded mutation, restore and live-connection budgets.
         // Partition reads by a one-minute token digest, never by raw JWT.
         // A global ceiling still bounds forged-token or multi-account bursts.
-        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : route==='session' ? 'session' : route==='sync-stream' ? 'sync' : request.method==='POST'&&route!=='price-preview' ? 'mutation' : 'api';
+        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : route==='session' ? 'session' : route==='sync-stream' ? 'sync' : request.method==='POST'&&!['price-preview','guest-estimate'].includes(route) ? 'mutation' : 'api';
         // Count global attempts first. A cookie's shape is NOT authentication;
         // the underlying Supabase RPC still verifies every token and role.
         let limited=++attempts[bucket] > (limits[bucket]??limits.api);

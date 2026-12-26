@@ -11,6 +11,7 @@ export function parsePortalPath(path){
 }
 export const publicPortalPages=()=>[
  {path:'/workspaces',title:'Choose your workspace | Nearby'},
+ {path:'/estimate',title:'Get a delivery estimate | Nearby'},
  {path:'/network',title:'The Nearby delivery network | Nearby'},
  ...Object.keys(PORTAL_SLUGS).flatMap(role=>['sign-in','sign-up','dashboard'].map(stage=>({path:portalPath(role,stage),title:PORTAL_LABELS[role]+' · '+({'sign-in':'Sign in','sign-up':'Request access',dashboard:'Dashboard'}[stage])+' | Nearby'})))
 ];

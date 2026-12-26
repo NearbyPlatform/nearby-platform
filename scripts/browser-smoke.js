@@ -568,6 +568,10 @@ try{
   const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
   const fixtureUpstream=async(url,options)=>{
     const payload=JSON.parse(options.body),role=payload.p_role;
+    if(url.endsWith('_guest_estimate')){
+      assert.equal(options.headers.Authorization,undefined);assert.deepEqual(payload,{p_pickup_id:'abj-wuse',p_dropoff_id:'lag-ikeja',p_parcel_type:'small',p_weight_kg:2});
+      return response({type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,pilotOnly:true});
+    }
     if(url.endsWith('_request_access')){
       assert.equal(options.headers.Authorization,undefined);assert.equal(role,'merchant');assert.equal(payload.p_email,'merchant@example.invalid');assert.equal(payload.p_consent,true);return response({accepted:true});
     }
@@ -702,6 +706,20 @@ try{
   await wd('/session/'+session+'/url','POST',{url:connectedBase+'/portal/administrator/dashboard?mode=database'});
   await waitFor(()=>exec('return location.pathname==="/portal/administrator/sign-in" && !!document.querySelector("#pilot-code")'),'unauthenticated dashboard redirects to its sign-in');
   console.log('Portal landing: eight deep links, desktop/mobile layout, role switching, password visibility, invitation request and admin restriction passed.');
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/estimate?mode=database'});
+  await waitFor(()=>exec('return !!document.querySelector("#guest-estimate-form button[type=submit]:enabled")'),'guest estimate ready');
+  await exec(`for(const [id,value] of [['guest-pickup','abj-wuse'],['guest-dropoff','lag-ikeja'],['guest-size','small'],['guest-weight','2']]){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));}`);
+  await click('#guest-estimate-form button[type=submit]');await visible('₦10,000');await visible('₦15,000');
+  await assertNoOverflow('390px guest estimate');await shot('nearby-guest-estimate');
+  await click('[data-action=guest-continue]');await waitFor(()=>exec('return !!document.querySelector("#pilot-email")'),'customer sign-in after estimate');
+  await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:'customer@example.invalid'});
+  await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
+  await click('#pilot-login-form button[type=submit]');await waitFor(()=>exec('return !!document.querySelector("#route-form")'),'guest estimate resumed in booking');
+  assert.equal(await exec('return document.querySelector("[name=dropoffId]").value'),'lag-ikeja');
+  assert.equal(await exec('return document.querySelector("#parcel-weight").value'),'2');
+  await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
+  console.log('Guest estimate: anonymous price range, mobile reflow, signed-in booking draft and logout passed.');
+
   for(const [idx,role] of operationsRoles.entries()){
     await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal='+role});
     await visible('Email address');await visible('Password');

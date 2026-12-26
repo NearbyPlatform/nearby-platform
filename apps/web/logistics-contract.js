@@ -37,6 +37,15 @@ export function validateRecipient(input) {
   const phone=key=>{const raw=clean(key,key==='phone'?7:0,32);if(!raw)return '';let value=raw.replace(/[ ()-]/g,'');if(/^0[0-9]{10}$/.test(value))value='+234'+value.slice(1);else if(/^234[0-9]{10}$/.test(value))value='+'+value;if(!/^\+[1-9][0-9]{6,14}$/.test(value))logisticsFail(400,'invalid_recipient','Enter a valid phone number, for example a Nigerian mobile number or +country code.');return value;};
   return {name:clean('name',2,100),phone:phone('phone'),alternatePhone:phone('alternatePhone'),address:clean('address',3,160),instructions:clean('instructions',0,200)};
 }
+// Guest estimates accept only public service areas and parcel dimensions.
+export function validateGuestEstimate(input) {
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['pickupId','dropoffId','parcelType','weightKg'].includes(k)))logisticsFail(400,'invalid_route','Choose two service areas, a parcel size and weight.');
+  const {pickupId,dropoffId,parcelType,weightKg}=input;
+  if(!parcelTypes.has(parcelType)||typeof pickupId!=='string'||typeof dropoffId!=='string'||pickupId.length>100||dropoffId.length>100)logisticsFail(400,'invalid_route','Choose two service areas and a parcel size.');
+  try{buildSampleRoute(pickupId,dropoffId);}catch{logisticsFail(400,'invalid_route','Choose two different service areas.');}
+  if(typeof weightKg!=='number'||!Number.isFinite(weightKg)||weightKg<.01||weightKg>25||Math.abs(weightKg*100-Math.round(weightKg*100))>1e-7)logisticsFail(400,'invalid_parcel','Enter a weight of 0.01–25 kg.');
+  return {pickupId,dropoffId,parcelType,weightKg};
+}
 export const PROVIDERS = Object.freeze([
   Object.freeze({ id: 'demo-flex', name: 'Nearby Flex', icon: 'truck', service: 'Economy', base: 180000, days: '2–3 days' }),
   Object.freeze({ id: 'demo-direct', name: 'Nearby Direct', icon: 'package', service: 'Standard', base: 290000, days: '1–2 days' }),

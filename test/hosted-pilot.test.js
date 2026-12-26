@@ -166,7 +166,7 @@ test('read bursts cannot starve another token or the separate sync budget; total
 test('static hosting output contains only allowed assets and forces database mode', () => {
   execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
   const files = readdirSync('dist/hosted').sort();
-  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','icons.js','index.html','install-icon-192.png','install-icon-512.png','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','manifest.webmanifest','map-provider.js','merchant.jpg','network-hub.jpg','network.html','portal','portal-routes.js','preview-data.js','role-workspaces.js','styles.css','workspaces.html'].sort());
+  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','estimate.html','icons.js','index.html','install-icon-192.png','install-icon-512.png','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','manifest.webmanifest','map-provider.js','merchant.jpg','network-hub.jpg','network.html','portal','portal-routes.js','preview-data.js','role-workspaces.js','styles.css','workspaces.html'].sort());
   for(const page of publicPortalPages()){
     const html=readFileSync('dist/hosted'+page.path+'.html','utf8');
     assert.ok(html.includes('<title>'+page.title+'</title>'));
@@ -174,7 +174,7 @@ test('static hosting output contains only allowed assets and forces database mod
     assert.match(html,/href="\/styles.css\?/);
     assert.match(html,/name="nearby-hosted" content="database"/);
   }
-  assert.equal(publicPortalPages().length,26);
+  assert.equal(publicPortalPages().length,27);
   assert.deepEqual(readFileSync('dist/hosted/jsQR.js'),readFileSync('node_modules/jsqr/dist/jsQR.js'));
   assert.match(readFileSync('dist/hosted/jsQR-LICENSE.txt','utf8'),/Apache License/);
   assert.match(readFileSync('dist/hosted/index.html', 'utf8'), /name="nearby-hosted" content="database"/);
@@ -225,4 +225,20 @@ test('network routes use the authenticated role, cap upstream fields, and reject
  const body={pickupId:'abj-wuse',dropoffId:'abj-wuse',parcelType:'small',parcelDetails:parcelFixture,stops};
  assert.equal((await h(request('quotes',{headers:hdr('customer'),method:'POST',body}))).status,201);
  assert.deepEqual(calls.at(-1).p_stops,stops);
+});
+
+test('guest estimate is anonymous, range-only, validated and never books',async()=>{
+ const data={pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',weightKg:2.5};let calls=0;
+ const h=createHostedPilotHandler({env,fetcher:async(url,options)=>{
+   calls++;assert.ok(url.endsWith('_guest_estimate'));assert.equal(options.headers.Authorization,undefined);
+   assert.deepEqual(JSON.parse(options.body),{p_pickup_id:'abj-wuse',p_dropoff_id:'lag-ikeja',p_parcel_type:'small',p_weight_kg:2.5});
+   return json({type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,providerId:'private-fixture',phone:'not-returned'});
+ }});
+ const res=await h(request('guest-estimate',{method:'POST',body:data}));
+ assert.equal(res.status,200);assert.deepEqual(await res.json(),{type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,pilotOnly:true});
+ for(const body of [{...data,weightKg:0},{...data,dropoffId:data.pickupId},{...data,phone:'private'},{...data,weightKg:2.555}]){
+   assert.equal((await h(request('guest-estimate',{method:'POST',body}))).status,400);
+ }
+ assert.equal((await h(request('guest-estimate',{method:'POST',body:data,headers:{Origin:'https://other.example.invalid'}}))).status,403);
+ assert.equal(calls,1);
 });

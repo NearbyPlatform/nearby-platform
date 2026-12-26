@@ -1,4 +1,4 @@
-import {validateParcelDetails,validateRecipient} from '../web/logistics-contract.js';
+import {validateParcelDetails,validateRecipient,validateGuestEstimate} from '../web/logistics-contract.js';
 import {DomainError} from '../../packages/core/logistics.js';
 import {DEMO_ROLES} from '../../packages/core/modules.js';
 
@@ -127,6 +127,12 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     const route=pathname.slice(path.length),method=req.method;
     if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings});return true;}
     if(!settings)fail(503,'pilot_disabled','The development database connection is not configured.');
+    if(method==='POST'&&route==='/guest-estimate'){
+      const {pickupId,dropoffId,parcelType,weightKg}=validateGuestEstimate(await readJson(req));
+      const v=await rpc('guest_estimate',null,{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType,p_weight_kg:weightKg});
+      if(!v||!['local','intrastate','interstate'].includes(v.type)||!Number.isSafeInteger(v.minMinor)||!Number.isSafeInteger(v.maxMinor)||v.minMinor<0||v.maxMinor<v.minMinor||!Number.isFinite(v.distanceKm)||v.distanceKm<=0||v.distanceKm>3000)fail(502,'database_response','The estimate service returned an unexpected response.');
+      json(res,200,{type:v.type,minMinor:v.minMinor,maxMinor:v.maxMinor,distanceKm:v.distanceKm,managed:v.managed===true,pilotOnly:true});return true;
+    }
     if(method==='POST'&&route==='/onboarding-request'){
       const data=await readJson(req),{role,email,consent}=data||{};
       if(!data||Object.keys(data).some(k=>!['role','email','consent'].includes(k))||typeof role!=='string'||!Object.hasOwn(DEMO_ROLES,role)||role==='administrator'||typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||consent!==true)fail(400,'invalid_onboarding',errors.invalid_onboarding[1]);
