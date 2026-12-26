@@ -573,7 +573,7 @@ try{
     }
     if(url.endsWith('_guest_estimate')){
       assert.equal(options.headers.Authorization,undefined);assert.deepEqual(payload,{p_pickup_id:'abj-wuse',p_dropoff_id:'lag-ikeja',p_parcel_type:'small',p_weight_kg:2});
-      return response({type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,pilotOnly:true});
+      return response({type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,pilotOnly:true,options:[{amountMinor:1000000,charges:{pickup:200000,originHub:100000,linehaul:600000,platform:100000}},{amountMinor:1500000,charges:{base:500000,route:800000,parcel:200000}}]});
     }
     if(url.endsWith('_request_access')){
       assert.equal(options.headers.Authorization,undefined);assert.ok(['merchant','customer'].includes(role));assert.equal(payload.p_email,role+'@example.invalid');assert.equal(payload.p_consent,true);return response({accepted:true});
@@ -714,7 +714,7 @@ try{
   await wd('/session/'+session+'/url','POST',{url:connectedBase+'/estimate?mode=database'});
   await waitFor(()=>exec('return !!document.querySelector("#guest-estimate-form button[type=submit]:enabled")'),'guest estimate ready');
   await exec(`for(const [id,value] of [['guest-pickup','abj-wuse'],['guest-dropoff','lag-ikeja'],['guest-size','small'],['guest-weight','2']]){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));}`);
-  await click('#guest-estimate-form button[type=submit]');await visible('₦10,000');await visible('₦15,000');
+  await click('#guest-estimate-form button[type=submit]');await visible('₦10,000');await visible('₦15,000');await visible('Origin hub handling');await visible('Nearby service fee');
   await assertNoOverflow('390px guest estimate');await shot('nearby-guest-estimate');
   await click('[data-action=guest-continue]');await visible('What are you sending?');
   assert.equal(await exec('return !!document.querySelector("#pilot-email")'),false);

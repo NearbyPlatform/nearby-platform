@@ -227,6 +227,16 @@ test('network routes use the authenticated role, cap upstream fields, and reject
  assert.deepEqual(calls.at(-1).p_stops,stops);
 });
 
+test('guest price options expose only reconciled monetary lines, not identity or availability',async()=>{
+ const data={pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',weightKg:2.5};
+ const v={type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,options:[{amountMinor:1000000,providerId:'private-provider',charges:{pickup:300000,originHub:100000,linehaul:500000,platform:100000,secret:'private'}}]};
+ const h=createHostedPilotHandler({env,fetcher:async()=>json(v)});
+ const res=await h(request('guest-estimate',{method:'POST',body:data}));
+ assert.equal(res.status,200);assert.deepEqual((await res.json()).options,[{amountMinor:1000000,charges:{pickup:300000,originHub:100000,linehaul:500000,platform:100000}}]);
+ v.options[0].charges.pickup=1;
+ assert.equal((await h(request('guest-estimate',{method:'POST',body:data}))).status,502);
+});
+
 test('guest estimate is anonymous, range-only, validated and never books',async()=>{
  const data={pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',weightKg:2.5};let calls=0;
  const h=createHostedPilotHandler({env,fetcher:async(url,options)=>{
