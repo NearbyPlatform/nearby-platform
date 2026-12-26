@@ -913,8 +913,8 @@ try{
   await assertNoOverflow('390px recipient checkout');await shot('nearby-recipient-review');
   await click('[data-action=confirm]');await visible('Track shipment');assert.ok(recipientBooking);
   await click('[data-action=recipient-details]');await visible('Synthetic Receiver');await click('.dialog-close');
-  await click('[data-action=receiver-share]');await click('[data-action=receiver-create]');await visible('Share receiver tracking');
-  const link=await exec('return document.querySelector("#receiver-share-url").value');assert.ok(link.endsWith('#'+'a'.repeat(64)));
+  await click('[data-action=receiver-share]');await click('[data-action=receiver-create]');
+  const link=await waitFor(()=>exec('return document.querySelector("#receiver-share-url")?.value'),'receiver share URL produced');assert.ok(link.endsWith('#'+'a'.repeat(64)));
   await click('.dialog-close');
 
   await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
