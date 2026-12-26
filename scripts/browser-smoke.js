@@ -581,7 +581,8 @@ try{
     if(url.endsWith('_price_preview'))return response({type:'local',distanceKm:5,offers:[],managed:false});
     if(url.endsWith('_quote_details')&&role==='customer'){
       assert.equal(payload.p_recipient,undefined);
-      const route={...buildSampleRoute(payload.p_pickup_id,payload.p_dropoff_id),parcelType:payload.p_parcel_type,parcelDetails:payload.p_details};
+      const points=buildSampleRoute(payload.p_pickup_id,payload.p_dropoff_id);
+      const route={...points,origin:points.pickup.city,destination:points.dropoff.city,parcelType:payload.p_parcel_type,parcelDetails:payload.p_details};
       recipientQuote={id:'20000000-0000-4000-8000-000000000096',route,offers:[{providerId:'20000000-0000-4000-8000-000000000095',provider:'Fixture courier',service:'Standard',icon:'truck',estimate:'1 day',amount:{minor:240000,currency:'NGN'},breakdown:{base:180000,route:0,parcel:60000}}]};
       return response(recipientQuote);
     }
@@ -597,7 +598,7 @@ try{
     if(url.endsWith('_merchant_batches')||url.endsWith('_returns'))return response([]);
     if(url.endsWith('_launch_readiness'))return response({pilotOnly:true,tariffRevision:0,poolEnabled:false,rosterMembers:0,onDutyRiders:0,availableVehicles:1,networkEnabled:true,connectedEnabled:true,syncEnabled:true,readinessEnabled:true,roadBudgetEnabled:false,benchmarkKg:5,regions:[{region:'FCT',areas:5,riders:0,owners:0,hubs:0,eligible:false}]});
     if(url.endsWith('_recipient'))return response({recipient:payload.p_booking_id===fixtureId?{name:'Synthetic Receiver',phone:'+2348000000000',alternatePhone:'',address:'Synthetic test destination',instructions:''}:null});
-    if(url.endsWith('_list'))return response([]);
+    if(url.endsWith('_list'))return response(role==='customer'&&recipientBooking?[recipientBooking]:[]);
     if(url.endsWith('_operations'))return response({enabled:true,items:[operationFixtures[role]]});
     const record=operationFixtures[role];
     if(url.endsWith('_road_attempt')){
@@ -608,7 +609,7 @@ try{
     }
     if(url.endsWith('_network')){
       if(!enhanced)return response({message:'not_found'},404);
-      return response({enabled:true,networkEnabled:true,readinessEnabled:true,supportCases:role==='administrator'||role==='customer'?fixtureCases:[],items:[record],shipments:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
+      return response({enabled:true,networkEnabled:true,readinessEnabled:true,supportCases:role==='administrator'||role==='customer'?fixtureCases:[],items:[record],shipments:role==='customer'&&recipientBooking?[recipientBooking]:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
     }
     if(url.endsWith('_network_action')&&enhanced){
       const {p_action:action,p_data:data}=payload,n=record.network;
