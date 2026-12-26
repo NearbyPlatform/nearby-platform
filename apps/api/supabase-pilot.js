@@ -1,4 +1,4 @@
-import {validateParcelDetails} from '../web/logistics-contract.js';
+import {validateParcelDetails,validateRecipient} from '../web/logistics-contract.js';
 import {DomainError} from '../../packages/core/logistics.js';
 import {DEMO_ROLES} from '../../packages/core/modules.js';
 
@@ -18,6 +18,7 @@ const errors={
   invalid_route:[400,'Select two different available sample locations and a parcel size.'],
   invalid_parcel:[400,'Enter valid parcel weight, contents and handling information.'],
   invalid_parcel_photo:[400,'Choose a valid compressed JPEG parcel photo.'],
+  invalid_recipient:[400,'Enter a valid recipient name, phone and delivery address.'],
   invalid_booking:[400,'Select a valid quote and delivery option.'],
   not_found:[404,'That shipment or quote is not available to this account.'],
   idempotency_conflict:[409,'This request reference was already used for another booking.'],
@@ -250,9 +251,10 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       json(res,201,await invoke('quote_details',args));return true;
     }
     if(method==='POST'&&route==='/bookings'){
-      const {quoteId,providerId}=await readJson(req),key=req.headers['idempotency-key'];
+      const {quoteId,providerId,recipient}=await readJson(req),key=req.headers['idempotency-key'];
       if(![quoteId,providerId].every(x=>typeof x==='string'&&uuidPattern.test(x))||typeof key!=='string'||! /^[A-Za-z0-9_-]{8,100}$/.test(key))fail(400,'invalid_booking',errors.invalid_booking[1]);
-      json(res,201,await invoke('book',{p_request_id:quoteId,p_provider_id:providerId,p_idempotency_key:key}));return true;
+      if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      json(res,201,await invoke('book_recipient',{p_request_id:quoteId,p_provider_id:providerId,p_idempotency_key:key,p_recipient:validateRecipient(recipient)}));return true;
     }
     if(method==='GET'&&route==='/bookings'){
       if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
@@ -290,6 +292,11 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     }
     if(method==='GET'&&route==='/operations'){
       json(res,200,await invoke('operations'));return true;
+    }
+    const recipientMatch=route.match(/^\/recipient\/([a-fA-F0-9-]+)$/);
+    if(method==='GET'&&recipientMatch){
+      if(!['customer','merchant','rider','outlet'].includes(s.role)||!uuidPattern.test(recipientMatch[1]))fail(404,'not_found',errors.not_found[1]);
+      json(res,200,await invoke('recipient',{p_booking_id:recipientMatch[1]}));return true;
     }
     const photo=route.match(/^\/parcel-photo\/([a-fA-F0-9-]+)$/);
     if(method==='GET'&&photo){

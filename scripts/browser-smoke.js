@@ -1,3 +1,4 @@
+import {buildSampleRoute} from '../apps/web/location-preview.js';
 import {portalPath} from '../apps/web/portal-routes.js';
 // Runs on the GitHub-hosted Ubuntu runner's installed Chrome and ChromeDriver.
 // No third-party npm browser dependency. Only the local synthetic preview is used.
@@ -562,7 +563,7 @@ try{
     return [role,{id:fixtureId,tracking:fixtureRef,route:{origin:'Abuja',destination:'Lagos',type:'interstate',parcelType:'small'},status,
       tasks:custody?[{role:'owner',step:1,maxStep:1}]:[{role,step,maxStep}],ownTask:custody?null:{role,step,maxStep,actionAllowed:true},handoffAllowed:custody,events:[]}];
   }));
-  let enhanced=false,fixtureFleet=[],fixturePresence=null,fixtureCases=[];
+  let enhanced=false,fixtureFleet=[],fixturePresence=null,fixtureCases=[],recipientQuote=null,recipientBooking=null;
   const enhancedNotices=Object.fromEntries(operationsRoles.map(role=>[role,[{id:1,bookingId:fixtureId,tracking:fixtureRef,kind:'booked',role:'customer',at:'2026-12-23T12:00:00Z',read:false}]]));
   const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
   const fixtureUpstream=async(url,options)=>{
@@ -577,13 +578,27 @@ try{
     if(url.includes('/auth/v1/logout'))return response(null,204);
     if(options.headers.Authorization!=='Bearer fixture.'+role+'.signature'||!operationsRoles.includes(role))return response({message:'forbidden'},403);
     if(url.endsWith('_access'))return response({role,mode:'database_pilot'});
+    if(url.endsWith('_price_preview'))return response({type:'local',distanceKm:5,offers:[],managed:false});
+    if(url.endsWith('_quote_details')&&role==='customer'){
+      assert.equal(payload.p_recipient,undefined);
+      const points=buildSampleRoute(payload.p_pickup_id,payload.p_dropoff_id);
+      const route={...points,origin:points.pickup.city,destination:points.dropoff.city,parcelType:payload.p_parcel_type,parcelDetails:payload.p_details};
+      recipientQuote={id:'20000000-0000-4000-8000-000000000096',route,offers:[{providerId:'20000000-0000-4000-8000-000000000095',provider:'Fixture courier',service:'Standard',icon:'truck',estimate:'1 day',amount:{minor:240000,currency:'NGN'},breakdown:{base:180000,route:0,parcel:60000}}]};
+      return response(recipientQuote);
+    }
+    if(url.endsWith('_book_recipient')&&role==='customer'){
+      assert.equal(payload.p_recipient.name,'Synthetic Receiver');assert.equal(payload.p_recipient.phone,'+2348000000000');assert.equal(payload.p_recipient.address,'Synthetic test destination');
+      recipientBooking={id:fixtureId,tracking:fixtureRef,route:recipientQuote.route,offer:recipientQuote.offers[0],status:'booked',events:[],createdAt:'2026-12-23T12:00:00Z',mode:'database_pilot'};
+      return response(recipientBooking);
+    }
     if(url.endsWith('_journey_settings'))return response({revision:0,rules:null,pilotOnly:true});
     if(url.endsWith('_journey_earnings'))return response([]);
     if(url.endsWith('_freight'))return response({pilotOnly:true,payable:false,rates:[],requests:[],partners:[]});
     if(url.endsWith('_marketplace'))return response({pilotOnly:true,partners:[],hybrid:role==='administrator'?{revision:0,directEnabled:false,maxKm:20,maxKg:5}:null});
     if(url.endsWith('_merchant_batches')||url.endsWith('_returns'))return response([]);
     if(url.endsWith('_launch_readiness'))return response({pilotOnly:true,tariffRevision:0,poolEnabled:false,rosterMembers:0,onDutyRiders:0,availableVehicles:1,networkEnabled:true,connectedEnabled:true,syncEnabled:true,readinessEnabled:true,roadBudgetEnabled:false,benchmarkKg:5,regions:[{region:'FCT',areas:5,riders:0,owners:0,hubs:0,eligible:false}]});
-    if(url.endsWith('_list'))return response([]);
+    if(url.endsWith('_recipient'))return response({recipient:payload.p_booking_id===fixtureId?{name:'Synthetic Receiver',phone:'+2348000000000',alternatePhone:'',address:'Synthetic test destination',instructions:''}:null});
+    if(url.endsWith('_list'))return response(role==='customer'&&recipientBooking?[recipientBooking]:[]);
     if(url.endsWith('_operations'))return response({enabled:true,items:[operationFixtures[role]]});
     const record=operationFixtures[role];
     if(url.endsWith('_road_attempt')){
@@ -594,7 +609,7 @@ try{
     }
     if(url.endsWith('_network')){
       if(!enhanced)return response({message:'not_found'},404);
-      return response({enabled:true,networkEnabled:true,readinessEnabled:true,supportCases:role==='administrator'||role==='customer'?fixtureCases:[],items:[record],shipments:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
+      return response({enabled:true,networkEnabled:true,readinessEnabled:true,supportCases:role==='administrator'||role==='customer'?fixtureCases:[],items:[record],shipments:role==='customer'&&recipientBooking?[recipientBooking]:[],fleet:['owner','carrier','administrator'].includes(role)?fixtureFleet:[],presence:fixturePresence,notifications:enhancedNotices[role]});
     }
     if(url.endsWith('_network_action')&&enhanced){
       const {p_action:action,p_data:data}=payload,n=record.network;
@@ -673,7 +688,7 @@ try{
   await click('[data-entry-password]');assert.equal(await exec('return document.querySelector("#pilot-code").type'),'password');
   await exec('const s=document.querySelector("#portal-switch");s.value="merchant";s.dispatchEvent(new Event("change",{bubbles:true}))');
   await waitFor(()=>exec('return location.pathname==="/portal/merchant/sign-in" && !!document.querySelector("#pilot-code")'),'merchant workspace');
-  await click('.auth-tabs a[href*="/sign-up"]');await visible('Request an account.');
+  await click('.auth-tabs a[href*="/sign-up"]');await visible('Get started.');
   assert.equal(await exec('return location.pathname'),'/portal/merchant/sign-up');
   await waitFor(()=>exec('return !!document.querySelector("#onboarding-request-form")'),'invitation form ready');
   assert.equal(await exec('return !!document.querySelector("input[type=password]")'),false);
@@ -694,6 +709,11 @@ try{
     await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
     await click('#pilot-login-form button[type=submit]');
     await visible(operationHeadings[idx]);await visible(fixtureRef);
+    if(role==='customer'){
+      await click('[data-action=recipient-details]');await visible('Synthetic Receiver');await visible('+2348000000000');
+      await assertNoOverflow('Receiver details');await click('.dialog-close');
+    }
+
     assert.equal(await exec('return location.pathname'),portalPath(role,'dashboard'));
     assert.equal(await exec('return document.querySelector(".practice-drawer").open'),false,'Sample tools are collapsed by default');
     await click('.practice-drawer summary');
@@ -855,6 +875,23 @@ try{
     await click('.network-tabs [data-id=finance]');await visible('₦0 actually collected or paid');await assertNoOverflow('Network ledger '+role);
     await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
   }
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal=customer'});
+  await visible('Email address');
+  await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:'customer@example.invalid'});
+  await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
+  await click('#pilot-login-form button[type=submit]');await visible('Sender desk');
+  await click('#mobile-nav [data-view=send]');await declareParcel();
+  await click('#route-form button[type=submit]');await visible('Choose your delivery');
+  await click('[data-action=select-offer]');await visible('Who is receiving it?');
+  await click('[data-action=confirm]');assert.equal(recipientBooking,null,'Missing recipient blocks booking');
+  for(const [id,value] of [['recipient-name','Synthetic Receiver'],['recipient-phone','08000000000'],['recipient-address','Synthetic test destination']]){
+    await wd('/session/'+session+'/element/'+await element('#'+id)+'/value','POST',{text:value});
+  }
+  await assertNoOverflow('390px recipient checkout');await shot('nearby-recipient-review');
+  await click('[data-action=confirm]');await visible('Track shipment');assert.ok(recipientBooking);
+  await click('[data-action=recipient-details]');await visible('Synthetic Receiver');await click('.dialog-close');
+  await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
+  console.log('Recipient checkout: no private quote data, required fields, normalized phone, confirmed booking and scoped disclosure passed.');
   console.log('Enhanced network UI passed: all eight connected desks, auto-sync without manual refresh, PIN/QR, precise address controls, duty, fleet registration, allocation, scanned receipt/release, location, delivery, notifications, ledger, and responsive reflow.');
   console.log('Database-mode DOM checks passed: eight purpose-specific department layouts, stage filters, assigned shipment search, next action focus, handoff connections, 320px and 390px reflow, touch targets, participant details, action, refresh and logout with isolated upstream fixtures.');
   console.log('Database sign-in guard passed: unconfigured server contains no credential form.');

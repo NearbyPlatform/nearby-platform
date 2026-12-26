@@ -30,6 +30,13 @@ export function validateParcelDetails(details) {
   if(photo!==null&&!isParcelPhoto(photo))logisticsFail(400,'invalid_parcel_photo','Choose a JPEG photo within the pilot size limit.');
   return {weightKg,description:description.trim(),handling,instructions:instructions.trim(),photo,hasPhoto:!!photo};
 }
+// Recipient data is submitted only with a confirmed database booking, not a price quote.
+export function validateRecipient(input) {
+  if(!input||typeof input!=='object'||Array.isArray(input))logisticsFail(400,'invalid_recipient','Enter the recipient’s name, phone and delivery address.');
+  const clean=(key,min,max)=>{const value=input[key]??'';if(typeof value!=='string'||value.trim().length<min||value.trim().length>max||/[\x00-\x1f\x7f]/.test(value))logisticsFail(400,'invalid_recipient','Check the recipient’s name, phone, address and optional instructions.');return value.trim();};
+  const phone=key=>{const raw=clean(key,key==='phone'?7:0,32);if(!raw)return '';let value=raw.replace(/[ ()-]/g,'');if(/^0[0-9]{10}$/.test(value))value='+234'+value.slice(1);else if(/^234[0-9]{10}$/.test(value))value='+'+value;if(!/^\+[1-9][0-9]{6,14}$/.test(value))logisticsFail(400,'invalid_recipient','Enter a valid phone number, for example a Nigerian mobile number or +country code.');return value;};
+  return {name:clean('name',2,100),phone:phone('phone'),alternatePhone:phone('alternatePhone'),address:clean('address',3,160),instructions:clean('instructions',0,200)};
+}
 export const PROVIDERS = Object.freeze([
   Object.freeze({ id: 'demo-flex', name: 'Nearby Flex', icon: 'truck', service: 'Economy', base: 180000, days: '2–3 days' }),
   Object.freeze({ id: 'demo-direct', name: 'Nearby Direct', icon: 'package', service: 'Standard', base: 290000, days: '1–2 days' }),

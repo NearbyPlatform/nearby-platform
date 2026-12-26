@@ -144,6 +144,8 @@ export async function runMultiDeviceBrowser({accounts,handler,origin,realtime=fa
     await uploadPhoto(sender,'#parcel-image');await waitText(sender,'Photo ready · submitted');
     await reflow(sender,'precise booking');
     await click(sender,'#route-form button[type="submit"]');await click(sender,'[data-action="select-offer"]');await waitText(sender,'Review your shipment');
+    await fill(sender,'#recipient-name','Synthetic QA Receiver');await fill(sender,'#recipient-phone','08000000000');
+    assert.equal(await evalPage(sender,'return document.querySelector("#recipient-address").value'),local?'Fictional nearby depot B':'Fictional Lagos QA depot');
     await click(sender,'[data-action="confirm"]');await waitText(sender,'Sample booking confirmed',45000);await idle(sender);
     await click(sender,'[data-view="home"]');await gotoWork(sender);
     let id;await until(async()=>{id=(await evalPage(sender,'return [...document.querySelectorAll("[data-operation-id]")].map(e=>e.dataset.operationId)')).find(id=>!old.has(id));return !!id;},sender+' new record');

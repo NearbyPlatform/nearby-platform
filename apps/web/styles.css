@@ -1940,3 +1940,14 @@ body[data-connection-mode=database] .network-launch{margin-block:12px 20px}
 @media(prefers-reduced-transparency:reduce){.customer-home .logistics-journey{background:#f5f8ef;backdrop-filter:none}}
 @media(forced-colors:active){.service-selector button[aria-pressed=true]{outline:2px solid Highlight}.quick-command,.command-result,.practice-drawer,.service-explorer{border:1px solid ButtonText;background:Canvas;color:CanvasText}}
 @media(max-width:740px){body[data-connection-mode=database] .topbar .workspace-switch:disabled{display:none}}
+/* Recipient entry is a focused part of the final review, not the quote. */
+.recipient-form{width:100%;margin:8px 0 14px}
+.recipient-form fieldset{display:grid;gap:8px;border:0;padding:0;margin:0;min-width:0}
+.recipient-form legend{font-size:1.06rem;font-weight:780;letter-spacing:-.025em;margin-bottom:8px}
+.recipient-form label{font-size:.82rem;font-weight:700;color:var(--ink);margin-top:4px}
+.recipient-form input{width:100%;min-width:0;min-height:46px;border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:white;color:var(--ink);font:inherit}
+.recipient-form input:focus-visible{outline:3px solid #277e69;outline-offset:2px}
+.recipient-extra{border:1px solid var(--border);border-radius:12px;padding:8px 10px;margin-top:5px}
+.recipient-extra summary{font-size:.84rem;font-weight:700;cursor:pointer;min-height:36px;align-content:center}
+.recipient-extra[open] label{display:block;margin:8px 0 5px}
+.recipient-record{margin:0;display:grid;gap:10px}.recipient-record>div{display:grid;gap:4px;border-bottom:1px solid var(--border);padding:7px 0;min-width:0}.recipient-record dt{font-size:.78rem;color:var(--muted)}.recipient-record dd{margin:0;font-weight:650;overflow-wrap:anywhere}
