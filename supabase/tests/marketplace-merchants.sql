@@ -156,11 +156,16 @@ begin
  item:=batch->'items'->0;
  begin perform public.nearby_pilot_book('merchant',(item->'quote'->>'id')::uuid,(item->'quote'->'offers'->0->>'providerId')::uuid,'batch-'||(item->>'id'));raise exception 'Standalone batch quote booked';exception when sqlstate 'PT409' then null;end;
  select jsonb_object_agg(value->>'id',value->'quote'->'offers'->0->>'providerId') into choices from jsonb_array_elements(batch->'items');
- begin perform public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices||jsonb_build_object(batch->'items'->1->>'id','invalid')));raise exception 'Invalid batch accepted';exception when sqlstate 'PT400' then null;end;
+ select jsonb_object_agg(value->>'id','{"name":"Synthetic Receiver","phone":"+2348000000000","alternatePhone":"","address":"Synthetic destination","instructions":""}'::jsonb) into input from jsonb_array_elements(batch->'items');
+ begin perform public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices));raise exception 'Missing recipients accepted';exception when sqlstate 'PT400' then null;end;
+ begin perform public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices||jsonb_build_object(batch->'items'->1->>'id','invalid'),'recipients',input));raise exception 'Invalid batch accepted';exception when sqlstate 'PT400' then null;end;
  if public.nearby_pilot_merchant_batches('merchant')->0->'items'->0->'booking' is distinct from 'null'::jsonb then raise exception 'Failed batch partially booked';end if;
- batch:=public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices));
+ batch:=public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices,'recipients',input));
  if batch->>'bookedAt' is null or jsonb_array_length(batch->'items')<>2 or batch->'items'->0->'booking'->>'id' is null then raise exception 'Batch booking missing';end if;
- if public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices)) is distinct from batch then raise exception 'Batch retry changed';end if;
+ if public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices,'recipients',input)) is distinct from batch then raise exception 'Batch retry changed';end if;
+ if batch::text like '%Synthetic Receiver%' or public.nearby_pilot_recipient('merchant',(batch->'items'->0->'booking'->>'id')::uuid)->'recipient'->>'name'<>'Synthetic Receiver' then raise exception 'Batch contact missing or leaked';end if;
+ begin perform public.nearby_pilot_merchant_batch_action('merchant','book',jsonb_build_object('batchId',batch->>'id','choices',choices,'recipients',jsonb_set(input,array[batch->'items'->0->>'id','name'],'"Changed Receiver"')));raise exception 'Changed batch contact accepted';exception when sqlstate 'PT409' then null;end;
+
  -- Return requests are scoped and cannot be booked before approval.
  perform set_config('request.jwt.claim.sub',a||'000000000001',true);
  ret:=public.nearby_pilot_return_action('customer','request',jsonb_build_object('bookingId',direct_id,'reason','Synthetic return request'));

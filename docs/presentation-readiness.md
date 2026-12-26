@@ -34,3 +34,6 @@ The standalone /estimate page accepts only two existing service areas, parcel si
 
 ### Receiver tracking
 Senders can create, rotate or revoke a seven-day status-only link. The URL token is kept in the fragment and only its SHA-256 hash is stored; public lookup is a same-origin POST. No receiver name, phone, precise route, PIN, price, parcel contents, rider position or account ID is disclosed. No SMS or WhatsApp is sent; the sender shares the link manually.
+
+### Batch and freight receiver contacts
+Merchant batch confirmation requires a distinct validated receiver record for each order (one atomic write with all bookings). Freight contact is collected only when the sender requests partner review; it is not part of estimates, bulk lists or public tracking. Only the sender and currently assigned approved partner can read an active freight contact. Cancellation/decline revokes partner access. This is not a freight reservation or real carrier integration.

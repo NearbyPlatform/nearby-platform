@@ -43,17 +43,23 @@ begin
  perform set_config('request.jwt.claim.sub',a||'000000000002',true);
  begin perform public.nearby_pilot_freight_action('merchant','request',jsonb_build_object('quoteId',q));raise exception 'Other customer submitted quote';exception when sqlstate 'PT404' then null;end;
  perform set_config('request.jwt.claim.sub',a||'000000000001',true);
- x:=public.nearby_pilot_freight_action('customer','request',jsonb_build_object('quoteId',q));
+ begin perform public.nearby_pilot_freight_action('customer','request',jsonb_build_object('quoteId',q));raise exception 'Missing contact accepted';exception when sqlstate 'PT400' then null;end;
+ x:=public.nearby_pilot_freight_action('customer','request',jsonb_build_object('quoteId',q,'recipient','{"name":"Synthetic Receiver","phone":"+2348000000000","alternatePhone":"","address":"Synthetic destination","instructions":""}'::jsonb));
  if x->>'status'<>'requested' then raise exception 'Request failed';end if;
- perform public.nearby_pilot_freight_action('customer','request',jsonb_build_object('quoteId',q));
+ perform public.nearby_pilot_freight_action('customer','request',jsonb_build_object('quoteId',q,'recipient','{"name":"Synthetic Receiver","phone":"+2348000000000","alternatePhone":"","address":"Synthetic destination","instructions":""}'::jsonb));
+ if x::text like '%Synthetic Receiver%' or public.nearby_pilot_freight_action('customer','recipient',jsonb_build_object('quoteId',q))->'recipient'->>'name'<>'Synthetic Receiver' then raise exception 'Freight contact missing or leaked';end if;
  perform set_config('request.jwt.claim.sub',a||'000000000007',true);
  if jsonb_array_length(public.nearby_pilot_freight('transport_partner')->'requests')<>1 then raise exception 'Partner request unavailable';end if;
+ if public.nearby_pilot_freight_action('transport_partner','recipient',jsonb_build_object('quoteId',q))->'recipient'->>'name'<>'Synthetic Receiver' then raise exception 'Assigned contact missing';end if;
  x:=public.nearby_pilot_freight_action('transport_partner','review',jsonb_build_object('quoteId',q,'note','Synthetic review; carrier capacity not confirmed.'));
  if x->>'status'<>'reviewed' then raise exception 'Review failed';end if;
  perform set_config('request.jwt.claim.sub',a||'000000000001',true);
  if public.nearby_pilot_freight('customer')->'requests'->0->>'status'<>'reviewed' then raise exception 'Sender review missing';end if;
  x:=public.nearby_pilot_freight_action('customer','cancel',jsonb_build_object('quoteId',q));
  if x->>'status'<>'cancelled' then raise exception 'Cancel failed';end if;
+ perform set_config('request.jwt.claim.sub',a||'000000000007',true);
+ begin perform public.nearby_pilot_freight_action('transport_partner','recipient',jsonb_build_object('quoteId',q));raise exception 'Cancelled contact leaked';exception when sqlstate 'PT404' then null;end;
+
  perform set_config('request.jwt.claim.sub',a||'000000000008',true);
  perform public.nearby_pilot_freight_action('administrator','pause',jsonb_build_object('rateId',r));
  perform set_config('request.jwt.claim.sub',a||'000000000001',true);

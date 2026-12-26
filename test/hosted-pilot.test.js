@@ -250,3 +250,22 @@ test('receiver status exposes only a status and timestamp, share management need
  assert.equal((await h(request('receiver-status',{method:'POST',body:{token:'bad'}}))).status,404);
  assert.equal((await h(request('receiver-share',{method:'POST',body:{bookingId:'20000000-0000-4000-8000-000000000001',action:'create'}}))).status,401);assert.equal(calls,1);
 });
+
+test('batch and freight contacts are required, normalized, scoped, and never forwarded with extra fields',async()=>{
+ const id='10000000-0000-4000-8000-000000000001',calls=[];
+ const h=createHostedPilotHandler({env,fetcher:async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});return json({ok:true});}});
+ const post=(role,route,action,data)=>h(request(route,{method:'POST',headers:{Cookie:'nearby_sb_access='+token+'; nearby_sb_portal='+role},body:{action,data}}));
+ const recipient={name:'Synthetic Receiver',phone:'08000000000',address:'Synthetic destination',extra:'discard'};
+ const clean={name:'Synthetic Receiver',phone:'+2348000000000',address:'Synthetic destination',alternatePhone:'',instructions:''};
+ assert.equal((await post('merchant','merchant-batch-action','book',{batchId:id,choices:{[id]:id}})).status,400);
+ assert.equal((await post('merchant','merchant-batch-action','book',{batchId:id,choices:{[id]:id},recipients:{bad:recipient}})).status,400);
+ assert.equal((await post('customer','merchant-batch-action','book',{batchId:id,choices:{[id]:id},recipients:{[id]:recipient}})).status,403);
+ assert.equal((await post('merchant','merchant-batch-action','book',{batchId:id,choices:{[id]:id},recipients:{[id]:recipient},unexpected:'discard'})).status,200);
+ assert.deepEqual(calls.at(-1).body,{p_role:'merchant',p_action:'book',p_data:{batchId:id,choices:{[id]:id},recipients:{[id]:clean}}});
+ assert.equal((await post('customer','freight-action','request',{quoteId:id})).status,400);
+ assert.equal((await post('customer','freight-action','request',{quoteId:id,recipient,unexpected:'discard'})).status,200);
+ assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_action:'request',p_data:{quoteId:id,recipient:clean}});
+ assert.equal((await post('administrator','freight-action','recipient',{quoteId:id})).status,403);
+ assert.equal((await post('transport_partner','freight-action','recipient',{quoteId:id})).status,200);
+ assert.equal(calls.length,3);
+});
