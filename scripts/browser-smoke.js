@@ -903,23 +903,24 @@ try{
   await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:'customer@example.invalid'});
   await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
   await click('#pilot-login-form button[type=submit]');await visible('Sender desk');
-  await click('#mobile-nav [data-view=send]');await declareParcel();
-  await click('#route-form button[type=submit]');await visible('Choose your delivery');
+  const idle=()=>waitFor(()=>exec('return !document.querySelector("#entry[aria-busy],#workspace[aria-busy]")'),'booking request settled');
+  await idle();await click('#mobile-nav [data-view=send]');await declareParcel();
+  await click('#route-form button[type=submit]');await visible('Choose your delivery');await idle();
   await click('[data-action=select-offer]');await visible('Who is receiving it?');
   await click('[data-action=confirm]');assert.equal(recipientBooking,null,'Missing recipient blocks booking');
   for(const [id,value] of [['recipient-name','Synthetic Receiver'],['recipient-phone','08000000000'],['recipient-address','Synthetic test destination']]){
     await wd('/session/'+session+'/element/'+await element('#'+id)+'/value','POST',{text:value});
   }
   await assertNoOverflow('390px recipient checkout');await shot('nearby-recipient-review');
-  await click('[data-action=confirm]');await visible('Track shipment');assert.ok(recipientBooking);
-  await click('[data-action=recipient-details]');await visible('Synthetic Receiver');await click('.dialog-close');
+  await click('[data-action=confirm]');await visible('Track shipment');await idle();assert.ok(recipientBooking);
+  await click('[data-action=recipient-details]');await visible('Synthetic Receiver');await idle();await click('.dialog-close');
   await click('[data-action=receiver-share]');await click('[data-action=receiver-create]');
-  const link=await waitFor(()=>exec('return document.querySelector("#receiver-share-url")?.value'),'receiver share URL produced');assert.ok(link.endsWith('#'+'a'.repeat(64)));
+  const link=await waitFor(()=>exec('return document.querySelector("#receiver-share-url")?.value'),'receiver share URL produced');assert.ok(link.endsWith('#'+'a'.repeat(64)));await idle();
   await click('.dialog-close');
 
   await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
   await wd('/session/'+session+'/url','POST',{url:link});
-  await visible('In transit');await click('[data-action=receiver-refresh]');await visible('In transit');
+  await visible('In transit');await idle();await click('[data-action=receiver-refresh]');await visible('In transit');
   await assertNoOverflow('390px receiver tracking');await shot('nearby-receiver-tracking');
   console.log('Receiver share: expiring status-only link, independent recipient page and anonymous status passed.');
   console.log('Recipient checkout: no private quote data, required fields, normalized phone, confirmed booking and scoped disclosure passed.');
