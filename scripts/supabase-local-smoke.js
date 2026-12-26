@@ -66,6 +66,11 @@ try{
   const customer=client(),rider=client(),hub=client(),merchant=client(),wrong=client();
   await assert.rejects(wrong.setRole('administrator',accounts.customer),{code:'forbidden'});
   await Promise.all([customer.setRole('customer',accounts.customer),rider.setRole('rider',accounts.rider),hub.setRole('outlet',accounts.outlet),merchant.setRole('merchant',accounts.merchant)]);
+  const guest=await client().guestEstimate({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',weightKg:2});
+  assert.equal(guest.type,'interstate');assert.ok(guest.minMinor>0&&guest.maxMinor>=guest.minMinor);
+  const authenticatedPreview=await customer.pricePreview({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',weightKg:2});
+  assert.equal(guest.minMinor,Math.min(...authenticatedPreview.offers.map(o=>o.amount.minor)));
+  assert.equal(guest.maxMinor,Math.max(...authenticatedPreview.offers.map(o=>o.amount.minor)));
   const q=await customer.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',parcelDetails:parcelFixture});
   assert.equal(q.route.type,'local');assert.equal(q.offers[0].amount.minor,240000);
   const recipient={name:'Synthetic Receiver',phone:'+2348000000000',alternatePhone:'',address:'Synthetic test destination',instructions:''};

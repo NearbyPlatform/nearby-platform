@@ -16,6 +16,15 @@ set local role anon;
 do $$begin
  if has_function_privilege(current_user,'public.nearby_pilot_recipient(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_book_recipient(text,uuid,uuid,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_parcel_photo(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_quote_details(text,text,text,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operations(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operation_advance(text,uuid,integer)','EXECUTE') then raise exception 'Anonymous operations access'; end if;
 end$$;
+do $$declare v jsonb; begin
+ v:=public.nearby_pilot_guest_estimate('abj-wuse','lag-ikeja','small',2.5);
+ if v->>'type'<>'interstate' or (v->>'minMinor')::bigint<=0 or (v->>'maxMinor')::bigint<(v->>'minMinor')::bigint
+ or (select count(*) from jsonb_object_keys(v))<>6 or v?'offers' or v?'serviceAvailability' then raise exception 'Guest estimate invalid or private metadata leaked';end if;
+ v:=public.nearby_pilot_guest_estimate('abj-wuse','abj-garki','small',1);
+ if v->>'type'<>'local' then raise exception 'Local guest classification';end if;
+ begin perform public.nearby_pilot_guest_estimate('abj-wuse','abj-wuse','small',1);raise exception 'Same area accepted';exception when sqlstate 'PT400' then null;end;
+ begin perform public.nearby_pilot_guest_estimate('abj-wuse','lag-ikeja','small',99);raise exception 'Invalid guest weight accepted';exception when sqlstate 'PT400' then null;end;
+end$$;
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
