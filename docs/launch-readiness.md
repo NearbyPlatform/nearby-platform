@@ -13,3 +13,6 @@ Customers and merchants see an advisory availability indicator in price previews
 5. Connect a dedicated payment sandbox, complete secure reconciliation and settlement acceptance, obtain operational and legal/accounting approval and perform physical device testing before accepting real shipments or funds.
 
 No tariff, roster membership, service enablement, new user, provider, payment, or subscription is changed by this release.
+
+### Commercial commissioning facts
+The administrator's launch readiness view also reports actual journey policy revision, approved active partners and corridor rates, freight rates, database payment mode, payout switch, counts of active test/live recipients, confirmed test collections and unresolved payout records. No credential, beneficiary code, individual payment or private shipment data is returned. These checks are read-only and cannot enable commercial launch. Provider account approval, messaging/identity onboarding, real partner contracts, insurance and field acceptance remain outside this diagnostic.

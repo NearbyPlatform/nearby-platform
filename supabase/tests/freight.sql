@@ -27,6 +27,7 @@ begin
  x:=public.nearby_pilot_freight_action('administrator','publish',data||'{"mode":"sea","divisor":1000000,"etaHours":720}'::jsonb);
  select (v->>'id')::uuid into r2 from jsonb_array_elements(x->'rates') v where v->>'mode'='sea';
  if r is null or r2 is null then raise exception 'Rate missing';end if;
+ if public.nearby_pilot_launch_readiness('administrator')->'commercial'->>'freightRates'<>'2' or public.nearby_pilot_launch_readiness('administrator')->'commercial'->>'approvedPartners'<>'1' then raise exception 'Commissioning freight facts stale';end if;
  begin perform public.nearby_pilot_freight_action('administrator','publish',data||'{"mode":"domestic_air"}'::jsonb);raise exception 'Invalid international domestic classification';exception when sqlstate 'PT400' then null;end;
  perform set_config('request.jwt.claim.sub',a||'000000000001',true);
  begin perform public.nearby_pilot_freight_action('customer','publish',data);raise exception 'Customer published tariff';exception when sqlstate 'PT403' then null;end;
