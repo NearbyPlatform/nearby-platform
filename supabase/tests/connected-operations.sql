@@ -19,7 +19,13 @@ end$$;
 do $$declare v jsonb; begin
  v:=public.nearby_pilot_guest_estimate('abj-wuse','lag-ikeja','small',2.5);
  if v->>'type'<>'interstate' or (v->>'minMinor')::bigint<=0 or (v->>'maxMinor')::bigint<(v->>'minMinor')::bigint
- or (select count(*) from jsonb_object_keys(v))<>6 or v?'offers' or v?'serviceAvailability' then raise exception 'Guest estimate invalid or private metadata leaked';end if;
+ or (select count(*) from jsonb_object_keys(v))<>7 or v?'offers' or v?'serviceAvailability' then raise exception 'Guest estimate invalid or private metadata leaked';end if;
+ if jsonb_array_length(v->'options')<1 or exists(select 1 from jsonb_array_elements(v->'options') o where
+   (select count(*) from jsonb_object_keys(o))<>2 or not(o?'amountMinor' and o?'charges') or
+   (select sum(value::bigint) from jsonb_each_text(o->'charges'))<>(o->>'amountMinor')::bigint
+   or (o->>'amountMinor')::bigint not between (v->>'minMinor')::bigint and (v->>'maxMinor')::bigint
+   or exists(select 1 from jsonb_object_keys(o->'charges') k where k not in ('base','route','parcel','pickup','originHub','originStorage','linehaul','destinationHub','destinationStorage','lastMile','platform')))
+ then raise exception 'Guest price options leaked metadata or failed reconciliation';end if;
  v:=public.nearby_pilot_guest_estimate('abj-wuse','abj-garki','small',1);
  if v->>'type'<>'local' then raise exception 'Local guest classification';end if;
  begin perform public.nearby_pilot_guest_estimate('abj-wuse','abj-wuse','small',1);raise exception 'Same area accepted';exception when sqlstate 'PT400' then null;end;

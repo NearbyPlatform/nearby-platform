@@ -3,6 +3,21 @@ import {DomainError} from '../../packages/core/logistics.js';
 import {DEMO_ROLES} from '../../packages/core/modules.js';
 
 const fail=(status,code,message)=>{throw new DomainError(status,code,message);};
+// Public pricing projection: no IDs, roster, availability, contracts or precise
+// locations. Revalidate amounts from the database before returning them.
+const guestChargeKeys=new Set(['base','route','parcel','pickup','originHub','originStorage','linehaul','destinationHub','destinationStorage','lastMile','platform']);
+function publicGuestOptions(v){
+ if(v.options===undefined)return undefined; // additive migration rollout
+ if(!Array.isArray(v.options)||v.options.length<1||v.options.length>20)fail(502,'database_response','The estimate service returned an unexpected response.');
+ return v.options.map(o=>{
+  const amountMinor=o?.amountMinor,charges=o?.charges;
+  if(!Number.isSafeInteger(amountMinor)||amountMinor<v.minMinor||amountMinor>v.maxMinor||!charges||typeof charges!=='object'||Array.isArray(charges))fail(502,'database_response','The estimate service returned an unexpected response.');
+  const entries=Object.entries(charges).filter(([key])=>guestChargeKeys.has(key));
+  if(!entries.length||entries.some(([,amount])=>!Number.isSafeInteger(amount)||amount<0)||entries.reduce((n,[,amount])=>n+amount,0)!==amountMinor)fail(502,'database_response','The estimate service returned an unexpected response.');
+  return {amountMinor,charges:Object.fromEntries(entries)};
+ });
+}
+
 const jwtPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const errors={
@@ -138,7 +153,8 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       const {pickupId,dropoffId,parcelType,weightKg}=validateGuestEstimate(await readJson(req));
       const v=await rpc('guest_estimate',null,{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType,p_weight_kg:weightKg});
       if(!v||!['local','intrastate','interstate'].includes(v.type)||!Number.isSafeInteger(v.minMinor)||!Number.isSafeInteger(v.maxMinor)||v.minMinor<0||v.maxMinor<v.minMinor||!Number.isFinite(v.distanceKm)||v.distanceKm<=0||v.distanceKm>3000)fail(502,'database_response','The estimate service returned an unexpected response.');
-      json(res,200,{type:v.type,minMinor:v.minMinor,maxMinor:v.maxMinor,distanceKm:v.distanceKm,managed:v.managed===true,pilotOnly:true});return true;
+      const options=publicGuestOptions(v);
+      json(res,200,{type:v.type,minMinor:v.minMinor,maxMinor:v.maxMinor,distanceKm:v.distanceKm,managed:v.managed===true,pilotOnly:true,...(options?{options}:{})});return true;
     }
     if(method==='POST'&&route==='/onboarding-request'){
       const data=await readJson(req),{role,email,consent}=data||{};
