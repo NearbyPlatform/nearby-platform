@@ -99,6 +99,7 @@ const withPilotMode=path=>hostedMode?path:path+'?mode='+(databaseMode?'database'
 const entryUrl=(role=null,signup=false)=>withPilotMode(role?portalPath(role,signup?'sign-up':'sign-in'):'/workspaces');
 const homeUrl=()=>withPilotMode('/');
 const estimateUrl=()=>withPilotMode('/estimate');
+const publicBookingUrl=()=>databaseMode?estimateUrl():entryUrl('customer');
 const networkUrl=()=>withPilotMode('/network');
 const dashboardUrl=role=>withPilotMode(portalPath(role,'dashboard'));
 const portalDetails={
@@ -119,8 +120,8 @@ function publicHeader(current='home'){
 }
 function publicFooter(){return `<footer class="logistics-footer"><div>${landingBrand()}<small>Moving people, parcels and businesses across Nigeria.</small></div><nav aria-label="Footer navigation"><a href="${esc(networkUrl())}">How it works</a><a href="${esc(entryUrl())}">All workspaces</a></nav><span>${icon('shield')} Invitation-only development · No real deliveries or payments</span></footer>`;}
 function landingHome(){
- return `<div class="logistics-site customer-home">${publicHeader()}<div class="logistics-content"><section class="logistics-hero" aria-labelledby="logistics-hero-title"><div class="logistics-hero-photo" role="img" aria-label="Illustrative active Nigerian logistics hub with couriers, delivery vans and parcel loading"></div><div class="logistics-hero-shade"></div><div class="logistics-hero-content"><h1 id="logistics-hero-title"><span>From here.</span><span>To <em>anywhere.</em></span></h1><p>Send across town, across states or across borders. One connected logistics network.</p><div class="logistics-actions"><a class="logistics-cta" href="${esc(entryUrl('customer'))}">Send a parcel ${icon('arrow')}</a><a class="customer-signup" href="${esc(entryUrl('customer',true))}">New to Nearby? Request access ${icon('chevron')}</a></div></div><div class="logistics-journey" aria-label="Illustrative delivery stages"><div class="journey-top"><span>${icon('track')} THE DELIVERY JOURNEY</span><small>Illustration</small></div><ol class="journey-motion"><li><span>${icon('package')}</span><strong>Pickup</strong></li><li><span>${icon('warehouse')}</span><strong>Hub</strong></li><li><span>${icon('truck')}</span><strong>Linehaul</strong></li><li><span>${icon('check')}</span><strong>Delivery</strong></li></ol><a href="${esc(networkUrl())}">Explore the network ${icon('arrow')}</a></div></section>
- <section class="logistics-launch" aria-label="Start your journey">${databaseMode?'<a href="'+esc(estimateUrl())+'"><span class="launch-icon">'+icon('pin')+'</span><div><strong>Check delivery price</strong><small>Estimate before you sign in</small></div>'+icon('arrow')+'</a>':''}<a href="${esc(entryUrl('customer'))}"><span class="launch-icon">${icon('package')}</span><div><strong>Send &amp; track</strong><small>Personal deliveries and parcel visibility</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('merchant'))}"><span class="launch-icon amber">${icon('business')}</span><div><strong>Move your business</strong><small>Order fulfilment and shipping operations</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('rider'))}"><span class="launch-icon blue">${icon('bike')}</span><div><strong>Deliver with Nearby</strong><small>Dispatch assignments and secure handoffs</small></div>${icon('arrow')}</a></section>
+ return `<div class="logistics-site customer-home">${publicHeader()}<div class="logistics-content"><section class="logistics-hero" aria-labelledby="logistics-hero-title"><div class="logistics-hero-photo" role="img" aria-label="Illustrative active Nigerian logistics hub with couriers, delivery vans and parcel loading"></div><div class="logistics-hero-shade"></div><div class="logistics-hero-content"><h1 id="logistics-hero-title"><span>From here.</span><span>To <em>anywhere.</em></span></h1><p>Send across town, across states or across borders. One connected logistics network.</p><div class="logistics-actions"><a class="logistics-cta" href="${esc(publicBookingUrl())}">Send a parcel ${icon('arrow')}</a><a class="customer-signup" href="${esc(entryUrl('customer'))}">Already have an account? Sign in ${icon('chevron')}</a></div></div><div class="logistics-journey" aria-label="Illustrative delivery stages"><div class="journey-top"><span>${icon('track')} THE DELIVERY JOURNEY</span><small>Illustration</small></div><ol class="journey-motion"><li><span>${icon('package')}</span><strong>Pickup</strong></li><li><span>${icon('warehouse')}</span><strong>Hub</strong></li><li><span>${icon('truck')}</span><strong>Linehaul</strong></li><li><span>${icon('check')}</span><strong>Delivery</strong></li></ol><a href="${esc(networkUrl())}">Explore the network ${icon('arrow')}</a></div></section>
+ <section class="logistics-launch" aria-label="Start your journey">${databaseMode?'<a href="'+esc(estimateUrl())+'"><span class="launch-icon">'+icon('pin')+'</span><div><strong>Check delivery price</strong><small>Estimate before you sign in</small></div>'+icon('arrow')+'</a>':''}<a href="${esc(publicBookingUrl())}"><span class="launch-icon">${icon('package')}</span><div><strong>Send &amp; track</strong><small>Personal deliveries and parcel visibility</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('merchant'))}"><span class="launch-icon amber">${icon('business')}</span><div><strong>Move your business</strong><small>Order fulfilment and shipping operations</small></div>${icon('arrow')}</a><a href="${esc(entryUrl('rider'))}"><span class="launch-icon blue">${icon('bike')}</span><div><strong>Deliver with Nearby</strong><small>Dispatch assignments and secure handoffs</small></div>${icon('arrow')}</a></section>
  ${publicServices()}
  <section class="logistics-bottom"><div><h2>One journey. Every department.</h2><p>From booking and dispatch to hub custody and delivery confirmation, each team has its own workspace.</p></div><a class="logistics-text-link" href="${esc(entryUrl())}">Explore all eight workspaces ${icon('arrow')}</a></section></div>${publicFooter()}</div>`;
 }
@@ -133,9 +134,9 @@ function publicServices(){
  return `<section class="freight-public service-explorer" aria-labelledby="service-explorer-title"><div class="freight-public-title"><h2 id="service-explorer-title">How are we moving it?</h2></div><div class="service-selector" role="group" aria-label="Delivery mode">${publicModes.map(([id,label,glyph],i)=>`<button data-public-mode="${id}" aria-pressed="${i===0}">${glyph==='✈'?'<span aria-hidden="true">✈</span>':icon(glyph)}${label}</button>`).join('')}</div><div id="service-explorer-detail" aria-live="polite">${serviceDetail(publicModes[0])}</div></section>`;
 }
 function serviceDetail([id,label,glyph,title,description,action]){
- return `<div class="service-detail"><div><h3>${esc(title)}</h3><p>${esc(description)}</p><small>${id==='road'?'Invitation-only test bookings':'Estimates only · no carrier reservation yet'}</small></div><a class="service-detail-link" href="${esc(entryUrl('customer'))}">${esc(action)} ${icon('arrow')}</a></div>`;
+ return `<div class="service-detail"><div><h3>${esc(title)}</h3><p>${esc(description)}</p><small>${id==='road'?'Invitation-only test bookings':'Estimates only · no carrier reservation yet'}</small></div><a class="service-detail-link" href="${esc(id==='road'?publicBookingUrl():entryUrl('customer'))}">${esc(action)} ${icon('arrow')}</a></div>`;
 }
-let guestSelection=null,guestResult=null;
+let guestSelection=null,guestResult=null,guestStep=1,guestAuth='signin',guestAccessRequested=false;
 const guestDraftKey='nearby:estimate:v1';
 function receiverTrackPage(){
  const valid=/^#[0-9a-f]{64}$/.test(location.hash);
@@ -151,18 +152,47 @@ async function showReceiverStatus(){
 function openReceiverShare(id){
  networkDialog('Receiver tracking link','Share status without requiring a Nearby account. Creating a new link replaces the previous one. Links expire after seven days. Never share the delivery PIN with the link.',btn('Create new link','data-action="receiver-create" data-id="'+esc(id)+'"')+btn('Revoke existing link','data-action="receiver-revoke" data-id="'+esc(id)+'"','','secondary'));
 }
+// Sensitive guest fields are kept only in this page's memory, never in URLs,
+ // browser storage or anonymous RPCs. The actual price is recalculated after login.
 function guestEstimatePage(){
- const options=samplePoints.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.area+', '+p.city+', '+p.region)+'</option>').join('');
- return `<div class="logistics-site directory-site">${publicHeader()}<div class="logistics-content directory-content"><a class="logistics-back" href="${esc(homeUrl())}">${icon('back')} Nearby home</a><section class="directory-heading"><div><h1>Where to?</h1><p>Get a delivery estimate first. No account or personal information required.</p></div></section><section class="guest-estimate-layout"><form id="guest-estimate-form" class="landing-form guest-estimate-form"><label for="guest-pickup">Pickup area</label><select id="guest-pickup" name="pickupId" required><option value="">Choose pickup area</option>${options}</select><label for="guest-dropoff">Delivery area</label><select id="guest-dropoff" name="dropoffId" required><option value="">Choose delivery area</option>${options}</select><label for="guest-size">Parcel size</label><select id="guest-size" name="parcelType">${sizes.map(s=>'<option value="'+esc(s.id)+'" '+(s.id==='small'?'selected':'')+'>'+esc(s.name)+'</option>').join('')}</select><label for="guest-weight">Weight (kg)</label><input id="guest-weight" type="number" name="weightKg" required min=".01" max="25" step=".01" inputmode="decimal" placeholder="e.g. 2"><p class="parcel-hint">Supported pilot areas only. Exact addresses and receiver details are collected after sign-in.</p>${btn('Calculate estimate','type="submit" '+(databaseReady===true?'':'disabled'))}</form><section class="guest-estimate-result" aria-live="polite" id="guest-estimate-result"><span class="service-icon green">${icon('package')}</span><h2>Estimate your delivery</h2><p>${databaseReady===false?'The estimate service is unavailable. Please try again later.':'Choose two service areas and enter the parcel weight.'}</p><small>No real delivery or payment occurs in this pilot.</small></section></section></div>${publicFooter()}</div>`;
+ const sel=guestSelection||{},options=(value)=>samplePoints.map(p=>'<option value="'+esc(p.id)+'" '+(value===p.id?'selected':'')+'>'+esc(p.area+', '+p.city+', '+p.region)+'</option>').join('');
+ const titles=['Where to?','What are you sending?','Who is receiving it?','Review your delivery'];
+ const subtitles=['Get a price estimate without an account.','Tell us about the packed parcel.','The receiver does not need a Nearby account.','Sign in only when you’re ready to continue.'];
+ const steps=['Route','Parcel','Receiver','Review'];
+ const progress='<ol class="guest-progress" aria-label="Booking progress">'+steps.map((label,i)=>'<li '+(guestStep===i+1?'aria-current="step"':'')+' class="'+(guestStep>=i+1?'reached':'')+'"><span>'+(i+1)+'</span>'+label+'</li>').join('')+'</ol>';
+ const back=guestStep>1?'<button class="text-btn guest-back" data-action="guest-back">'+icon('back')+' Back</button>':'<a class="logistics-back" href="'+esc(homeUrl())+'">'+icon('back')+' Nearby home</a>';
+ const parcelForm='<form id="guest-parcel-form" class="landing-form guest-estimate-form" autocomplete="off">'+parcelFields().replace('name="parcelWeight" type="number"','name="parcelWeight" readonly type="number"').replace('Photo ready · submitted when you compare options.','Photo ready · kept on this page until sign-in.').replace('The declared weight is for handling and verification. Pilot prices still use parcel size.','Change the weight on the route step to recalculate the estimate.')+btn('Continue to receiver','type="submit"')+'</form>';
+ const receiverForm=recipientFields().replace('id="recipient-form"','id="guest-recipient-form"').replace('class="recipient-form"','class="recipient-form guest-estimate-form"').replace('</form>',btn('Review delivery','type="submit"')+'</form>');
+ const estimateForm=`<form id="guest-estimate-form" class="landing-form guest-estimate-form"><label for="guest-pickup">Pickup area</label><select id="guest-pickup" name="pickupId" required><option value="">Choose pickup area</option>${options(sel.pickupId)}</select><label for="guest-dropoff">Delivery area</label><select id="guest-dropoff" name="dropoffId" required><option value="">Choose delivery area</option>${options(sel.dropoffId)}</select><label for="guest-size">Parcel size</label><select id="guest-size" name="parcelType">${sizes.map(x=>'<option value="'+esc(x.id)+'" '+((sel.parcelType||'small')===x.id?'selected':'')+'>'+esc(x.name)+'</option>').join('')}</select><label for="guest-weight">Weight (kg)</label><input id="guest-weight" type="number" name="weightKg" required min=".01" max="25" step=".01" inputmode="decimal" value="${esc(sel.weightKg||'')}" placeholder="e.g. 2"><p class="parcel-hint">Choose supported pilot areas. No personal details are sent for the estimate.</p>${btn('Calculate estimate','type="submit" '+(databaseReady===true?'':'disabled'))}</form>`;
+ const summary=guestStep===4?'<div class="guest-review"><h3>Shipment summary</h3><dl><dt>Pickup</dt><dd>'+esc(pointLabel(getSamplePoint(sel.pickupId)))+'</dd><dt>Destination</dt><dd>'+esc(pointLabel(getSamplePoint(sel.dropoffId)))+'</dd><dt>Parcel</dt><dd>'+esc(labelForSize(sel.parcelType))+' · '+esc(sel.weightKg)+' kg · '+esc(parcelDraft.description)+'</dd><dt>Receiver</dt><dd>'+esc(recipientDraft.name)+' · '+esc(recipientDraft.phone)+'</dd><dt>Delivery address</dt><dd>'+esc(recipientDraft.address)+'</dd></dl></div>':'';
+ return `<div class="logistics-site directory-site"><div>${publicHeader()}</div><div class="logistics-content directory-content guest-booking">${back}<section class="directory-heading"><div><h1>${titles[guestStep-1]}</h1><p>${subtitles[guestStep-1]}</p></div></section>${progress}<section class="guest-estimate-layout">${guestStep===1?estimateForm:guestStep===2?parcelForm:guestStep===3?receiverForm:guestCheckoutForm()}<section class="guest-estimate-result" aria-live="polite" id="guest-estimate-result">${guestResult?guestEstimateSummary(guestResult,guestStep===1):'<span class="service-icon green">'+icon('package')+'</span><h2>Estimate your delivery</h2><p>'+(databaseReady===false?'The estimate service is unavailable. Please try again later.':'Choose two service areas and enter the parcel weight.')+'</p><small>No real delivery or payment occurs in this pilot.</small>'}${summary}</section></section><p class="guest-privacy">${icon('shield')} Private details stay on this page until you sign in. Refreshing or leaving clears them. Use fictional details for this pilot.</p></div>${publicFooter()}</div>`;
 }
-function renderGuestEstimate(v){
+function guestEstimateSummary(v,showContinue=false){
  const range=money(v.minMinor)+(v.minMinor===v.maxMinor?'':' – '+money(v.maxMinor));
- $('#guest-estimate-result').innerHTML='<span class="service-icon green">'+icon('check')+'</span><p>'+esc(tariffTypes[v.type])+'</p><h2>'+esc(range)+'</h2><p>'+esc(v.distanceKm)+' km approximate straight-line distance · '+(v.managed?'Manager-configured pilot pricing':'Sample tariff')+'</p><small>Estimate only. A signed-in quote confirms applicable charges and availability. No payment or capacity reserved.</small>'+btn('Continue to booking','data-action="guest-continue"')+'<a class="text-btn" href="'+esc(entryUrl('customer',true))+'">New to Nearby? Request access</a>';
+ return '<span class="service-icon green">'+icon('check')+'</span><p>'+esc(tariffTypes[v.type])+'</p><h2>'+esc(range)+'</h2><p>'+esc(v.distanceKm)+' km approximate straight-line distance · '+(v.managed?'Manager-configured pilot pricing':'Sample tariff')+'</p><small>Estimate only. Final options and charges are checked after sign-in. No payment or capacity reserved.</small>'+(showContinue?btn('Continue to parcel details','data-action="guest-continue"'):'');
 }
+function renderGuestEstimate(v){$('#guest-estimate-result').innerHTML=guestEstimateSummary(v,true);}
+function guestCheckoutForm(){
+ const tabs='<div class="auth-tabs" aria-label="Account action"><button type="button" data-action="guest-auth-signin" '+(guestAuth==='signin'?'aria-current="page"':'')+'>Sign in</button><button type="button" data-action="guest-auth-signup" '+(guestAuth==='signup'?'aria-current="page"':'')+'>New customer</button></div>';
+ return '<section class="guest-estimate-form guest-checkout">'+tabs+'<h2>'+(guestAuth==='signin'?'Continue with your account':'Request a customer account')+'</h2>'+(guestAuth==='signin'?'<form id="guest-login-form" class="landing-form"><label for="pilot-email">Email address</label><input id="pilot-email" name="email" type="email" autocomplete="username" required maxlength="254"><label for="pilot-code">Password</label><input id="pilot-code" name="password" type="password" autocomplete="current-password" required maxlength="256">'+btn('Sign in and confirm price','type="submit"')+'</form>':guestAccessRequested?'<p role="status">Request received. Your account is not active yet. Return to sign in when your invitation has been approved.</p>':'<p>Customer accounts still require pilot approval. You can request access without losing the details on this page.</p><form id="guest-invite-form" class="landing-form"><label for="guest-email">Email address</label><input id="guest-email" name="email" type="email" autocomplete="email" required maxlength="254"><label class="onboarding-consent"><input type="checkbox" name="consent" required><span>I agree to Nearby using my email to review my request for up to 30 days.</span></label>'+btn('Request invitation','type="submit"')+'</form>')+'<p id="guest-checkout-error" class="entry-error" role="alert"></p></section>';
+}
+function renderGuestStep(next){guestStep=next;render();focusPage(entryRoot);}
 function continueGuestEstimate(){
  if(!guestSelection||!guestResult)return;
- try{sessionStorage.setItem(guestDraftKey,JSON.stringify({route:guestSelection,until:Date.now()+30*60*1000}));}catch{}
- location.assign(entryUrl('customer'));
+ parcelDraft.weightKg=String(guestSelection.weightKg);
+ renderGuestStep(2);
+}
+function saveGuestParcel(form){const d=new FormData(form);parcelDraft={...parcelDraft,weightKg:String(guestSelection.weightKg),description:String(d.get('parcelDescription')||''),handling:String(d.get('parcelHandling')||'standard'),instructions:String(d.get('parcelInstructions')||'')};}
+function guestBack(){if(mutationPending)return;const form=$('#guest-parcel-form');if(form)saveGuestParcel(form);const rec=$('#guest-recipient-form');if(rec)recipientDraft=Object.fromEntries(new FormData(rec));renderGuestStep(Math.max(1,guestStep-1));}
+async function submitGuestLogin(email,password){
+ const data=validateGuestEstimate(guestSelection),details=validateParcelDetails({...parcelDraft,weightKg:data.weightKg}),recipient=validateRecipient(recipientDraft);
+ // Force the customer role; neither the browser route nor draft can grant access.
+ await store.setRole('customer',{email,password});
+ if(store.role!=='customer')throw Error('A customer account is required.');
+ // No private data is persisted through navigation; transition in the same document.
+ const draft={route:{pickupId:data.pickupId,dropoffId:data.dropoffId,parcelType:data.parcelType},parcel:details,recipient};
+ guestSelection=null;guestResult=null;guestStep=1;guestAccessRequested=false;
+ await enterWorkspace(true,undefined,true,draft);
 }
 function consumeGuestEstimate(){
  try{const raw=sessionStorage.getItem(guestDraftKey);sessionStorage.removeItem(guestDraftKey);if(!raw)return false;const saved=JSON.parse(raw);if(saved.until<Date.now())return false;const draft=validateGuestEstimate(saved.route);route={pickupId:draft.pickupId,dropoffId:draft.dropoffId,parcelType:draft.parcelType};parcelDraft.weightKg=String(draft.weightKg);return true;}catch{return false;}
@@ -300,18 +330,25 @@ document.addEventListener('pointercancel',endInteraction,true);
 window.addEventListener('blur',endInteraction);
 document.addEventListener('keydown',e=>{if(workspace.contains(e.target)&&['Enter',' '].includes(e.key)){beginInteraction();endInteraction();}},true);
 document.addEventListener('focusout',()=>{if(syncDeferred)setTimeout(()=>autoSync?.wake(),0);});
-window.addEventListener('pagehide',()=>{void stopForegroundLocation();});
+window.addEventListener('pagehide',()=>{void stopForegroundLocation();if(entryStage==='pilot-estimate'){parcelDraft=emptyParcel();recipientDraft=emptyRecipient();guestSelection=null;guestResult=null;guestStep=1;guestAuth='signin';guestAccessRequested=false;}});
+window.addEventListener('pageshow',e=>{if(e.persisted&&entryStage==='pilot-estimate')render();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)void stopForegroundLocation();maintainLiveSignal();if(!document.hidden)autoSync?.wake();});
 window.addEventListener('online',()=>{maintainLiveSignal();autoSync?.wake();});
 window.addEventListener('offline',()=>{maintainLiveSignal();if(databaseMode&&!entryStage){operationsError='No network connection.';renderSyncedWorkspace();showSyncStatus();}});
-async function enterWorkspace(profile,accessCode,restored=false){
+async function enterWorkspace(profile,accessCode,restored=false,guestResume=null){
   if(!restored){await store.setRole(profile?demoRole:'customer',accessCode);if(databaseMode){location.replace(dashboardUrl(store.role));return;}}
   if(databaseMode&&restored&&pageRoute?.stage!=='dashboard'){history.replaceState(null,'',dashboardUrl(store.role));}
   pilotAssigned=pilotMode&&['rider','outlet'].includes(store.role)?await store.assigned():[];
   resetOperations();await loadOperations();
   demoProfile=profile;resetRoleWorkspace();networkTab='work';stopDraft={enabled:false,pickup:null,dropoff:null};proofDraft=null;
   entryStage=null;parcelDraft=emptyParcel();recipientDraft=emptyRecipient();step=1;quote=null;selected=null;activeBooking=null;bookingKey=null;quoteProblem='';
-  navigate(databaseMode&&store.role==='customer'&&consumeGuestEstimate()?'send':'home');startOperationSync();
+  if(guestResume&&store.role==='customer'){
+    route=guestResume.route;parcelDraft={...guestResume.parcel,weightKg:String(guestResume.parcel.weightKg)};recipientDraft=guestResume.recipient;
+    // A new authenticated quote, never the anonymous estimate, controls the price.
+    try{quote=await store.quote({...route,parcelDetails:validateParcelDetails({...parcelDraft,weightKg:Number(parcelDraft.weightKg)})});step=2;notify('Review the current delivery options and price before confirming.');}
+    catch(error){quote=null;step=1;quoteProblem=error.message||'Unable to refresh your price. Compare delivery options to retry.';}
+    navigate('send');
+  }else navigate(databaseMode&&store.role==='customer'&&consumeGuestEstimate()?'send':'home');startOperationSync();
 }
 async function handleEntry(action){
   if(pilotMode&&action!=='exit'){showEntry('pilot-portals');return;}
@@ -1278,7 +1315,7 @@ function account(){
 function render(){
   entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
   $('#skip-link').href=entryStage?'#entry':'#workspace';
-  if(entryStage){maintainLiveSignal();pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();document.title=pilotMode&&entryStage==='pilot-login'?portalTitle(demoRole)+' · '+(entryMode==='register'?'Request access':'Sign in')+' | Nearby':entryStage==='pilot-portals'?'Choose your workspace | Nearby':entryStage==='pilot-network'?'The Nearby delivery network | Nearby':entryStage==='pilot-estimate'?'Get a delivery estimate | Nearby':entryStage==='pilot-track'?'Track your parcel | Nearby':'Nearby | Logistics, connected.';return;}
+  if(entryStage){maintainLiveSignal();pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();document.title=pilotMode&&entryStage==='pilot-login'?portalTitle(demoRole)+' · '+(entryMode==='register'?'Request access':'Sign in')+' | Nearby':entryStage==='pilot-estimate'?'Prepare your delivery | Nearby':entryStage==='pilot-portals'?'Choose your workspace | Nearby':entryStage==='pilot-network'?'The Nearby delivery network | Nearby':entryStage==='pilot-estimate'?'Get a delivery estimate | Nearby':entryStage==='pilot-track'?'Track your parcel | Nearby':'Nearby | Logistics, connected.';return;}
   document.title=portalTitle(store.role)+' | Nearby';
   document.body.dataset.role=store.role;
   renderNav();
@@ -1399,7 +1436,8 @@ async function runStoreTask(button,fn){
       if(!inline){inline=document.createElement('p');inline.className='request-error entry-error';inline.setAttribute('role','alert');dialog.querySelector('#dialog-content').append(inline);}
       inline.textContent=message;
     }
-    if(entryStage==='pilot-estimate'){const result=$('#guest-estimate-result');if(result)result.innerHTML='<h2>Estimate unavailable</h2><p class="entry-error" role="alert">'+esc(message)+'</p><p>Check the areas and weight, then try again.</p>'; }
+    if(entryStage==='pilot-estimate'&&guestStep===4){const notice=$('#guest-checkout-error');if(notice)notice.textContent=message;}
+    if(entryStage==='pilot-estimate'&&guestStep===1){const result=$('#guest-estimate-result');if(result)result.innerHTML='<h2>Estimate unavailable</h2><p class="entry-error" role="alert">'+esc(message)+'</p><p>Check the areas and weight, then try again.</p>'; }
     if(pilotMode&&entryStage==='pilot-login'){
       let inline=$('#pilot-login-error');if(!inline){inline=document.createElement('p');inline.id='pilot-login-error';inline.className='entry-error';inline.setAttribute('role','alert');($('#pilot-login-form')||$('#onboarding-request-form'))?.append(inline);}inline.textContent=message;
     }
@@ -1463,9 +1501,9 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='parcel-image'){
     const file=e.target.files?.[0];if(!file)return;
-    runStoreTask($('#route-form button[type=submit]'),async()=>{
+    runStoreTask($('#route-form button[type=submit]')||$('#guest-parcel-form button[type=submit]'),async()=>{
       const photo=await compressParcelPhoto(file);parcelDraft.photo=photo;
-      $('#parcel-photo-preview').innerHTML=parcelPhotoPreview();$('#parcel-photo-status').textContent='Photo ready · submitted when you compare options.';announce('Parcel photo attached.');
+      $('#parcel-photo-preview').innerHTML=parcelPhotoPreview();$('#parcel-photo-status').textContent=guestStep===2&&entryStage==='pilot-estimate'?'Photo ready · kept on this page until sign-in.':'Photo ready · submitted when you compare options.';announce('Parcel photo attached.');
     });
     e.target.value='';return;
   }
@@ -1477,6 +1515,10 @@ document.addEventListener('submit',e=>{
  if(e.target.id==='guest-estimate-form'){e.preventDefault();if(!databaseMode||databaseReady!==true)return;const form=e.target,fd=new FormData(form);
    runStoreTask(e.submitter,async()=>{guestSelection=null;guestResult=null;const data=validateGuestEstimate({pickupId:fd.get('pickupId'),dropoffId:fd.get('dropoffId'),parcelType:fd.get('parcelType'),weightKg:Number(fd.get('weightKg'))});const result=await store.guestEstimate(data);const current=new FormData(form);if(data.pickupId!==current.get('pickupId')||data.dropoffId!==current.get('dropoffId')||data.parcelType!==current.get('parcelType')||data.weightKg!==Number(current.get('weightKg')))return;guestSelection=data;guestResult=result;renderGuestEstimate(result);});return;}
 
+ if(e.target.id==='guest-parcel-form'){e.preventDefault();runStoreTask(e.submitter,async()=>{saveGuestParcel(e.target);validateParcelDetails({...parcelDraft,weightKg:Number(parcelDraft.weightKg)});renderGuestStep(3);});return;}
+ if(e.target.id==='guest-recipient-form'){e.preventDefault();runStoreTask(e.submitter,async()=>{recipientDraft=validateRecipient(Object.fromEntries(new FormData(e.target)));renderGuestStep(4);});return;}
+ if(e.target.id==='guest-login-form'){e.preventDefault();if(databaseReady!==true)return;const d=new FormData(e.target);$('#pilot-code').value='';runStoreTask(e.submitter,()=>submitGuestLogin(d.get('email'),d.get('password')));return;}
+ if(e.target.id==='guest-invite-form'){e.preventDefault();if(databaseReady!==true)return;const d=new FormData(e.target);runStoreTask(e.submitter,async()=>{await store.requestAccess('customer',String(d.get('email')||''),d.get('consent')==='on');guestAccessRequested=true;renderGuestStep(4);});return;}
  if(e.target.id==='recipient-form'){e.preventDefault();$('[data-action=confirm]')?.click();return;}
  const marketForm=e.target,mid=marketForm.id;
  if(mid==='freight-recipient-form'){e.preventDefault();const fd=new FormData(marketForm);runStoreTask(e.submitter,async()=>{await store.freightAction('request',{quoteId:marketForm.dataset.id,recipient:readExtraReceiver(fd)});freightPanel(await store.freight());});return;}
@@ -1684,6 +1726,9 @@ document.addEventListener('click',e=>{
         planDialog(`<header class="plan-heading"><h2 id="dialog-title">Sender’s parcel photo</h2><p id="dialog-description">Photo provided with the booking, not independent proof of contents or condition.</p></header><img class="parcel-full-photo" src="${esc(result.photo)}" alt="Sender’s packed parcel photo">${btn('Close','data-action="close-dialog"','','secondary')}`);
       });break;
       case 'guest-continue':continueGuestEstimate();break;
+      case 'guest-back':guestBack();break;
+      case 'guest-auth-signin':if(!mutationPending){guestAuth='signin';renderGuestStep(4);}break;
+      case 'guest-auth-signup':if(!mutationPending){guestAuth='signup';renderGuestStep(4);}break;
       case 'pick-location':saveRoute($('#route-form'));openLocationPicker(d.field);break;
       case 'retry-live-map':{
         const surface=b.closest('.route-diagram,.picker-map-wrap')?.querySelector('.map-surface');

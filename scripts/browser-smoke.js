@@ -576,7 +576,7 @@ try{
       return response({type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,pilotOnly:true});
     }
     if(url.endsWith('_request_access')){
-      assert.equal(options.headers.Authorization,undefined);assert.equal(role,'merchant');assert.equal(payload.p_email,'merchant@example.invalid');assert.equal(payload.p_consent,true);return response({accepted:true});
+      assert.equal(options.headers.Authorization,undefined);assert.ok(['merchant','customer'].includes(role));assert.equal(payload.p_email,role+'@example.invalid');assert.equal(payload.p_consent,true);return response({accepted:true});
     }
     if(url.includes('/auth/v1/token')){
       const account=payload.email.split('@')[0];
@@ -670,8 +670,8 @@ try{
   await click('[data-public-mode="road"]');await visible('Local & interstate');
   await assertNoOverflow('390px service explorer');
   assert.equal(await exec('return document.querySelector(".logistics-header .logistics-nav-button").textContent.trim().startsWith("Choose workspace")'),true);
-  assert.equal(await exec('return new URL(document.querySelector(".logistics-hero .logistics-cta").href).pathname'),'/portal/customer/sign-in');
-  assert.equal(await exec('return new URL(document.querySelector(".customer-signup").href).pathname'),'/portal/customer/sign-up');
+  assert.equal(await exec('return new URL(document.querySelector(".logistics-hero .logistics-cta").href).pathname'),'/estimate');
+  assert.equal(await exec('return new URL(document.querySelector(".customer-signup").href).pathname'),'/portal/customer/sign-in');
   assert.equal(await exec('return document.querySelectorAll(".logistics-hero a[href*=workspaces]").length'),0);
   await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});await assertNoOverflow('320px customer homepage');
   await click('.logistics-header .logistics-nav-button');await visible('Choose your workspace.');
@@ -716,14 +716,38 @@ try{
   await exec(`for(const [id,value] of [['guest-pickup','abj-wuse'],['guest-dropoff','lag-ikeja'],['guest-size','small'],['guest-weight','2']]){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));}`);
   await click('#guest-estimate-form button[type=submit]');await visible('₦10,000');await visible('₦15,000');
   await assertNoOverflow('390px guest estimate');await shot('nearby-guest-estimate');
-  await click('[data-action=guest-continue]');await waitFor(()=>exec('return !!document.querySelector("#pilot-email")'),'customer sign-in after estimate');
-  await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:'customer@example.invalid'});
-  await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
-  await click('#pilot-login-form button[type=submit]');await waitFor(()=>exec('return !!document.querySelector("#route-form")'),'guest estimate resumed in booking');
-  assert.equal(await exec('return document.querySelector("[name=dropoffId]").value'),'lag-ikeja');
-  assert.equal(await exec('return document.querySelector("#parcel-weight").value'),'2');
+  await click('[data-action=guest-continue]');await visible('What are you sending?');
+  assert.equal(await exec('return !!document.querySelector("#pilot-email")'),false);
+  await exec(`document.querySelector('#parcel-description').value='Synthetic guest parcel';document.querySelector('#parcel-handling').value='keep_dry';`);
+  await assertNoOverflow('390px guest parcel');await shot('nearby-guest-parcel');
+  await click('#guest-parcel-form button[type=submit]');await visible('Who is receiving it?');
+  await exec(`for(const [id,value] of [['recipient-name','Guest Receiver'],['recipient-phone','08000000000'],['recipient-address','Synthetic guest address']])document.getElementById(id).value=value;`);
+  await click('#guest-recipient-form button[type=submit]');await visible('Review your delivery');
+  await visible('Guest Receiver');await visible('Synthetic guest parcel');
+  await assertNoOverflow('390px guest review');await shot('nearby-guest-review');
+  await wd('/session/'+session+'/window/rect','POST',{width:320,height:800});await assertNoOverflow('320px guest review');
+  await click('[data-action=guest-back]');await visible('Who is receiving it?');assert.equal(await exec('return document.querySelector("#recipient-name").value'),'Guest Receiver');
+  await click('#guest-recipient-form button[type=submit]');
+  await click('[data-action=guest-auth-signup]');await visible('Request a customer account');
+  await exec(`document.querySelector('#guest-email').value='customer@example.invalid'`);
+  await click('#guest-invite-form input[type=checkbox]');await click('#guest-invite-form button[type=submit]');await visible('Request received.');
+  assert.equal(await exec('return location.pathname'),'/estimate');
+  await click('[data-action=guest-auth-signin]');await visible('Continue with your account');
+  assert.equal(await exec('return JSON.stringify(sessionStorage).includes("Guest Receiver") || JSON.stringify(localStorage).includes("Guest Receiver")'),false);
+  await wd('/session/'+session+'/window/rect','POST',{width:390,height:844});
+  await exec(`document.querySelector('#pilot-email').value='customer@example.invalid';document.querySelector('#pilot-code').value='wrong-password';`);
+  await click('#guest-login-form button[type=submit]');await waitFor(()=>exec('return !!document.querySelector("#guest-checkout-error")?.textContent'),'Invalid login stays in guest checkout');
+  await visible('Guest Receiver');
+  await exec(`document.querySelector('#pilot-code').value='mobile-fixture-only';`);
+  await click('#guest-login-form button[type=submit]');await visible('Choose your delivery');
+  assert.equal(await exec('return location.pathname'),'/portal/customer/dashboard');
+  await click('[data-action=select-offer]');await visible('Review your shipment');
+  assert.equal(await exec('return document.querySelector("#recipient-name").value'),'Guest Receiver');
+  assert.equal(await exec('return document.querySelector("#recipient-phone").value'),'+2348000000000');
+  assert.equal(await exec('return document.querySelector("#recipient-address").value'),'Synthetic guest address');
+  await visible('Synthetic guest parcel');await assertNoOverflow('390px authenticated review');
   await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
-  console.log('Guest estimate: anonymous price range, mobile reflow, signed-in booking draft and logout passed.');
+  console.log('Guest booking: anonymous route and estimate, parcel and receiver, review, denied login, invitation, no private storage, authenticated re-quote and preserved draft passed.');
 
   for(const [idx,role] of operationsRoles.entries()){
     await wd('/session/'+session+'/url','POST',{url:connectedBase+'/?mode=database&portal='+role});
