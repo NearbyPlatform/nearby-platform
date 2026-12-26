@@ -42,6 +42,7 @@ for(const role of Object.keys(DEMO_ROLES)){
   const user=await result.json();assert.match(user.id,/^[a-f0-9-]{36}$/i);
   ids[role]=user.id;accounts[role]={email,password};
 }
+sql(['-f','supabase/tests/customer-registration.sql']);
 sql(['-v','accounts_json='+JSON.stringify(ids),'-f','supabase/provision/development-pilot.sql']);
 let server,base;
 async function start(){

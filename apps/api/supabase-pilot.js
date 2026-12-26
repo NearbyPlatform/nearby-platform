@@ -81,6 +81,7 @@ const errors={
   invalid_dispatch:[400,'Choose an existing approved operational member, valid service area and capacity.'],
   dispatch_conflict:[409,'The roster was changed. Reload and retry.'],
   invalid_onboarding:[400,'Choose an eligible workspace, enter a valid email and confirm consent.'],
+  customer_signup_disabled:[503,'Customer registration is not open yet. Request an invitation instead.'],
   onboarding_disabled:[503,'Invitation requests are not open yet. Contact your Nearby onboarding representative.'],
   onboarding_capacity:[429,'The invitation request queue is currently full. Please try again later.'],
   routing_capacity:[429,'The pilot road estimate budget has been reached. Try again later.'],
@@ -105,7 +106,7 @@ export function validateSupabaseConfig({url,publishableKey}={}){
 
 // Uses the individual user's Auth JWT and a low-privilege application key.
 // Every read/write is an authorized RPC; no service role or privileged DB connection.
-export function createSupabasePilot(config,secureCookies=false,fetcher=globalThis.fetch,roadRouting=null,payments=null){
+export function createSupabasePilot(config,secureCookies=false,fetcher=globalThis.fetch,roadRouting=null,payments=null,customerSignup=false){
   const settings=config?validateSupabaseConfig(config):null;
   const path='/api/v1/database';
   const cookie=(name,value,age)=>name+'='+value+'; Path='+path+'; HttpOnly; SameSite=Strict; Max-Age='+age+(secureCookies?'; Secure':'');
@@ -115,7 +116,7 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     const token=readCookie(req,'nearby_sb_access'),role=readCookie(req,'nearby_sb_portal');
     return token.length<=3500&&jwtPattern.test(token)&&Object.hasOwn(DEMO_ROLES,role)?{token,role}:null;
   };
-  async function upstream(endpoint,{token,body,auth=false}={}){
+  async function upstream(endpoint,{token,body,auth=false,signup=false}={}){
     let response;
     try{
       response=await fetcher(settings.url+endpoint,{method:'POST',headers:{apikey:settings.publishableKey,'Content-Type':'application/json',Accept:'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body??{}),redirect:'error',signal:AbortSignal.timeout(9000)});
@@ -124,6 +125,7 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     let data;
     try{data=await response.json();}catch{fail(502,'database_response','The database returned an unexpected response.');}
     if(!response.ok){
+      if(signup){if(response.status===429)fail(429,'login_capacity','Too many registration attempts. Try again later.');if(response.status>=500)fail(503,'database_unavailable','Registration is temporarily unavailable.');if(endpoint==='/auth/v1/signup'&&['user_already_exists','email_exists'].includes(data?.code))return {};fail(400,'invalid_verification','Registration or verification could not be completed. Check your details and try again.');}
       if(auth){if(response.status===429)fail(429,'login_capacity','Too many sign-in attempts. Try again later.');
         if(response.status>=500)fail(503,'database_unavailable','Sign-in is temporarily unavailable.');
         fail(401,'invalid_login','The email or password is incorrect, or this account is not confirmed.');}
@@ -138,10 +140,11 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     return data;
   }
   const rpc=(name,token,body)=>upstream('/rest/v1/rpc/nearby_pilot_'+name,{token,body});
+  const signupEnabled=async()=>customerSignup&&!!settings&&(await rpc('customer_signup_status',null,{}))?.enabled===true;
   return async function handle(req,res,pathname,json,readJson,internal={}){
     if(!pathname.startsWith(path+'/'))return false;
     const route=pathname.slice(path.length),method=req.method;
-    if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings});return true;}
+    if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings,...(customerSignup?{customerSignup:await signupEnabled().catch(()=>false)}:{}),...(internal.realtime?{realtime:true}:{})});return true;}
     if(!settings)fail(503,'pilot_disabled','The development database connection is not configured.');
     if(method==='POST'&&route==='/receiver-status'){
       const d=await readJson(req);if(!d||Object.keys(d).length!==1||typeof d.token!=='string'||! /^[0-9a-f]{64}$/.test(d.token))fail(404,'not_found',errors.not_found[1]);
@@ -155,6 +158,24 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       if(!v||!['local','intrastate','interstate'].includes(v.type)||!Number.isSafeInteger(v.minMinor)||!Number.isSafeInteger(v.maxMinor)||v.minMinor<0||v.maxMinor<v.minMinor||!Number.isFinite(v.distanceKm)||v.distanceKm<=0||v.distanceKm>3000)fail(502,'database_response','The estimate service returned an unexpected response.');
       const options=publicGuestOptions(v);
       json(res,200,{type:v.type,minMinor:v.minMinor,maxMinor:v.maxMinor,distanceKm:v.distanceKm,managed:v.managed===true,pilotOnly:true,...(options?{options}:{})});return true;
+    }
+    if(method==='POST'&&['/customer-signup','/customer-verify'].includes(route)){
+      if(!await signupEnabled())fail(503,'customer_signup_disabled',errors.customer_signup_disabled[1]);
+      const d=await readJson(req),email=typeof d?.email==='string'?d.email.trim().toLowerCase():'';
+      if(!email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'invalid_onboarding',errors.invalid_onboarding[1]);
+      if(route==='/customer-signup'){
+        if(Object.keys(d).some(k=>!['email','password','consent'].includes(k))||d.consent!==true||typeof d.password!=='string'||d.password.length<12||d.password.length>128)fail(400,'invalid_onboarding','Enter your email, a password of 12–128 characters and consent.');
+        const intent=await rpc('customer_signup_intent',null,{p_email:email,p_consent:true});
+        if(intent?.accepted!==true)fail(502,'database_response','Registration could not be started.');
+        const result=await upstream('/auth/v1/signup',{signup:true,body:{email,password:d.password}});
+        if(result?.access_token||result?.session){if(result.access_token)try{await upstream('/auth/v1/logout?scope=local',{token:result.access_token});}catch{}fail(503,'customer_signup_disabled','Email confirmation must be enabled before registering.');}
+      }else{
+        if(Object.keys(d).some(k=>!['email','code'].includes(k))||typeof d.code!=='string'||!/^\d{6,10}$/.test(d.code))fail(400,'invalid_verification','Enter the verification code from your email.');
+        const result=await upstream('/auth/v1/verify',{signup:true,body:{email,token:d.code,type:'signup'}});
+        if(!result?.access_token)fail(502,'database_response','Could not confirm email verification.');
+        try{await upstream('/auth/v1/logout?scope=local',{token:result.access_token});}catch{}
+      }
+      json(res,202,{accepted:true});return true;
     }
     if(method==='POST'&&route==='/onboarding-request'){
       const data=await readJson(req),{role,email,consent}=data||{};
@@ -173,7 +194,7 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       // Never accept role from user metadata or the URL. Check the database grant
       // before setting any cookie. Refresh tokens are intentionally not retained.
       let access;
-      try{access=await rpc('access',token,{p_role:role});}
+      try{try{access=await rpc('access',token,{p_role:role});}catch(error){if(role!=='customer'||error.status!==403||!await signupEnabled())throw error;await rpc('customer_activate',token,{});access=await rpc('access',token,{p_role:role});}}
       catch(error){try{await upstream('/auth/v1/logout?scope=local',{token});}catch{}throw error;}
       if(access?.role!==role||access?.mode!=='database_pilot')fail(403,'forbidden','This account does not have permission for that portal.');
       json(res,201,{role,mode:'database_pilot',expiresIn:expiry},cookies(token,role,expiry));

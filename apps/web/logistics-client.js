@@ -62,6 +62,8 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
     publishTariff:(expectedRevision,rules)=>request('/tariff-publish',{method:'POST',data:{expectedRevision,rules}}),
     dispatchSettings:()=>request('/dispatch-settings'),
     updateDispatch:(expectedRevision,enabled,members)=>request('/dispatch-update',{method:'POST',data:{expectedRevision,enabled,members}}),
+    customerSignup:(email,password,consent)=>request('/customer-signup',{method:'POST',data:{email,password,consent}}),
+    customerVerify:(email,code)=>request('/customer-verify',{method:'POST',data:{email,code}}),
     requestAccess:(role,email,consent)=>request('/onboarding-request',{method:'POST',data:{role,email,consent}}),
     onboardingRequests:()=>request('/onboarding'),
     async setRole(value,accessCode) {
