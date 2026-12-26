@@ -8,7 +8,7 @@ select nearby_private.provision_pilot(jsonb_build_object(
  'transport_partner','20000000-0000-4000-8000-000000000007','administrator','20000000-0000-4000-8000-000000000008'));
 set local role anon;
 do $$begin
- if public.nearby_pilot_customer_signup_status()->>'enabled'<>'false' or has_function_privilege(current_user,'public.nearby_pilot_customer_activate()','EXECUTE') or has_table_privilege(current_user,'nearby_private.customer_signup_intents','SELECT') then raise exception 'Unsafe defaults';end if;
+ if public.nearby_pilot_customer_signup_status()->>'enabled'<>'false' or has_function_privilege(current_user,'public.nearby_pilot_customer_activate()','EXECUTE') or has_schema_privilege(current_user,'nearby_private','USAGE') then raise exception 'Unsafe defaults';end if;
  begin perform public.nearby_pilot_customer_signup_intent('new@example.invalid',true);raise exception 'Disabled signup accepted';exception when sqlstate 'PT503' then null;end;
 end$$;
 reset role;

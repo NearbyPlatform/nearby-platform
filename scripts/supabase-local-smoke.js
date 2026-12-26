@@ -46,7 +46,7 @@ sql(['-f','supabase/tests/customer-registration.sql']);
 sql(['-v','accounts_json='+JSON.stringify(ids),'-f','supabase/provision/development-pilot.sql']);
 let server,base;
 async function start(){
-  server=makeServer({supabaseConfig:config});server.listen(0,'127.0.0.1');await once(server,'listening');
+  server=makeServer({supabaseConfig:config,customerSignup:true});server.listen(0,'127.0.0.1');await once(server,'listening');
   base='http://127.0.0.1:'+server.address().port+'/api/v1/database';
 }
 async function close(){if(server)await new Promise(resolve=>server.close(resolve));server=null;}
@@ -64,6 +64,17 @@ try{
   for(const role of Object.keys(accounts)){
     const tester=client();await tester.setRole(role,accounts[role]);assert.equal(tester.role,role);await tester.logout();
   }
+  // Actual Auth JWT + registration grant, using a confirmed disposable
+  // identity rather than claiming that production email delivery is configured.
+  const newEmail='nearby-new-'+randomBytes(8).toString('hex')+'@example.com',newPassword=randomBytes(24).toString('base64url')+'A1!';
+  sql(['-c','update nearby_private.customer_signup_config set enabled=true']);
+  const intent=await fetch(config.url+'/rest/v1/rpc/nearby_pilot_customer_signup_intent',{method:'POST',headers:{apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_email:newEmail,p_consent:true})});
+  assert.equal(intent.status,200);assert.equal((await intent.json()).accepted,true);
+  const created=await fetch(config.url+'/auth/v1/admin/users',{method:'POST',headers:{apikey:localAdminKey,'Content-Type':'application/json',...(localAdminKey.startsWith('eyJ')?{Authorization:'Bearer '+localAdminKey}:{})},body:JSON.stringify({email:newEmail,password:newPassword,email_confirm:true})});
+  assert.equal(created.ok,true);const newIdentity={email:newEmail,password:newPassword};
+  const activated=client();await activated.setRole('customer',newIdentity);assert.equal(activated.role,'customer');assert.deepEqual(await activated.refresh(),[]);
+  await activated.logout();await assert.rejects(client().setRole('rider',newIdentity),{code:'forbidden'});
+  sql(['-c','update nearby_private.customer_signup_config set enabled=false']);
   const customer=client(),rider=client(),hub=client(),merchant=client(),wrong=client();
   await assert.rejects(wrong.setRole('administrator',accounts.customer),{code:'forbidden'});
   await Promise.all([customer.setRole('customer',accounts.customer),rider.setRole('rider',accounts.rider),hub.setRole('outlet',accounts.outlet),merchant.setRole('merchant',accounts.merchant)]);
