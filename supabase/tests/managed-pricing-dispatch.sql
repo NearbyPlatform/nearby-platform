@@ -36,6 +36,7 @@ begin
  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',true);
  result:=public.nearby_pilot_launch_readiness('administrator');
  if result->>'poolEnabled'<>'false' or result->>'tariffRevision'<>'0' or result->>'paymentLive'<>'false' or jsonb_array_length(result->'regions')<2 then raise exception 'Initial launch diagnostics: %',result;end if;
+ if result->'commercial'->>'paymentMode'<>'disabled' or result->'commercial'->>'commercialReady'<>'false' or result->'commercial'->>'approvedPartners'<>'0' or result->'commercial'->>'journeyTariffRevision'<>'0' then raise exception 'Incorrect commissioning facts';end if;
  if public.nearby_pilot_tariff_settings('administrator')->>'revision'<>'0' then raise exception 'Unexpected tariff';end if;
  result:=public.nearby_pilot_tariff_publish('administrator',0,rules);
  if result->>'revision'<>'1' then raise exception 'Tariff publish';end if;
