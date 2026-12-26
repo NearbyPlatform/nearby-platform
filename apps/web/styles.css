@@ -1965,3 +1965,22 @@ body[data-connection-mode=database] .network-launch{margin-block:12px 20px}
 .receiver-contact-fields{display:grid;gap:.65rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line,#dce5dd)}
 .receiver-contact-fields h4{margin:0;font-size:1rem}
 .receiver-contact-fields input{width:100%;min-width:0}
+
+/* The public booking path is intentionally quiet, compact and mobile-first. */
+.guest-booking .directory-heading{margin-bottom:16px}
+.guest-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;padding:0;margin:0 0 20px;gap:8px;color:#597268}
+.guest-progress li{display:flex;align-items:center;gap:7px;min-width:0;padding:10px 8px;border-bottom:2px solid #d5e2d8;font-size:.86rem;font-weight:650}
+.guest-progress li span{display:grid;place-items:center;min-width:26px;height:26px;border-radius:50%;background:#e2ebe2}
+.guest-progress li.reached{border-color:#337863;color:#16463b}
+.guest-progress li[aria-current=step] span{background:#195746;color:white}
+.guest-booking .parcel-fields{border:none;margin:0;padding:0;min-width:0}
+.guest-booking .parcel-fields legend,.guest-booking .recipient-form legend{font-size:1.2rem;color:#16463b;font-weight:750}
+.guest-booking textarea{max-width:100%;width:100%;border:1px solid #cfded1;border-radius:14px;padding:12px;background:#f8fbf7;color:#173e34;font:inherit;font-size:16px;resize:vertical}
+.guest-booking .recipient-form .btn{width:100%;margin-top:16px}
+.guest-checkout .auth-tabs button{flex:1;border:0;background:transparent;font:inherit;color:#436456;padding:11px;cursor:pointer;border-radius:12px}
+.guest-checkout .auth-tabs button[aria-current=page]{background:#e2eee2;color:#163e32;font-weight:750}
+.guest-checkout h2{font-size:1.35rem;margin:20px 0 16px}
+.guest-review{border-top:1px solid #ccddcf;margin-top:4px;padding-top:12px;overflow-wrap:anywhere}
+.guest-review h3{margin:0 0 10px}.guest-review dl{display:grid;gap:6px;margin:0}.guest-review dt{font-size:.82rem;color:#456358}.guest-review dd{margin:0 0 8px;font-weight:600}
+.guest-privacy{display:flex;align-items:flex-start;gap:8px;color:#456358;font-size:.83rem;line-height:1.5;margin:16px 0 0}.guest-privacy svg{flex:none;width:18px;height:18px}
+@media(max-width:480px){.guest-progress{gap:4px}.guest-progress li{flex-direction:column;align-items:center;gap:4px;padding:8px 2px;font-size:.78rem}.guest-booking .guest-estimate-layout{gap:12px}.guest-booking .directory-heading h1{font-size:clamp(2rem,10vw,3rem)}}
