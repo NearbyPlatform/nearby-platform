@@ -45,7 +45,8 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     if(path.endsWith('_dispatch_update'))return response({revision:1,enabled:body.p_enabled,members:body.p_members});
     if(path.endsWith('_price_preview'))return response({type:'local',distanceKm:5,offers:[],managed:false});
     if(path.endsWith('_quote_details'))return response({id:quoteId,offers:[{providerId}],mode:'database_pilot'});
-    if(path.endsWith('_book'))return response({id:bookingId,status:'booked',mode:'database_pilot'});
+    if(path.endsWith('_book_recipient'))return response({id:bookingId,status:'booked',mode:'database_pilot'});
+    if(path.endsWith('_recipient'))return response({recipient:body.p_booking_id===bookingId?{name:'Test Receiver',phone:'+2348000000000',alternatePhone:'',address:'Fictional depot',instructions:''}:null});
     if(path.endsWith('_network_action'))return response({ok:true});
     return response({message:'unhandled'},500);
   };
@@ -79,8 +80,11 @@ test('database adapter is opt-in, uses Auth user JWT, server grants and whitelis
     await assert.rejects(store.updateDispatch(0,true,[]),{code:'forbidden'});
     const quote=await store.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',parcelDetails:parcelFixture,p_role:'administrator',amount:1});
     assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_pickup_id:'abj-wuse',p_dropoff_id:'abj-garki',p_parcel_type:'small',p_details:parcelFixture});
-    assert.equal((await store.book(quote,providerId,'booking-test-1')).id,bookingId);
-    assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_request_id:quoteId,p_provider_id:providerId,p_idempotency_key:'booking-test-1'});
+    await assert.rejects(store.book(quote,providerId,'booking-test-1'),{code:'invalid_recipient'});
+    const recipient={name:'Test Receiver',phone:'+2348000000000',alternatePhone:'',address:'Fictional depot',instructions:''};
+    assert.equal((await store.book(quote,providerId,'booking-test-1',{...recipient,phone:'08000000000'})).id,bookingId);
+    assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_request_id:quoteId,p_provider_id:providerId,p_idempotency_key:'booking-test-1',p_recipient:recipient});
+    assert.deepEqual(await store.recipient(bookingId),{recipient});
     const support={caseId:quoteId,category:'delivery_delay',description:'Synthetic issue'};
     assert.deepEqual(await store.networkAction('support_open',bookingId,support),{ok:true});
     assert.deepEqual(calls.at(-1).body,{p_role:'customer',p_action:'support_open',p_booking_id:bookingId,p_data:support});

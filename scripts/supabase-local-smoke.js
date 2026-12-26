@@ -68,8 +68,13 @@ try{
   await Promise.all([customer.setRole('customer',accounts.customer),rider.setRole('rider',accounts.rider),hub.setRole('outlet',accounts.outlet),merchant.setRole('merchant',accounts.merchant)]);
   const q=await customer.quote({pickupId:'abj-wuse',dropoffId:'abj-garki',parcelType:'small',parcelDetails:parcelFixture});
   assert.equal(q.route.type,'local');assert.equal(q.offers[0].amount.minor,240000);
-  const [first,second]=await Promise.all([customer.book(q,q.offers[0].providerId,'local-supabase-book-1'),customer.book(q,q.offers[0].providerId,'local-supabase-book-1')]);
+  const recipient={name:'Synthetic Receiver',phone:'+2348000000000',alternatePhone:'',address:'Synthetic test destination',instructions:''};
+  const [first,second]=await Promise.all([customer.book(q,q.offers[0].providerId,'local-supabase-book-1',recipient),customer.book(q,q.offers[0].providerId,'local-supabase-book-1',recipient)]);
   assert.equal(first.id,second.id);
+  assert.deepEqual(await customer.recipient(first.id),{recipient});
+  assert.deepEqual(await rider.recipient(first.id),{recipient});
+  await assert.rejects(merchant.recipient(first.id),{code:'not_found'});
+  await assert.rejects(customer.book(q,q.offers[0].providerId,'local-supabase-book-1',{...recipient,name:'Different fixture'}),{code:'idempotency_conflict'});
   assert.equal((await merchant.refresh()).length,0);
   assert.equal((await rider.assigned())[0].id,first.id);assert.equal((await hub.assigned())[0].id,first.id);
   await assert.rejects(hub.handoff(first.id,'booked'),{code:'forbidden'});
@@ -77,6 +82,7 @@ try{
   assert.equal((await hub.handoff(first.id,'picked_up')).status,'in_transit');
   assert.equal((await rider.handoff(first.id,'in_transit')).status,'delivered');
   assert.equal((await customer.refresh())[0].events.length,4);
+  await assert.rejects(rider.recipient(first.id),{code:'not_found'});
   console.log('Actual local Supabase Auth/RPC: eight portal accounts, distinct customer/rider/hub sessions, duplicate booking and handoff tests passed.');
   await close();await start();
   const fresh=client();await fresh.setRole('customer',accounts.customer);
@@ -116,7 +122,7 @@ try{
   assert.equal(hostedCustomer.get(first.id).status,'delivered');
   await assert.rejects(hostedClient().setRole('administrator',accounts.customer),{code:'forbidden'});
   const interstate=await hostedCustomer.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',parcelDetails:parcelFixture});
-  const hostedBooking=await hostedCustomer.book(interstate,interstate.offers[0].providerId,'hosted-supabase-book-1');
+  const hostedBooking=await hostedCustomer.book(interstate,interstate.offers[0].providerId,'hosted-supabase-book-1',recipient);
   handler=startHosted();
   assert.equal(await hostedRider.restore(),'rider');
   assert.ok((await hostedHub.assigned()).some(x=>x.id===hostedBooking.id));
@@ -134,7 +140,7 @@ try{
   await act(driver,'rider_availability',null,{areaId:'abj-wuse',available:true});
   await act(fleet,'register_vehicle',null,{label:'Local integration test van',kind:'van',areaId:'abj-wuse',capacityKg:2});
   const qt=await sender.quote({pickupId:'abj-wuse',dropoffId:'lag-ikeja',parcelType:'small',parcelDetails:parcelFixture,stops:{pickup:{address:'Synthetic test pickup',lng:7.487,lat:9.081},dropoff:{address:'Synthetic test destination',lng:3.352,lat:6.602}}});
-  const booked=await sender.book(qt,qt.offers[0].providerId,'network-hosted-integration');
+  const booked=await sender.book(qt,qt.offers[0].providerId,'network-hosted-integration',recipient);
   const id=booked.id;const senderRecord=await record(sender,id),pin=senderRecord.network.pin;
   assert.match(pin,/^[0-9]{6}$/);assert.equal(await record(unrelated,id),undefined);assert.equal((await record(driver,id)).network.pin,null);
   await sender.advanceOperation(id,0);await dispatcher.advanceOperation(id,0);await act(dispatcher,'allocate',id);

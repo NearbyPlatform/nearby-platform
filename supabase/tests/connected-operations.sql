@@ -14,15 +14,19 @@ insert into public.portal_access(user_id,role) values('20000000-0000-4000-8000-0
 update nearby_private.connected_config set enroll_new=true where singleton;
 set local role anon;
 do $$begin
- if has_function_privilege(current_user,'public.nearby_pilot_parcel_photo(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_quote_details(text,text,text,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operations(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operation_advance(text,uuid,integer)','EXECUTE') then raise exception 'Anonymous operations access'; end if;
+ if has_function_privilege(current_user,'public.nearby_pilot_recipient(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_book_recipient(text,uuid,uuid,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_parcel_photo(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_quote_details(text,text,text,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operations(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operation_advance(text,uuid,integer)','EXECUTE') then raise exception 'Anonymous operations access'; end if;
 end$$;
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
-do $$declare q jsonb; b jsonb; begin
+do $$declare q jsonb; b jsonb; contact jsonb:='{"name":"Test Receiver","phone":"+2348000000000","alternatePhone":"","address":"Fictional depot","instructions":""}'; begin
+ if has_table_privilege(current_user,'nearby_private.booking_recipients','SELECT') then raise exception 'Private recipient read'; end if;
  if has_table_privilege(current_user,'nearby_private.connected_tasks','SELECT') or has_table_privilege(current_user,'nearby_private.connected_events','INSERT') then raise exception 'Private coordination access'; end if;
  q:=public.nearby_pilot_quote_details('customer','abj-wuse','abj-garki','small','{"weightKg":1.25,"description":"Sealed carton of shirts","handling":"keep_dry","instructions":"Do not stack","photo":"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAsICAoIBwsKCQoNDAsNERwSEQ8PESIZGhQcKSQrKigkJyctMkA3LTA9MCcnOEw5PUNFSElIKzZPVU5GVEBHSEX/2wBDAQwNDREPESESEiFFLicuRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUX/wAARCAAEAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDUooor5Q+pP//Z"}'::jsonb);
- b:=public.nearby_pilot_book('customer',(q->>'id')::uuid,(q->'offers'->0->>'providerId')::uuid,'connected-local');
+ begin perform public.nearby_pilot_book_recipient('customer',(q->>'id')::uuid,(q->'offers'->0->>'providerId')::uuid,'connected-local','{}');raise exception 'Invalid contact accepted';exception when sqlstate 'PT400' then null;end;
+ b:=public.nearby_pilot_book_recipient('customer',(q->>'id')::uuid,(q->'offers'->0->>'providerId')::uuid,'connected-local',contact);
+ if b::text like '%Test Receiver%' or public.nearby_pilot_recipient('customer',(b->>'id')::uuid)->'recipient' is distinct from contact then raise exception 'Private recipient projection';end if;
+ begin perform public.nearby_pilot_book_recipient('customer',(q->>'id')::uuid,(q->'offers'->0->>'providerId')::uuid,'connected-local',contact||'{"name":"Changed Receiver"}'::jsonb);raise exception 'Changed recipient replay accepted';exception when sqlstate 'PT409' then null;end;
  if b<>public.nearby_pilot_book('customer',(q->>'id')::uuid,(q->'offers'->0->>'providerId')::uuid,'connected-local') then raise exception 'Booking retry'; end if;
  if b->'route'->'parcelDetails'->>'weightKg'<>'1.25' or b->'route'->'parcelDetails'->>'hasPhoto'<>'true' or b::text like '%data:image/%' then raise exception 'Parcel metadata or bulk photo leak'; end if;
  if public.nearby_pilot_parcel_photo('customer',(b->>'id')::uuid)->>'photo' is null then raise exception 'Sender photo missing'; end if;
@@ -45,11 +49,13 @@ do $$declare q jsonb; b jsonb; begin
 end$$;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000009',true);
 do $$begin
+ begin perform public.nearby_pilot_recipient('rider',current_setting('nearby.test.local')::uuid);raise exception 'Unassigned recipient leak';exception when sqlstate 'PT404' then null;end;
  if jsonb_array_length(public.nearby_pilot_operations('rider')->'items')<>0 then raise exception 'Unassigned rider data leak'; end if;
  begin perform public.nearby_pilot_parcel_photo('rider',current_setting('nearby.test.local')::uuid);raise exception 'Unassigned photo leak'; exception when sqlstate 'PT404' then null; end;
 end$$;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000010',true);
 do $$begin
+ begin perform public.nearby_pilot_recipient('customer',current_setting('nearby.test.local')::uuid);raise exception 'Unrelated recipient leak';exception when sqlstate 'PT404' then null;end;
  if jsonb_array_length(public.nearby_pilot_operations('customer')->'items')<>0 then raise exception 'Other customer data leak'; end if;
  begin perform public.nearby_pilot_parcel_photo('customer',current_setting('nearby.test.local')::uuid);raise exception 'Other sender photo leak'; exception when sqlstate 'PT404' then null; end;
  begin perform public.nearby_pilot_operation_advance('customer',current_setting('nearby.test.local')::uuid,0); raise exception 'Other customer advanced'; exception when sqlstate 'PT404' then null; end;
@@ -57,6 +63,7 @@ end$$;
 select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000003',true);
 do $$begin
  if jsonb_array_length(public.nearby_pilot_operations('rider')->'items')<>2 then raise exception 'Assigned rider missing'; end if;
+ if public.nearby_pilot_recipient('rider',current_setting('nearby.test.local')::uuid)->'recipient'->>'name'<>'Test Receiver' then raise exception 'Authorized recipient missing';end if;
  if public.nearby_pilot_parcel_photo('rider',current_setting('nearby.test.local')::uuid)->>'photo' is null then raise exception 'Assigned rider photo missing'; end if;
  begin perform public.nearby_pilot_advance('rider',current_setting('nearby.test.local')::uuid,'booked'); raise exception 'Premature collection'; exception when sqlstate 'PT409' then null; end;
 end$$;
