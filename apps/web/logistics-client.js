@@ -38,6 +38,8 @@ export function createConnectedPreviewStore({fetcher=globalThis.fetch, base='/ap
   }
   return {
     get role(){return role;},
+    receiverStatus:token=>request('/receiver-status',{method:'POST',data:{token}}),
+    receiverShare:(bookingId,action)=>request('/receiver-share',{method:'POST',data:{bookingId,action}}),
     guestEstimate:data=>request('/guest-estimate',{method:'POST',data}),
     pricePreview:data=>request('/price-preview',{method:'POST',data}),
     journeySettings:()=>request('/journey-settings'),

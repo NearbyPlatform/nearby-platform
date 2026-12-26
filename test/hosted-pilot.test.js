@@ -166,7 +166,7 @@ test('read bursts cannot starve another token or the separate sync budget; total
 test('static hosting output contains only allowed assets and forces database mode', () => {
   execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
   const files = readdirSync('dist/hosted').sort();
-  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','estimate.html','icons.js','index.html','install-icon-192.png','install-icon-512.png','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','manifest.webmanifest','map-provider.js','merchant.jpg','network-hub.jpg','network.html','portal','portal-routes.js','preview-data.js','role-workspaces.js','styles.css','workspaces.html'].sort());
+  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','estimate.html','icons.js','index.html','install-icon-192.png','install-icon-512.png','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','manifest.webmanifest','map-provider.js','merchant.jpg','network-hub.jpg','network.html','portal','portal-routes.js','preview-data.js','role-workspaces.js','styles.css','track.html','workspaces.html'].sort());
   for(const page of publicPortalPages()){
     const html=readFileSync('dist/hosted'+page.path+'.html','utf8');
     assert.ok(html.includes('<title>'+page.title+'</title>'));
@@ -174,7 +174,7 @@ test('static hosting output contains only allowed assets and forces database mod
     assert.match(html,/href="\/styles.css\?/);
     assert.match(html,/name="nearby-hosted" content="database"/);
   }
-  assert.equal(publicPortalPages().length,27);
+  assert.equal(publicPortalPages().length,28);
   assert.deepEqual(readFileSync('dist/hosted/jsQR.js'),readFileSync('node_modules/jsqr/dist/jsQR.js'));
   assert.match(readFileSync('dist/hosted/jsQR-LICENSE.txt','utf8'),/Apache License/);
   assert.match(readFileSync('dist/hosted/index.html', 'utf8'), /name="nearby-hosted" content="database"/);
@@ -241,4 +241,12 @@ test('guest estimate is anonymous, range-only, validated and never books',async(
  }
  assert.equal((await h(request('guest-estimate',{method:'POST',body:data,headers:{Origin:'https://other.example.invalid'}}))).status,403);
  assert.equal(calls,1);
+});
+
+test('receiver status exposes only a status and timestamp, share management needs a session',async()=>{
+ const link='a'.repeat(64);let calls=0;
+ const h=createHostedPilotHandler({env,fetcher:async(url,options)=>{calls++;assert.ok(url.endsWith('_receiver_status'));assert.equal(options.headers.Authorization,undefined);assert.deepEqual(JSON.parse(options.body),{p_token:link});return json({status:'in_transit',updatedAt:'2026-12-26T12:00:00Z',phone:'private',pin:'123456'});}});
+ const response=await h(request('receiver-status',{method:'POST',body:{token:link}}));assert.equal(response.status,200);assert.deepEqual(await response.json(),{status:'in_transit',updatedAt:'2026-12-26T12:00:00Z',pilotOnly:true});
+ assert.equal((await h(request('receiver-status',{method:'POST',body:{token:'bad'}}))).status,404);
+ assert.equal((await h(request('receiver-share',{method:'POST',body:{bookingId:'20000000-0000-4000-8000-000000000001',action:'create'}}))).status,401);assert.equal(calls,1);
 });

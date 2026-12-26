@@ -77,6 +77,10 @@ try{
   const [first,second]=await Promise.all([customer.book(q,q.offers[0].providerId,'local-supabase-book-1',recipient),customer.book(q,q.offers[0].providerId,'local-supabase-book-1',recipient)]);
   assert.equal(first.id,second.id);
   assert.deepEqual(await customer.recipient(first.id),{recipient});
+  const share=await customer.receiverShare(first.id,'create');
+  assert.match(share.token,/^[0-9a-f]{64}$/);assert.equal((await client().receiverStatus(share.token)).status,'booked');
+  await assert.rejects(merchant.receiverShare(first.id,'create'),{code:'not_found'});
+
   assert.deepEqual(await rider.recipient(first.id),{recipient});
   await assert.rejects(merchant.recipient(first.id),{code:'not_found'});
   await assert.rejects(customer.book(q,q.offers[0].providerId,'local-supabase-book-1',{...recipient,name:'Different fixture'}),{code:'idempotency_conflict'});
@@ -88,6 +92,9 @@ try{
   assert.equal((await rider.handoff(first.id,'in_transit')).status,'delivered');
   assert.equal((await customer.refresh())[0].events.length,4);
   await assert.rejects(rider.recipient(first.id),{code:'not_found'});
+  assert.equal((await client().receiverStatus(share.token)).status,'delivered');
+  await customer.receiverShare(first.id,'revoke');await assert.rejects(client().receiverStatus(share.token),{code:'not_found'});
+
   console.log('Actual local Supabase Auth/RPC: eight portal accounts, distinct customer/rider/hub sessions, duplicate booking and handoff tests passed.');
   await close();await start();
   const fresh=client();await fresh.setRole('customer',accounts.customer);
