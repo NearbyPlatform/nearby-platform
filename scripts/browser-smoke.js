@@ -568,6 +568,9 @@ try{
   const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
   const fixtureUpstream=async(url,options)=>{
     const payload=JSON.parse(options.body),role=payload.p_role;
+    if(url.endsWith('_receiver_status')){
+      assert.equal(options.headers.Authorization,undefined);assert.equal(payload.p_token,'a'.repeat(64));return response({status:'in_transit',updatedAt:'2026-12-26T12:00:00Z'});
+    }
     if(url.endsWith('_guest_estimate')){
       assert.equal(options.headers.Authorization,undefined);assert.deepEqual(payload,{p_pickup_id:'abj-wuse',p_dropoff_id:'lag-ikeja',p_parcel_type:'small',p_weight_kg:2});
       return response({type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,pilotOnly:true});
@@ -582,6 +585,8 @@ try{
     if(url.includes('/auth/v1/logout'))return response(null,204);
     if(options.headers.Authorization!=='Bearer fixture.'+role+'.signature'||!operationsRoles.includes(role))return response({message:'forbidden'},403);
     if(url.endsWith('_access'))return response({role,mode:'database_pilot'});
+    if(url.endsWith('_receiver_share')){assert.equal(role,'customer');return response(payload.p_action==='create'?{token:'a'.repeat(64),expiresAt:'2026-12-29T12:00:00Z'}:{revoked:true});}
+
     if(url.endsWith('_price_preview'))return response({type:'local',distanceKm:5,offers:[],managed:false});
     if(url.endsWith('_quote_details')&&role==='customer'){
       assert.equal(payload.p_recipient,undefined);
@@ -898,17 +903,26 @@ try{
   await wd('/session/'+session+'/element/'+await element('#pilot-email')+'/value','POST',{text:'customer@example.invalid'});
   await wd('/session/'+session+'/element/'+await element('#pilot-code')+'/value','POST',{text:'mobile-fixture-only'});
   await click('#pilot-login-form button[type=submit]');await visible('Sender desk');
-  await click('#mobile-nav [data-view=send]');await declareParcel();
-  await click('#route-form button[type=submit]');await visible('Choose your delivery');
+  const idle=()=>waitFor(()=>exec('return !document.querySelector("#entry[aria-busy],#workspace[aria-busy]")'),'booking request settled');
+  await idle();await click('#mobile-nav [data-view=send]');await declareParcel();
+  await click('#route-form button[type=submit]');await visible('Choose your delivery');await idle();
   await click('[data-action=select-offer]');await visible('Who is receiving it?');
   await click('[data-action=confirm]');assert.equal(recipientBooking,null,'Missing recipient blocks booking');
   for(const [id,value] of [['recipient-name','Synthetic Receiver'],['recipient-phone','08000000000'],['recipient-address','Synthetic test destination']]){
     await wd('/session/'+session+'/element/'+await element('#'+id)+'/value','POST',{text:value});
   }
   await assertNoOverflow('390px recipient checkout');await shot('nearby-recipient-review');
-  await click('[data-action=confirm]');await visible('Track shipment');assert.ok(recipientBooking);
-  await click('[data-action=recipient-details]');await visible('Synthetic Receiver');await click('.dialog-close');
+  await click('[data-action=confirm]');await visible('Track shipment');await idle();assert.ok(recipientBooking);
+  await click('[data-action=recipient-details]');await visible('Synthetic Receiver');await idle();await click('.dialog-close');
+  await click('[data-action=receiver-share]');await click('[data-action=receiver-create]');
+  const link=await waitFor(()=>exec('return document.querySelector("#receiver-share-url")?.value'),'receiver share URL produced');assert.ok(link.endsWith('#'+'a'.repeat(64)));await idle();
+  await click('.dialog-close');
+
   await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
+  await wd('/session/'+session+'/url','POST',{url:link});
+  await visible('In transit');await idle();await click('[data-action=receiver-refresh]');await visible('In transit');
+  await assertNoOverflow('390px receiver tracking');await shot('nearby-receiver-tracking');
+  console.log('Receiver share: expiring status-only link, independent recipient page and anonymous status passed.');
   console.log('Recipient checkout: no private quote data, required fields, normalized phone, confirmed booking and scoped disclosure passed.');
   console.log('Enhanced network UI passed: all eight connected desks, auto-sync without manual refresh, PIN/QR, precise address controls, duty, fleet registration, allocation, scanned receipt/release, location, delivery, notifications, ledger, and responsive reflow.');
   console.log('Database-mode DOM checks passed: eight purpose-specific department layouts, stage filters, assigned shipment search, next action focus, handoff connections, 320px and 390px reflow, touch targets, participant details, action, refresh and logout with isolated upstream fixtures.');

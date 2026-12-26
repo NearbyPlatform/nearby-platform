@@ -18,6 +18,7 @@ const errors={
   invalid_route:[400,'Select two different available sample locations and a parcel size.'],
   invalid_parcel:[400,'Enter valid parcel weight, contents and handling information.'],
   invalid_parcel_photo:[400,'Choose a valid compressed JPEG parcel photo.'],
+  invalid_tracking_link:[400,'Invalid receiver tracking request.'],
   invalid_recipient:[400,'Enter a valid recipient name, phone and delivery address.'],
   invalid_booking:[400,'Select a valid quote and delivery option.'],
   not_found:[404,'That shipment or quote is not available to this account.'],
@@ -127,6 +128,12 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     const route=pathname.slice(path.length),method=req.method;
     if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings});return true;}
     if(!settings)fail(503,'pilot_disabled','The development database connection is not configured.');
+    if(method==='POST'&&route==='/receiver-status'){
+      const d=await readJson(req);if(!d||Object.keys(d).length!==1||typeof d.token!=='string'||! /^[0-9a-f]{64}$/.test(d.token))fail(404,'not_found',errors.not_found[1]);
+      const v=await rpc('receiver_status',null,{p_token:d.token});
+      if(!v||!['booked','picked_up','in_transit','delivered','cancelled','exception'].includes(v.status)||typeof v.updatedAt!=='string'||!Number.isFinite(Date.parse(v.updatedAt)))fail(502,'database_response','Unable to verify receiver status.');
+      json(res,200,{status:v.status,updatedAt:v.updatedAt,pilotOnly:true});return true;
+    }
     if(method==='POST'&&route==='/guest-estimate'){
       const {pickupId,dropoffId,parcelType,weightKg}=validateGuestEstimate(await readJson(req));
       const v=await rpc('guest_estimate',null,{p_pickup_id:pickupId,p_dropoff_id:dropoffId,p_parcel_type:parcelType,p_weight_kg:weightKg});
@@ -237,6 +244,14 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       const {expectedRevision,enabled,members}=await readJson(req);
       if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||typeof enabled!=='boolean'||!Array.isArray(members)||members.length>60)fail(400,'invalid_dispatch',errors.invalid_dispatch[1]);
       json(res,200,await invoke('dispatch_update',{p_expected_revision:expectedRevision,p_enabled:enabled,p_members:members}));return true;
+    }
+    if(method==='POST'&&route==='/receiver-share'){
+      if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      const d=await readJson(req);if(!d||Object.keys(d).some(k=>!['bookingId','action'].includes(k))||typeof d.bookingId!=='string'||!uuidPattern.test(d.bookingId)||!['create','revoke'].includes(d.action))fail(400,'invalid_tracking_link',errors.invalid_tracking_link[1]);
+      const v=await invoke('receiver_share',{p_booking_id:d.bookingId,p_action:d.action});
+      if(d.action==='revoke'){if(v?.revoked!==true)fail(502,'database_response','Unable to revoke receiver link.');json(res,200,{revoked:true});return true;}
+      if(typeof v?.token!=='string'||! /^[0-9a-f]{64}$/.test(v.token)||!Number.isFinite(Date.parse(v.expiresAt)))fail(502,'database_response','Unable to create receiver link.');
+      json(res,200,{token:v.token,expiresAt:v.expiresAt});return true;
     }
     if(method==='POST'&&route==='/price-preview'){
       if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);

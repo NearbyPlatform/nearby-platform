@@ -1,6 +1,6 @@
 import { portalPath, parsePortalPath } from './portal-routes.js';
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=managed-tariffs-v1';
-import { createConnectedPreviewStore } from './logistics-client.js?v=guest-v1';
+import { createConnectedPreviewStore } from './logistics-client.js?v=share-v1';
 import { validateParcelDetails, validateRecipient, validateGuestEstimate, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js?v=guest-v1';
 import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv, dispatchQueue, createForegroundPositionSharing } from './connected-operations.js?v=marketplace-v1';
 import { icon } from './icons.js';
@@ -91,7 +91,7 @@ const pageRoute=parsePortalPath(location.pathname);
 const knownPortal=pageRoute?.role||(portalChoices.some(p=>p[0]===params.get('portal'))?params.get('portal'):null);
 const publicPath=location.pathname.replace(/\/$/,'').replace(/\.html$/,'');
 const isSignup=pageRoute?pageRoute.stage==='sign-up':params.get('intent')==='signup';
-let entryStage=pilotMode?(knownPortal?'pilot-login':publicPath==='/estimate'?'pilot-estimate':publicPath==='/network'?'pilot-network':publicPath==='/workspaces'||publicPath.endsWith('role-pilot-v1')?'pilot-portals':'pilot-home'):(knownPortal?'auth':'welcome'), demoProfile=false, demoRole=knownPortal||'customer', entryMode=knownPortal&&!isSignup?'sign-in':'register', codeError=false;
+let entryStage=pilotMode?(knownPortal?'pilot-login':publicPath==='/track'?'pilot-track':publicPath==='/estimate'?'pilot-estimate':publicPath==='/network'?'pilot-network':publicPath==='/workspaces'||publicPath.endsWith('role-pilot-v1')?'pilot-portals':'pilot-home'):(knownPortal?'auth':'welcome'), demoProfile=false, demoRole=knownPortal||'customer', entryMode=knownPortal&&!isSignup?'sign-in':'register', codeError=false;
 const entryBrand=()=>'<button class="brand entry-brand" data-entry="welcome" aria-label="Nearby welcome"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark" aria-hidden="true"></span></button>';
 const feature=(glyph,title,description)=>`<div class="entry-feature"><span class="service-icon green">${icon(glyph)}</span><div><strong>${title}</strong><p>${description}</p></div></div>`;
 // Each public page has a distinct, refreshable URL. The API still checks grants.
@@ -137,6 +137,20 @@ function serviceDetail([id,label,glyph,title,description,action]){
 }
 let guestSelection=null,guestResult=null;
 const guestDraftKey='nearby:estimate:v1';
+function receiverTrackPage(){
+ const valid=/^#[0-9a-f]{64}$/.test(location.hash);
+ return `<div class="logistics-site directory-site">${publicHeader()}<div class="logistics-content directory-content"><a class="logistics-back" href="${esc(homeUrl())}">${icon('back')} Nearby home</a><section class="directory-heading"><div><h1>Your parcel.</h1><p>Follow the delivery status using a private link from the sender.</p></div></section><section class="guest-estimate-result" id="receiver-track-result" aria-live="polite"><span class="service-icon green">${icon('track')}</span><h2>${valid?'Check delivery progress':'Tracking link required'}</h2><p>${valid?'This link displays shipment status only. No account is required.':'Ask the sender for a fresh Nearby tracking link.'}</p>${valid&&databaseReady===true?btn('Check status','data-action="receiver-refresh"'):''}<small>Nearby pilot · no real delivery or payment</small></section></div>${publicFooter()}</div>`;
+}
+async function showReceiverStatus(){
+ const token=location.hash.slice(1);if(!/^[0-9a-f]{64}$/.test(token))return;
+ const result=$('#receiver-track-result');if(!result)return;
+ try{const v=await store.receiverStatus(token);const text={booked:'Booking confirmed',picked_up:'Parcel collected',in_transit:'In transit',delivered:'Delivered',cancelled:'Cancelled',exception:'Delivery issue'}[v.status]||'Unavailable';
+ result.innerHTML='<span class="service-icon green">'+icon(v.status==='delivered'?'check':'truck')+'</span><h2>'+esc(text)+'</h2><p>Last update: '+esc(new Date(v.updatedAt).toLocaleString())+'</p><small>Test shipment status only. No address, contact, PIN or live rider position is displayed.</small>'+btn('Refresh status','data-action="receiver-refresh"');
+ }catch{result.innerHTML='<h2>Tracking unavailable</h2><p>This link may be expired or replaced. Ask the sender for a new link, or try refreshing.</p>'+btn('Try again','data-action="receiver-refresh"');}
+}
+function openReceiverShare(id){
+ networkDialog('Receiver tracking link','Share status without requiring a Nearby account. Creating a new link replaces the previous one. Links expire after seven days. Never share the delivery PIN with the link.',btn('Create new link','data-action="receiver-create" data-id="'+esc(id)+'"')+btn('Revoke existing link','data-action="receiver-revoke" data-id="'+esc(id)+'"','','secondary'));
+}
 function guestEstimatePage(){
  const options=samplePoints.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.area+', '+p.city+', '+p.region)+'</option>').join('');
  return `<div class="logistics-site directory-site">${publicHeader()}<div class="logistics-content directory-content"><a class="logistics-back" href="${esc(homeUrl())}">${icon('back')} Nearby home</a><section class="directory-heading"><div><h1>Where to?</h1><p>Get a delivery estimate first. No account or personal information required.</p></div></section><section class="guest-estimate-layout"><form id="guest-estimate-form" class="landing-form guest-estimate-form"><label for="guest-pickup">Pickup area</label><select id="guest-pickup" name="pickupId" required><option value="">Choose pickup area</option>${options}</select><label for="guest-dropoff">Delivery area</label><select id="guest-dropoff" name="dropoffId" required><option value="">Choose delivery area</option>${options}</select><label for="guest-size">Parcel size</label><select id="guest-size" name="parcelType">${sizes.map(s=>'<option value="'+esc(s.id)+'" '+(s.id==='small'?'selected':'')+'>'+esc(s.name)+'</option>').join('')}</select><label for="guest-weight">Weight (kg)</label><input id="guest-weight" type="number" name="weightKg" required min=".01" max="25" step=".01" inputmode="decimal" placeholder="e.g. 2"><p class="parcel-hint">Supported pilot areas only. Exact addresses and receiver details are collected after sign-in.</p>${btn('Calculate estimate','type="submit" '+(databaseReady===true?'':'disabled'))}</form><section class="guest-estimate-result" aria-live="polite" id="guest-estimate-result"><span class="service-icon green">${icon('package')}</span><h2>Estimate your delivery</h2><p>${databaseReady===false?'The estimate service is unavailable. Please try again later.':'Choose two service areas and enter the parcel weight.'}</p><small>No real delivery or payment occurs in this pilot.</small></section></section></div>${publicFooter()}</div>`;
@@ -163,6 +177,7 @@ function landingNetwork(){
 function pilotEntryScreen(){
   if(entryStage==='pilot-home')return landingHome();
   if(entryStage==='pilot-estimate')return guestEstimatePage();
+  if(entryStage==='pilot-track')return receiverTrackPage();
   if(entryStage==='pilot-network')return landingNetwork();
   if(entryStage!=='pilot-login')return landingPortals();
   const [category,headline,description,glyph]=portalDetails[demoRole]||portalDetails.customer;
@@ -782,7 +797,7 @@ function tracking(id){
   const b=store.get(id);
   if(!b){activeBooking=null;return activity();}
   const current=statuses.findIndex(s=>s[0]===b.status);
-  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route,b.id)}${routeDiagram(b.route,true)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':pilotMode?'Your assigned rider and hub advance this shared test shipment. Refresh to see their recorded handoffs.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${pilotMode?btn('Refresh shipment status','data-action="pilot-refresh-bookings"','arrow','secondary'):b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button></aside></div>${connectedOperations('all',true,id)}`;
+  return `<button class="back-btn" data-action="activity-back">${icon('back')} All shipments</button><section class="page-heading"><div><h1>Track shipment</h1><p>${esc(b.tracking)} · Sample shipment</p></div><span class="status-chip ${esc(b.status)}">${esc(statusText(b.status))}</span></section><div class="flow-layout"><section class="panel"><div class="tracking-hero"><div><span class="summary-label">${b.status==='delivered'?'Delivery status':'Estimated delivery'}</span><div class="tracking-estimate">${b.status==='delivered'?'Delivered':esc(b.offer.estimate)}</div><p>${esc(b.offer.provider)} · simulated</p></div><span class="tracking-illustration">${icon('truck')}</span></div>${routeSummaryFor(b.route,b.id)}${routeDiagram(b.route,true)}<h2>Delivery progress</h2><ol class="timeline">${statuses.map(([sid,label],i)=>{const event=b.events.find(e=>e.status===sid);return `<li class="${i<=current?'complete':''} ${i===current?'now':''}" ${i===current?'aria-current="step"':''}><span class="timeline-node">${i<=current?icon('check'):''}</span><div><strong>${esc(label)}</strong><small>${event?esc(new Date(event.at).toLocaleString()):'Not yet reached'}</small></div></li>`;}).join('')}</ol></section><aside class="flow-aside"><span class="service-icon green">${icon('info')}</span><h2>Demo tracking</h2><p>${b.status==='delivered'?'The simulated parcel has completed its journey. No real delivery took place.':pilotMode?'Your assigned rider and hub advance this shared test shipment. Refresh to see their recorded handoffs.':'Advance the sample parcel through each delivery stage. This does not represent a real courier location.'}</p>${pilotMode?btn('Refresh shipment status','data-action="pilot-refresh-bookings"','arrow','secondary'):b.status!=='delivered'?btn('Simulate next event','data-action="advance"','arrow'):'<span class="status-chip delivered">'+icon('check')+' Sample delivery complete</span>'}<button class="text-btn" data-action="copy-tracking">Copy tracking reference</button>${databaseMode?btn('Share receiver tracking','data-action="receiver-share" data-id="'+esc(id)+'"','arrow','secondary'):''}</aside></div>${connectedOperations('all',true,id)}`;
 }
 function routeSummaryFor(r,bookingId=null){
   return `<div class="route-summary address-summary"><div><span class="summary-label">Pickup</span><strong>${esc(r.pickup?pointLabel(r.pickup):r.origin)}</strong>${r.pickup?`<small>${esc(r.pickup.region)}</small>`:''}</div>${icon('arrow')}<div><span class="summary-label">Delivery</span><strong>${esc(r.dropoff?pointLabel(r.dropoff):r.destination)}</strong>${r.dropoff?`<small>${esc(r.dropoff.region)}</small>`:''}</div><span class="summary-parcel">${icon('package')}${esc(labelForSize(r.parcelType))}</span></div>${networkStopSummary(r)}${parcelRecord(r,bookingId)}${bookingId?recipientButton(bookingId):''}`;
@@ -1247,7 +1262,7 @@ function account(){
 function render(){
   entryRoot.hidden=!entryStage;shell.hidden=!!entryStage;
   $('#skip-link').href=entryStage?'#entry':'#workspace';
-  if(entryStage){maintainLiveSignal();pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();document.title=pilotMode&&entryStage==='pilot-login'?portalTitle(demoRole)+' · '+(entryMode==='register'?'Request access':'Sign in')+' | Nearby':entryStage==='pilot-portals'?'Choose your workspace | Nearby':entryStage==='pilot-network'?'The Nearby delivery network | Nearby':'Nearby | Logistics, connected.';return;}
+  if(entryStage){maintainLiveSignal();pruneInteractiveMaps();entryRoot.innerHTML=entryScreen();document.title=pilotMode&&entryStage==='pilot-login'?portalTitle(demoRole)+' · '+(entryMode==='register'?'Request access':'Sign in')+' | Nearby':entryStage==='pilot-portals'?'Choose your workspace | Nearby':entryStage==='pilot-network'?'The Nearby delivery network | Nearby':entryStage==='pilot-estimate'?'Get a delivery estimate | Nearby':entryStage==='pilot-track'?'Track your parcel | Nearby':'Nearby | Logistics, connected.';return;}
   document.title=portalTitle(store.role)+' | Nearby';
   document.body.dataset.role=store.role;
   renderNav();
@@ -1545,6 +1560,11 @@ document.addEventListener('click',e=>{
   if(!d.action)return;
   safeDo(()=>{
     switch(d.action){
+      case 'receiver-share':openReceiverShare(d.id);break;
+      case 'receiver-refresh':runStoreTask(b,showReceiverStatus);break;
+      case 'receiver-create':runStoreTask(b,async()=>{const v=await store.receiverShare(d.id,'create');const link=location.origin+withPilotMode('/track')+'#'+v.token;networkDialog('Share receiver tracking','Anyone with this link can see only the shipment status until it expires. Do not post the link publicly. No SMS or WhatsApp notification has been sent.','<label for="receiver-share-url">Private link</label><input id="receiver-share-url" class="receiver-share-url" readonly value="'+esc(link)+'"><small>Expires '+esc(new Date(v.expiresAt).toLocaleString())+'</small>'+btn('Copy link','data-action="receiver-copy"')+btn('Revoke link','data-action="receiver-revoke" data-id="'+esc(d.id)+'"','','secondary'));});break;
+      case 'receiver-revoke':runStoreTask(b,async()=>{await store.receiverShare(d.id,'revoke');dialog.close();notify('Receiver tracking link revoked.');});break;
+      case 'receiver-copy':{const field=$('#receiver-share-url');if(field){field.select();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(field.value).then(()=>notify('Tracking link copied.')).catch(()=>notify('Select and copy the link.'));else notify('Select and copy the link.');}break;}
       case 'command-open':openCommand();break;
       case 'recipient-details':runStoreTask(b,async()=>{
         const {recipient}=await store.recipient(d.id);
@@ -1723,4 +1743,5 @@ if(databaseMode)(async()=>{
     if(pageRoute?.stage==='dashboard'){location.replace(entryUrl(pageRoute.role));return;}
   }catch(error){notify(error.message,true);}
   render();
+  if(entryStage==='pilot-track'&&/^#[0-9a-f]{64}$/.test(location.hash))await showReceiverStatus();
 })();

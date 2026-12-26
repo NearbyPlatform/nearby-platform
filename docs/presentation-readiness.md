@@ -31,3 +31,6 @@ Single-parcel connected customer/merchant bookings collect a recipient's full na
 ### Guest delivery-estimate entry
 
 The standalone /estimate page accepts only two existing service areas, parcel size and kg. A bounded anonymous RPC uses the same marketplace pricing logic as authenticated preview and returns only the price range, route classification and approximate straight-line distance. It does not create a booking, reserve a provider, identify staff or collect receiver information. A 30-minute tab-local draft carries these non-sensitive fields into a customer booking after invited sign-in. Real street geocoding, automatic account activation, live payments and third-party carrier activation remain gated. Invite request pages explain the role-specific verification that follows approval without collecting unnecessary personal data.
+
+### Receiver tracking
+Senders can create, rotate or revoke a seven-day status-only link. The URL token is kept in the fragment and only its SHA-256 hash is stored; public lookup is a same-origin POST. No receiver name, phone, precise route, PIN, price, parcel contents, rider position or account ID is disclosed. No SMS or WhatsApp is sent; the sender shares the link manually.
