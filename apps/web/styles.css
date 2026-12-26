@@ -1962,3 +1962,6 @@ body[data-connection-mode=database] .network-launch{margin-block:12px 20px}
 @media(min-width:901px){.customer-home .logistics-launch:has(>a:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1200px){.customer-home .logistics-launch:has(>a:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}}
 .receiver-share-url{width:100%;min-width:0;min-height:48px;padding:12px;border:1px solid #9db9ad;border-radius:12px;font:inherit;font-size:16px;color:#16463b;background:#f8fbf7}
+.receiver-contact-fields{display:grid;gap:.65rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line,#dce5dd)}
+.receiver-contact-fields h4{margin:0;font-size:1rem}
+.receiver-contact-fields input{width:100%;min-width:0}

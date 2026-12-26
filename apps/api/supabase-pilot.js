@@ -213,11 +213,17 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       json(res,200,await invoke(route.slice(1).replaceAll('-','_')));return true;
     }
     if(method==='POST'&&['/freight-action','/marketplace-action','/merchant-batch-action','/return-action'].includes(route)){
-      const grants={'/freight-action':{publish:['administrator'],pause:['administrator'],quote:['customer','merchant'],request:['customer','merchant'],cancel:['customer','merchant'],review:['transport_partner'],decline:['transport_partner']},'/marketplace-action':{apply:['transport_partner'],review:['administrator'],rate:['administrator'],hybrid:['administrator']},'/merchant-batch-action':{create:['merchant'],refresh:['merchant'],book:['merchant']},'/return-action':{request:['customer','merchant'],review:['administrator'],quote:['customer','merchant']}};
+      const grants={'/freight-action':{publish:['administrator'],pause:['administrator'],quote:['customer','merchant'],request:['customer','merchant'],recipient:['customer','merchant','transport_partner'],cancel:['customer','merchant'],review:['transport_partner'],decline:['transport_partner']},'/marketplace-action':{apply:['transport_partner'],review:['administrator'],rate:['administrator'],hybrid:['administrator']},'/merchant-batch-action':{create:['merchant'],refresh:['merchant'],book:['merchant']},'/return-action':{request:['customer','merchant'],review:['administrator'],quote:['customer','merchant']}};
       const {action,data}=await readJson(req),p=grants[route];
       if(typeof action!=='string'||!Object.hasOwn(p,action)||!data||typeof data!=='object'||Array.isArray(data))fail(400,'invalid_network',errors.invalid_network[1]);
       if(!p[action].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
-      json(res,200,await invoke(route.slice(1).replaceAll('-','_'),{p_action:action,p_data:data}));return true;
+      let validated=data;
+      if(route==='/freight-action'&&action==='request')validated={quoteId:data.quoteId,recipient:validateRecipient(data.recipient)};
+      if(route==='/merchant-batch-action'&&action==='book'){
+        if(!data.recipients||typeof data.recipients!=='object'||Array.isArray(data.recipients)||Object.keys(data.recipients).length<1||Object.keys(data.recipients).length>10||Object.keys(data.recipients).some(k=>!uuidPattern.test(k)))fail(400,'invalid_recipient',errors.invalid_recipient[1]);
+        validated={batchId:data.batchId,choices:data.choices,recipients:Object.fromEntries(Object.entries(data.recipients).map(([k,v])=>[k,validateRecipient(v)]))};
+      }
+      json(res,200,await invoke(route.slice(1).replaceAll('-','_'),{p_action:action,p_data:validated}));return true;
     }
     if(method==='POST'&&['/payment-start','/payment-verify'].includes(route)){
       if(!['customer','merchant'].includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
