@@ -42,3 +42,4 @@ jobs:
           run_sql supabase/tests/journey-pricing.sql
           run_sql supabase/tests/direct-partner.sql
           run_sql supabase/tests/freight.sql
+          run_sql supabase/tests/customer-registration.sql

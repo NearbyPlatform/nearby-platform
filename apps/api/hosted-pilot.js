@@ -37,12 +37,12 @@ function routeFor(url) {
   } else if (url.pathname.startsWith(base) && !url.search) {
     route = url.pathname.slice(base.length);
   }
-  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|guest-estimate|receiver-status|receiver-share|onboarding|tariff-settings|launch-readiness|tariff-publish|price-preview|dispatch-settings|dispatch-update|journey-settings|journey-publish|journey-earnings|journey-review|freight|freight-action|marketplace|marketplace-action|partner-progress|payment-start|payment-verify|payment-webhook|payment-worker|merchant-batches|merchant-batch-action|returns|return-action|sync-stream|(?:parcel-photo|recipient)\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
+  if (typeof route !== 'string' || !/^(?:availability|session|login|logout|quotes|bookings|shipments|operations|network|network-action|road-route|onboarding-request|customer-signup|customer-verify|guest-estimate|receiver-status|receiver-share|onboarding|tariff-settings|launch-readiness|tariff-publish|price-preview|dispatch-settings|dispatch-update|journey-settings|journey-publish|journey-earnings|journey-review|freight|freight-action|marketplace|marketplace-action|partner-progress|payment-start|payment-verify|payment-webhook|payment-worker|merchant-batches|merchant-batch-action|returns|return-action|sync-stream|(?:parcel-photo|recipient)\/[0-9a-fA-F-]{36}|(?:shipments|operations)\/[0-9a-fA-F-]{36}\/advance)$/.test(route)) return null;
   return route;
 }
 function allowed(method, route) {
   return method === 'GET' && (['availability', 'session', 'bookings', 'shipments', 'operations','network','onboarding','tariff-settings','dispatch-settings','launch-readiness','journey-settings','journey-earnings','freight','marketplace','merchant-batches','returns','sync-stream'].includes(route)||(route.startsWith('parcel-photo/')||route.startsWith('recipient/'))) ||
-    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','guest-estimate','receiver-status','receiver-share','tariff-publish','price-preview','dispatch-update','journey-publish','journey-review','freight-action','marketplace-action','partner-progress','payment-start','payment-verify','payment-webhook','payment-worker','merchant-batch-action','return-action'].includes(route) ||
+    method === 'POST' && ['login', 'logout', 'quotes', 'bookings','network-action','road-route','onboarding-request','customer-signup','customer-verify','guest-estimate','receiver-status','receiver-share','tariff-publish','price-preview','dispatch-update','journey-publish','journey-review','freight-action','marketplace-action','partner-progress','payment-start','payment-verify','payment-webhook','payment-worker','merchant-batch-action','return-action'].includes(route) ||
     method === 'POST' && /^(?:shipments|operations)\//.test(route);
 }
 async function readJson(request,route) {
@@ -90,7 +90,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
   }
   const realtime = env.NEARBY_REALTIME_ENABLE === 'true';
   const payments = config ? createPaymentService(env,fetcher,now) : null;
-  const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher),payments);
+  const handle = createSupabasePilot(config, true, fetcher, createRoadRouting(env, fetcher),payments,env.NEARBY_CUSTOMER_SIGNUP_ENABLE==='true');
   let windowStart = -1, attempts = { login: 0, api: 0, mutation: 0, session: 0, sync: 0 };
   const sessionAttempts = new Map();
   return async request => {
@@ -128,7 +128,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
         // Independent, bounded mutation, restore and live-connection budgets.
         // Partition reads by a one-minute token digest, never by raw JWT.
         // A global ceiling still bounds forged-token or multi-account bursts.
-        const bucket = ['login','onboarding-request'].includes(route) ? 'login' : route==='session' ? 'session' : route==='sync-stream' ? 'sync' : request.method==='POST'&&!['price-preview','guest-estimate','receiver-status'].includes(route) ? 'mutation' : 'api';
+        const bucket = ['login','onboarding-request','customer-signup','customer-verify'].includes(route) ? 'login' : route==='session' ? 'session' : route==='sync-stream' ? 'sync' : request.method==='POST'&&!['price-preview','guest-estimate','receiver-status'].includes(route) ? 'mutation' : 'api';
         // Count global attempts first. A cookie's shape is NOT authentication;
         // the underlying Supabase RPC still verifies every token and role.
         let limited=++attempts[bucket] > (limits[bucket]??limits.api);
@@ -147,7 +147,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       let result;
       // The relay is deliberately opt-in and bounded by the function duration.
       // Availability remains backward-compatible when the relay is disabled.
-      if (route === 'availability' && realtime && config) return response(200,{mode:'database_pilot',ready:true,realtime:true},headers);
+      if (route === 'availability' && realtime && config && env.NEARBY_CUSTOMER_SIGNUP_ENABLE!=='true') return response(200,{mode:'database_pilot',ready:true,realtime:true},headers);
       if (route === 'sync-stream') {
         if (!realtime) fail(503,'sync_disabled','Live relay is not enabled.');
         if (request.headers.get('accept') !== 'text/event-stream') fail(406,'invalid_stream','Use the Nearby live connection.');
@@ -165,7 +165,7 @@ export function createHostedPilotHandler({ env = process.env, fetcher = globalTh
       await handle(req, res, base + route, (_res, status, data, extra = {}) => {
         Object.entries(extra).forEach(([key, value]) => setHeader(key, value));
         result = response(status, data, headers);
-      }, () => readJson(request,route));
+      }, () => readJson(request,route), {realtime:realtime&&!!config});
       return result || response(404, { error: { code: 'not_found', message: 'Database pilot endpoint not found.' } }, headers);
     } catch (error) {
       return error instanceof DomainError

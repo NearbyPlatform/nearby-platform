@@ -41,8 +41,8 @@ const assets = new Map([
 ]);
 const portalPages=new Map(publicPortalPages().flatMap(p=>[[p.path,p],[p.path+'.html',p],[p.path+'/',p]]));
 const SESSION_TTL = 8 * 60 * 60 * 1000;
-export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {}, supabaseConfig, supabaseFetch, roadRouting = null } = {}) {
-  const handleSupabasePilot=createSupabasePilot(supabaseConfig,secureCookies,supabaseFetch,roadRouting);
+export function makeServer({ logistics = createLogisticsStore(), secureCookies = false, pilotAccounts = {}, supabaseConfig, supabaseFetch, roadRouting = null, customerSignup = false } = {}) {
+  const handleSupabasePilot=createSupabasePilot(supabaseConfig,secureCookies,supabaseFetch,roadRouting,null,customerSignup);
   const handleRolePilot=createRolePilot(pilotAccounts,secureCookies);
   const sessions = new Map();
   function json(res, status, data, extra = {}) {
