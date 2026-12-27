@@ -1,4 +1,4 @@
-import {validateParcelDetails,validateRecipient,validateGuestEstimate} from '../web/logistics-contract.js';
+import {validateParcelDetails,validateRecipient,validateGuestEstimate,validProviderTrack,publicCheckpoints} from '../web/logistics-contract.js';
 import {DomainError} from '../../packages/core/logistics.js';
 import {DEMO_ROLES} from '../../packages/core/modules.js';
 
@@ -150,7 +150,8 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       const d=await readJson(req);if(!d||Object.keys(d).length!==1||typeof d.token!=='string'||! /^[0-9a-f]{64}$/.test(d.token))fail(404,'not_found',errors.not_found[1]);
       const v=await rpc('receiver_status',null,{p_token:d.token});
       if(!v||!['booked','picked_up','in_transit','delivered','cancelled','exception'].includes(v.status)||typeof v.updatedAt!=='string'||!Number.isFinite(Date.parse(v.updatedAt)))fail(502,'database_response','Unable to verify receiver status.');
-      json(res,200,{status:v.status,updatedAt:v.updatedAt,pilotOnly:true});return true;
+      const checkpoints=publicCheckpoints(v.checkpoints);if(checkpoints===null)fail(502,'database_response','Unable to verify receiver checkpoints.');
+      json(res,200,{status:v.status,updatedAt:v.updatedAt,pilotOnly:true,...(checkpoints!==undefined?{checkpoints}:{})});return true;
     }
     if(method==='POST'&&route==='/guest-estimate'){
       const {pickupId,dropoffId,parcelType,weightKg}=validateGuestEstimate(await readJson(req));
@@ -178,9 +179,10 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
       json(res,202,{accepted:true});return true;
     }
     if(method==='POST'&&route==='/onboarding-request'){
-      const data=await readJson(req),{role,email,consent}=data||{};
-      if(!data||Object.keys(data).some(k=>!['role','email','consent'].includes(k))||typeof role!=='string'||!Object.hasOwn(DEMO_ROLES,role)||role==='administrator'||typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||consent!==true)fail(400,'invalid_onboarding',errors.invalid_onboarding[1]);
-      const result=await rpc('request_access',null,{p_role:role,p_email:email.trim(),p_consent:true});
+      const data=await readJson(req),{role,email,consent,providerTrack}=data||{};
+      if(!data||Object.keys(data).some(k=>!['role','email','consent','providerTrack'].includes(k))||typeof role!=='string'||!Object.hasOwn(DEMO_ROLES,role)||role==='administrator'||typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||consent!==true)fail(400,'invalid_onboarding',errors.invalid_onboarding[1]);
+      if(providerTrack!==undefined&&!validProviderTrack(role,providerTrack))fail(400,'invalid_onboarding',errors.invalid_onboarding[1]);
+      const result=await rpc(providerTrack===undefined?'request_access':'request_provider_access',null,{p_role:role,p_email:email.trim(),p_consent:true,...(providerTrack===undefined?{}:{p_track:providerTrack})});
       if(result?.accepted!==true)fail(502,'database_response','The invitation service returned an unexpected response.');
       json(res,202,{accepted:true});return true;
     }

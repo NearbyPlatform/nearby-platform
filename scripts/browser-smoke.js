@@ -569,12 +569,13 @@ try{
   const fixtureUpstream=async(url,options)=>{
     const payload=JSON.parse(options.body),role=payload.p_role;
     if(url.endsWith('_receiver_status')){
-      assert.equal(options.headers.Authorization,undefined);assert.equal(payload.p_token,'a'.repeat(64));return response({status:'in_transit',updatedAt:'2026-12-26T12:00:00Z'});
+      assert.equal(options.headers.Authorization,undefined);assert.equal(payload.p_token,'a'.repeat(64));return response({status:'in_transit',updatedAt:'2026-12-26T12:00:00Z',checkpoints:[{kind:'origin_received',at:'2026-12-26T11:00:00Z'}]});
     }
     if(url.endsWith('_guest_estimate')){
       assert.equal(options.headers.Authorization,undefined);assert.deepEqual(payload,{p_pickup_id:'abj-wuse',p_dropoff_id:'lag-ikeja',p_parcel_type:'small',p_weight_kg:2});
       return response({type:'interstate',distanceKm:500,minMinor:1000000,maxMinor:1500000,managed:true,pilotOnly:true,options:[{amountMinor:1000000,charges:{pickup:200000,originHub:100000,linehaul:600000,platform:100000}},{amountMinor:1500000,charges:{base:500000,route:800000,parcel:200000}}]});
     }
+    if(url.endsWith('_request_provider_access')){assert.equal(options.headers.Authorization,undefined);assert.deepEqual(payload,{p_role:'rider',p_email:'walker@example.invalid',p_consent:true,p_track:'walk'});return response({accepted:true});}
     if(url.endsWith('_request_access')){
       assert.equal(options.headers.Authorization,undefined);assert.ok(['merchant','customer'].includes(role));assert.equal(payload.p_email,role+'@example.invalid');assert.equal(payload.p_consent,true);return response({accepted:true});
     }
@@ -681,6 +682,16 @@ try{
   await click('.logistics-journey a');await visible('Every handoff.');
   assert.equal(await exec('return location.pathname'),'/network');
   await assertNoOverflow('390px network overview');await shot('nearby-network-overview');
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/points?mode=database'});
+  await visible('Nearby Points');await visible('Neighbourhood Point');await assertNoOverflow('390px Nearby Points');
+  assert.equal(await exec('return document.querySelectorAll("[data-provider-programme]").length'),3);
+  await click('.network-intro .logistics-cta');await visible('Earn with');await visible('Mobile dispatcher');
+  await assertNoOverflow('390px provider programmes');
+  await click('[data-provider-programme="walk"]');await visible('Get started.');
+  await waitFor(()=>exec('return document.querySelector("#provider-programme")?.value==="walk"'),'walking programme selected');
+  await wd('/session/'+session+'/element/'+await element('#onboarding-email')+'/value','POST',{text:'walker@example.invalid'});
+  await click('#onboarding-request-form input[type=checkbox]');await click('#onboarding-request-form button[type=submit]');await visible('Request received.');
+  await wd('/session/'+session+'/url','POST',{url:connectedBase+'/network?mode=database'});await visible('Every handoff.');
   await click('.network-intro .logistics-cta');await visible('Choose your workspace.');
   assert.equal(await exec('return location.pathname'),'/workspaces');
   assert.equal(await exec('return !!document.querySelector(".logistics-hero")'),false);
@@ -944,7 +955,7 @@ try{
 
   await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
   await wd('/session/'+session+'/url','POST',{url:link});
-  await visible('In transit');await idle();await visible('Next expected step');await visible('Destination handoff or final delivery');await click('[data-action=receiver-refresh]');await visible('In transit');
+  await visible('In transit');await idle();await visible('Next expected step');await visible('Destination handoff or final delivery');await visible('Received at origin hub');await click('[data-action=receiver-refresh]');await visible('In transit');
   await assertNoOverflow('390px receiver tracking');await shot('nearby-receiver-tracking');
   console.log('Receiver share: expiring status-only link, independent recipient page and anonymous status passed.');
   console.log('Recipient checkout: no private quote data, required fields, normalized phone, confirmed booking and scoped disclosure passed.');

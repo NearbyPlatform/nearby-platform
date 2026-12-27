@@ -2004,3 +2004,10 @@ body[data-connection-mode=database] .network-launch{margin-block:12px 20px}
 .receiver-milestone span:last-child small{display:block;font-size:.76rem;font-weight:400}
 .receiver-next{padding:16px;border-radius:16px;background:#fff;border:1px solid #d8e2d8}
 .receiver-next strong{display:block;margin-bottom:6px}
+
+/* Provider programmes and recorded receiver custody */
+.receiver-confirmed{width:100%;border-top:1px solid #dce6dc;padding-top:12px;text-align:left}
+.receiver-confirmed h3{font-size:1rem;margin:0 0 8px;color:#173c32}
+.receiver-confirmed ol{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.receiver-confirmed li{padding:10px 12px;border-left:3px solid #387d68;background:#edf3ea;border-radius:7px;display:grid;gap:3px;color:#173c32}
+.receiver-confirmed small{font-size:.8rem;color:#4e655b}
