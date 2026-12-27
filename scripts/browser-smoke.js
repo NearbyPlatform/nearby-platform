@@ -568,6 +568,7 @@ try{
   const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status});
   const fixtureUpstream=async(url,options)=>{
     const payload=JSON.parse(options.body),role=payload.p_role;
+    if(url.endsWith('_point_directory')){assert.equal(options.headers.Authorization,undefined);return response({items:[{id:fixtureId,label:'Synthetic directory point',kind:'point',businessAddress:'Synthetic business road',hours:'Test hours',areaId:'abj-wuse',maxKg:5}],bookingEnabled:false,pilotOnly:true});}
     if(url.endsWith('_receiver_status')){
       assert.equal(options.headers.Authorization,undefined);assert.equal(payload.p_token,'a'.repeat(64));return response({status:'in_transit',updatedAt:'2026-12-26T12:00:00Z',checkpoints:[{kind:'origin_received',at:'2026-12-26T11:00:00Z'}]});
     }
@@ -586,6 +587,9 @@ try{
     if(url.includes('/auth/v1/logout'))return response(null,204);
     if(options.headers.Authorization!=='Bearer fixture.'+role+'.signature'||!operationsRoles.includes(role))return response({message:'forbidden'},403);
     if(url.endsWith('_access'))return response({role,mode:'database_pilot'});
+    if(url.endsWith('_workforce_review_list')){assert.ok(['administrator','rider','owner','outlet'].includes(role));return response({items:[{userId:fixtureId,role:role==='administrator'?'rider':role,revision:0,outcome:'pending',email:role==='administrator'?'fixture@example.invalid':null,verified:false}],enforced:false,pilotOnly:true});}
+    if(url.endsWith('_point_manage')){assert.ok(['administrator','outlet'].includes(role));return response({items:[],pilotOnly:true});}
+    if(url.endsWith('_walking_preflight')){assert.equal(role,'administrator');return response({distanceKm:1.56,maxKm:2,maxKg:3,withinLimits:true,eligibleRiders:1,capacityReserved:false,bookingEnabled:false,pilotOnly:true});}
     if(url.endsWith('_receiver_share')){assert.equal(role,'customer');return response(payload.p_action==='create'?{token:'a'.repeat(64),expiresAt:'2026-12-29T12:00:00Z'}:{revoked:true});}
 
     if(url.endsWith('_price_preview'))return response({type:'local',distanceKm:5,offers:[],managed:false});
@@ -685,6 +689,7 @@ try{
   await wd('/session/'+session+'/url','POST',{url:connectedBase+'/points?mode=database'});
   await visible('Nearby Points');await visible('Neighbourhood Point');await assertNoOverflow('390px Nearby Points');
   assert.equal(await exec('return document.querySelectorAll("[data-provider-programme]").length'),3);
+  await click('[data-action="point-directory"]');await visible('Synthetic directory point');await visible('service not activated');await assertNoOverflow('390px verified directory');
   await click('.network-intro .logistics-cta');await visible('Earn with');await visible('Mobile dispatcher');
   await assertNoOverflow('390px provider programmes');
   await click('[data-provider-programme="walk"]');await visible('Get started.');
@@ -829,6 +834,9 @@ try{
     await waitFor(()=>exec('return !document.querySelector("#workspace").hasAttribute("aria-busy")'),'connected refresh '+role);
     assert.equal(await exec('return document.querySelectorAll(".ops-card").length'),1);
     await click('#mobile-nav [data-view="account"]');
+    if(['administrator','rider','owner','outlet'].includes(role)){await click('[data-action=workforce-review-list]');await visible('Assignment enforcement: not enabled');await assertNoOverflow('390px workforce review '+role);await click('.dialog-close');}
+    if(['administrator','outlet'].includes(role)){await click('[data-action=point-manage]');await visible('Directory commissioning only');await assertNoOverflow('390px point management '+role);await click('.dialog-close');}
+    if(role==='administrator'){await click('[data-action=walking-preflight]');await visible('Walking dispatch readiness');await exec(`for(const [name,value] of [['pickupId','enu-independence'],['dropoffId','enu-newhaven'],['weightKg','2']])document.querySelector('#walking-preflight-form [name="'+name+'"]').value=value;`);await click('#walking-preflight-form button[type=submit]');await visible('1 eligible riders');await visible('No booking or capacity reservation');await assertNoOverflow('390px walking preflight');await click('.dialog-close');}
     if(role==='administrator'){await click('[data-action=launch-readiness]');await visible('Pickup regions with eligible teams');await visible('FCT');await visible('Publish approved test rates');await assertNoOverflow('390px launch readiness');await shot('nearby-launch-readiness');await click('.dialog-close');}
     await click('[data-entry="exit"]');await visible('Choose your');
   }
