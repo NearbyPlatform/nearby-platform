@@ -1990,3 +1990,17 @@ body[data-connection-mode=database] .network-launch{margin-block:12px 20px}
 .guest-price-option summary{display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:pointer;list-style:none}
 .guest-price-option summary span::before{content:'＋';margin-right:5px}.guest-price-option[open] summary span::before{content:'−'}
 .guest-price-option dl{display:grid;gap:6px;margin:12px 0 0}.guest-price-option dl div{display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:#456358;font-size:.85rem}.guest-price-option dd{margin:0;font-weight:650;white-space:nowrap}
+
+/* Private recipient page: a status-only timeline, not a live-location map. */
+.receiver-journey{list-style:none;margin:8px 0;padding:0;display:grid;gap:0}
+.receiver-milestone{position:relative;display:grid;grid-template-columns:42px 1fr;gap:12px;align-items:center;padding:0 0 18px;color:#456358}
+.receiver-milestone:not(:last-child)::after{content:"";position:absolute;left:20px;top:42px;bottom:0;width:2px;background:#c8ddce}
+.receiver-milestone:last-child{padding-bottom:0}
+.receiver-milestone-dot{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:#e3eae2;border:1px solid #c8d7cb}
+.receiver-milestone-dot svg{width:19px;height:19px}
+.receiver-milestone.current{font-weight:700;color:#16463b}
+.receiver-milestone.current .receiver-milestone-dot{background:#16463b;color:#fff;border-color:#16463b}
+.receiver-milestone.earlier .receiver-milestone-dot{background:#d3e9db;color:#16463b}
+.receiver-milestone span:last-child small{display:block;font-size:.76rem;font-weight:400}
+.receiver-next{padding:16px;border-radius:16px;background:#fff;border:1px solid #d8e2d8}
+.receiver-next strong{display:block;margin-bottom:6px}

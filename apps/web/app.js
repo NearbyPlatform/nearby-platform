@@ -1,7 +1,7 @@
 import { portalPath, parsePortalPath } from './portal-routes.js';
 import { cities, sizes, modules, roles, statuses, statusText, money, createPreviewStore } from './preview-data.js?v=managed-tariffs-v1';
 import { createConnectedPreviewStore } from './logistics-client.js?v=share-v1';
-import { validateParcelDetails, validateRecipient, validateGuestEstimate, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js?v=guest-v1';
+import { validateParcelDetails, validateRecipient, validateGuestEstimate, receiverProgress, isParcelPhoto, PARCEL_PHOTO_MAX } from './logistics-contract.js?v=receiver-journey-v1';
 import { operationView, operationTitle, departmentSpec, departmentModel, createOperationSync, createLiveSignal, trackingQrMatrix, networkMoneySummary, dispatchRecommendation, fleetCapacity, hubLookup, ledgerReconciliation, ledgerCsv, dispatchQueue, createForegroundPositionSharing } from './connected-operations.js?v=marketplace-v1';
 import { icon } from './icons.js';
 import { roleDefinition, createRoleWorkspaceStore } from './role-workspaces.js';
@@ -146,8 +146,9 @@ function receiverTrackPage(){
 async function showReceiverStatus(){
  const token=location.hash.slice(1);if(!/^[0-9a-f]{64}$/.test(token))return;
  const result=$('#receiver-track-result');if(!result)return;
- try{const v=await store.receiverStatus(token);const text={booked:'Booking confirmed',picked_up:'Parcel collected',in_transit:'In transit',delivered:'Delivered',cancelled:'Cancelled',exception:'Delivery issue'}[v.status]||'Unavailable';
- result.innerHTML='<span class="service-icon green">'+icon(v.status==='delivered'?'check':'truck')+'</span><h2>'+esc(text)+'</h2><p>Last update: '+esc(new Date(v.updatedAt).toLocaleString())+'</p><small>Test shipment status only. No address, contact, PIN or live rider position is displayed.</small>'+btn('Refresh status','data-action="receiver-refresh"');
+ try{const v=await store.receiverStatus(token);const progress=receiverProgress(v.status);if(!progress)throw Error('Tracking unavailable');
+ const journey=progress.stages.length?'<ol class="receiver-journey" aria-label="Delivery milestones">'+progress.stages.map(stage=>'<li class="receiver-milestone '+stage.state+'" '+(stage.state==='current'?'aria-current="step"':'')+'><span class="receiver-milestone-dot">'+icon(stage.state==='current'?'track':stage.state==='earlier'?'check':'package')+'</span><span>'+esc(stage.label)+'<small>'+({earlier:'Earlier stage',current:'Current status',pending:'Upcoming'})[stage.state]+'</small></span></li>').join('')+'</ol>':'';
+ result.innerHTML='<span class="service-icon green">'+icon(v.status==='delivered'?'check':'truck')+'</span><h2>'+esc(progress.title)+'</h2><p>'+esc(progress.detail)+'</p><p>Last recorded update: '+esc(new Date(v.updatedAt).toLocaleString())+'</p>'+journey+'<div class="receiver-next"><strong>Next expected step</strong><p>'+esc(progress.next)+'</p></div><small>Test shipment status. Exact location and arrival time are not verified here. No contact details, PIN or live rider position is displayed.</small>'+btn('Refresh status','data-action="receiver-refresh"');
  }catch{result.innerHTML='<h2>Tracking unavailable</h2><p>This link may be expired or replaced. Ask the sender for a new link, or try refreshing.</p>'+btn('Try again','data-action="receiver-refresh"');}
 }
 function openReceiverShare(id){
@@ -1634,8 +1635,9 @@ document.addEventListener('click',e=>{
     switch(d.action){
       case 'receiver-share':openReceiverShare(d.id);break;
       case 'receiver-refresh':runStoreTask(b,showReceiverStatus);break;
-      case 'receiver-create':runStoreTask(b,async()=>{const v=await store.receiverShare(d.id,'create');const link=location.origin+withPilotMode('/track')+'#'+v.token;networkDialog('Share receiver tracking','Anyone with this link can see only the shipment status until it expires. Do not post the link publicly. No SMS or WhatsApp notification has been sent.','<label for="receiver-share-url">Private link</label><input id="receiver-share-url" class="receiver-share-url" readonly value="'+esc(link)+'"><small>Expires '+esc(new Date(v.expiresAt).toLocaleString())+'</small>'+btn('Copy link','data-action="receiver-copy"')+btn('Revoke link','data-action="receiver-revoke" data-id="'+esc(d.id)+'"','','secondary'));});break;
+      case 'receiver-create':runStoreTask(b,async()=>{const v=await store.receiverShare(d.id,'create');const link=location.origin+withPilotMode('/track')+'#'+v.token;networkDialog('Share receiver tracking','Anyone with this link can see only the shipment status until it expires. Do not post the link publicly. No SMS or WhatsApp notification has been sent.','<label for="receiver-share-url">Private link</label><input id="receiver-share-url" class="receiver-share-url" readonly value="'+esc(link)+'"><small>Expires '+esc(new Date(v.expiresAt).toLocaleString())+'</small>'+btn('Copy link','data-action="receiver-copy"')+(typeof navigator.share==='function'?btn('Share with receiver','data-action="receiver-native-share"','','secondary'):'')+btn('Revoke link','data-action="receiver-revoke" data-id="'+esc(d.id)+'"','','secondary'));});break;
       case 'receiver-revoke':runStoreTask(b,async()=>{await store.receiverShare(d.id,'revoke');dialog.close();notify('Receiver tracking link revoked.');});break;
+      case 'receiver-native-share':{const field=$('#receiver-share-url');if(field&&typeof navigator.share==='function')navigator.share({title:'Nearby parcel tracking',text:'Track your parcel without creating an account.',url:field.value}).catch(error=>{if(error?.name!=='AbortError')notify('Sharing is unavailable. Copy the private link instead.');});break;}
       case 'receiver-copy':{const field=$('#receiver-share-url');if(field){field.select();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(field.value).then(()=>notify('Tracking link copied.')).catch(()=>notify('Select and copy the link.'));else notify('Select and copy the link.');}break;}
       case 'command-open':openCommand();break;
       case 'recipient-details':runStoreTask(b,async()=>{
