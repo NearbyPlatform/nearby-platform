@@ -152,3 +152,21 @@ export function createLogisticsStore({ now = Date.now, uuid = () => globalThis.c
     })
   };
 }
+
+
+// Public receiver display: only infer the order of broad milestones, never
+// a geographic location, a completed handoff, or a promised arrival time.
+export function receiverProgress(status){
+  const stages=[
+    ['booked','Booking confirmed','The sender has registered the shipment.'],
+    ['picked_up','Parcel collected','The collection has been recorded.'],
+    ['in_transit','In transit','The parcel is moving through the delivery network.'],
+    ['delivered','Delivered','Delivery has been recorded.']
+  ];
+  if(status==='cancelled'||status==='exception'){
+    return {title:status==='cancelled'?'Cancelled':'Delivery issue',detail:status==='cancelled'?'This shipment was cancelled.':'The delivery requires attention.',next:status==='cancelled'?'Contact the sender if you need help.':'Waiting for an updated status from the delivery team.',stages:[]};
+  }
+  const index=stages.findIndex(s=>s[0]===status);
+  if(index<0)return null;
+  return {title:stages[index][1],detail:stages[index][2],next:['Collection by the assigned delivery team.','Transport to the next delivery point or destination.','Destination handoff or final delivery; additional stops may be needed.','No further delivery steps.'][index],stages:stages.map(([id,label],i)=>({id,label,state:i<index?'earlier':i===index?'current':'pending'}))};
+}

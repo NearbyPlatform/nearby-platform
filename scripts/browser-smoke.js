@@ -944,7 +944,7 @@ try{
 
   await click('#mobile-nav [data-view=account]');await click('[data-entry=exit]');await visible('Choose your');
   await wd('/session/'+session+'/url','POST',{url:link});
-  await visible('In transit');await idle();await click('[data-action=receiver-refresh]');await visible('In transit');
+  await visible('In transit');await idle();await visible('Next expected step');await visible('Destination handoff or final delivery');await click('[data-action=receiver-refresh]');await visible('In transit');
   await assertNoOverflow('390px receiver tracking');await shot('nearby-receiver-tracking');
   console.log('Receiver share: expiring status-only link, independent recipient page and anonymous status passed.');
   console.log('Recipient checkout: no private quote data, required fields, normalized phone, confirmed booking and scoped disclosure passed.');
