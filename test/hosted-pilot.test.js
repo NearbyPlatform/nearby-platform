@@ -166,7 +166,7 @@ test('read bursts cannot starve another token or the separate sync budget; total
 test('static hosting output contains only allowed assets and forces database mode', () => {
   execFileSync(process.execPath, ['scripts/build-hosted.js'], { stdio: 'pipe' });
   const files = readdirSync('dist/hosted').sort();
-  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','estimate.html','icons.js','index.html','install-icon-192.png','install-icon-512.png','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','manifest.webmanifest','map-provider.js','merchant.jpg','network-hub.jpg','network.html','portal','portal-routes.js','preview-data.js','role-workspaces.js','styles.css','track.html','workspaces.html'].sort());
+  assert.deepEqual(files, ['app.js','brand-reference.jpg','capability-samples.js','connected-operations.js','courier.jpg','device-review.js','ecosystem-plan.js','estimate.html','icons.js','index.html','install-icon-192.png','install-icon-512.png','jsQR-LICENSE.txt','jsQR.js','location-preview.js','logistics-client.js','logistics-contract.js','manifest.webmanifest','map-provider.js','merchant.jpg','network-hub.jpg','network.html','join-network.html','points.html','portal','portal-routes.js','preview-data.js','role-workspaces.js','styles.css','track.html','workspaces.html'].sort());
   for(const page of publicPortalPages()){
     const html=readFileSync('dist/hosted'+page.path+'.html','utf8');
     assert.ok(html.includes('<title>'+page.title+'</title>'));
@@ -174,7 +174,7 @@ test('static hosting output contains only allowed assets and forces database mod
     assert.match(html,/href="\/styles.css\?/);
     assert.match(html,/name="nearby-hosted" content="database"/);
   }
-  assert.equal(publicPortalPages().length,28);
+  assert.equal(publicPortalPages().length,30);
   assert.deepEqual(readFileSync('dist/hosted/jsQR.js'),readFileSync('node_modules/jsqr/dist/jsQR.js'));
   assert.match(readFileSync('dist/hosted/jsQR-LICENSE.txt','utf8'),/Apache License/);
   assert.match(readFileSync('dist/hosted/index.html', 'utf8'), /name="nearby-hosted" content="database"/);

@@ -170,3 +170,28 @@ export function receiverProgress(status){
   if(index<0)return null;
   return {title:stages[index][1],detail:stages[index][2],next:['Collection by the assigned delivery team.','Transport to the next delivery point or destination.','Destination handoff or final delivery; additional stops may be needed.','No further delivery steps.'][index],stages:stages.map(([id,label],i)=>({id,label,state:i<index?'earlier':i===index?'current':'pending'}))};
 }
+
+// Programmes share the eight existing role grants. Selection is only an
+// unverified invitation preference; it never activates workforce access.
+export const providerProgrammes=Object.freeze([
+ {id:'walk',role:'rider',label:'Mobile dispatcher',description:'Walk lightweight parcels within approved neighbourhoods.',glyph:'package'},
+ {id:'independent',role:'rider',label:'Independent dispatcher',description:'Deliver using your own approved bike, bicycle or vehicle.',glyph:'bike'},
+ {id:'fleet',role:'owner',label:'Fleet partner',description:'Register your delivery business and approved vehicles.',glyph:'truck'},
+ {id:'point',role:'outlet',label:'Neighbourhood Point',description:'Turn an approved shop or supermarket into a parcel drop-off and collection point.',glyph:'warehouse'},
+ {id:'distribution',role:'outlet',label:'Distribution hub',description:'Receive, sort, store and transfer parcels at an approved facility.',glyph:'warehouse'},
+ {id:'terminal',role:'outlet',label:'Transport Point',description:'Receive and hand over parcels at an approved transport terminal.',glyph:'pin'},
+ {id:'transport',role:'transport_partner',label:'Transport partner',description:'Connect cities through approved transport routes.',glyph:'truck'}
+].map(Object.freeze));
+export function validProviderTrack(role,track){return typeof track==='string'&&providerProgrammes.some(p=>p.id===track&&p.role===role);}
+export const checkpointLabels=Object.freeze({origin_received:'Received at origin hub',origin_released:'Released from origin hub',partner_received:'Received by transport partner',destination_arrived:'Arrived at destination area',destination_received:'Received at destination hub',destination_released:'Released for final delivery',delivery_verified:'Delivery verified'});
+export function publicCheckpoints(value){
+ if(value===undefined)return undefined;
+ if(!Array.isArray(value)||value.length>7)return null;
+ const seen=new Set();
+ const result=[];
+ for(const event of value){
+  if(!event||typeof event.kind!=='string'||!Object.hasOwn(checkpointLabels,event.kind)||seen.has(event.kind)||typeof event.at!=='string'||!Number.isFinite(Date.parse(event.at)))return null;
+  seen.add(event.kind);result.push({kind:event.kind,at:event.at});
+ }
+ return result.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+}

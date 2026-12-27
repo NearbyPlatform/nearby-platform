@@ -12,6 +12,32 @@ select nearby_private.provision_connected_operations(jsonb_build_object(
 insert into public.profiles(id) values('20000000-0000-4000-8000-000000000009'),('20000000-0000-4000-8000-000000000010');
 insert into public.portal_access(user_id,role) values('20000000-0000-4000-8000-000000000009','rider'),('20000000-0000-4000-8000-000000000010','customer');
 update nearby_private.connected_config set enroll_new=true where singleton;
+update nearby_private.onboarding_config set enabled=true where singleton;
+set local role anon;
+do $$begin
+ if public.nearby_pilot_request_provider_access('rider','walker@example.invalid',true,'walk')->>'accepted'<>'true' then raise exception 'Provider intake failed';end if;
+ perform public.nearby_pilot_request_provider_access('rider','walker@example.invalid',true,'independent');
+ begin perform public.nearby_pilot_request_provider_access('rider','walker@example.invalid',true,'fleet');raise exception 'Wrong programme accepted';exception when sqlstate 'PT400' then null;end;
+end$$;
+reset role;
+do $$begin
+ if (select provider_track from nearby_private.onboarding_requests where email='walker@example.invalid')<>'walk' then raise exception 'Programme overwritten';end if;
+ if not nearby_private.dispatch_eligible('20000000-0000-4000-8000-000000000003','rider') then raise exception 'Legacy pilot changed';end if;
+end$$;
+update nearby_private.workforce_verification_config set enforce=true;
+do $$begin
+ if nearby_private.dispatch_eligible('20000000-0000-4000-8000-000000000003','rider') then raise exception 'Unverified dispatch eligible';end if;
+end$$;
+insert into nearby_private.workforce_verification(user_id,portal_role,outcome,verification_reference,reviewed_by,expires_at) values ('20000000-0000-4000-8000-000000000003','rider','approved',gen_random_uuid(),'20000000-0000-4000-8000-000000000008',now()+interval '1 day');
+do $$begin
+ if not nearby_private.dispatch_eligible('20000000-0000-4000-8000-000000000003','rider') then raise exception 'Approved dispatch ineligible';end if;
+end$$;
+update nearby_private.workforce_verification set outcome='suspended';
+do $$begin
+ if nearby_private.dispatch_eligible('20000000-0000-4000-8000-000000000003','rider') then raise exception 'Suspended dispatch eligible';end if;
+end$$;
+update nearby_private.workforce_verification_config set enforce=false;
+
 set local role anon;
 do $$begin
  if has_function_privilege(current_user,'public.nearby_pilot_recipient(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_book_recipient(text,uuid,uuid,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_parcel_photo(text,uuid)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_quote_details(text,text,text,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operations(text)','EXECUTE') or has_function_privilege(current_user,'public.nearby_pilot_operation_advance(text,uuid,integer)','EXECUTE') then raise exception 'Anonymous operations access'; end if;
@@ -167,7 +193,7 @@ set local role anon;
 do $$declare v jsonb; begin
  if has_table_privilege(current_user,(select c.oid from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='nearby_private' and c.relname='receiver_tracking_links'),'SELECT') or has_function_privilege(current_user,'public.nearby_pilot_receiver_share(text,uuid,text)','EXECUTE') then raise exception 'Public share management access';end if;
  v:=public.nearby_pilot_receiver_status(current_setting('nearby.test.receiver_link'));
- if (select count(*) from jsonb_object_keys(v))<>3 or v?'recipient' or v?'pin' or v?'location' then raise exception 'Receiver status over-disclosure';end if;
+ if (select count(*) from jsonb_object_keys(v))<>4 or jsonb_typeof(v->'checkpoints')<>'array' or v?'recipient' or v?'pin' or v?'location' then raise exception 'Receiver status over-disclosure';end if;
  begin perform public.nearby_pilot_receiver_status(repeat('0',64));raise exception 'Unknown token accepted';exception when sqlstate 'PT404' then null;end;
 end$$;
 reset role;

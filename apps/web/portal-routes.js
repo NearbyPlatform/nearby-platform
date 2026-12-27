@@ -14,5 +14,7 @@ export const publicPortalPages=()=>[
  {path:'/track',title:'Track your parcel | Nearby'},
  {path:'/estimate',title:'Get a delivery estimate | Nearby'},
  {path:'/network',title:'The Nearby delivery network | Nearby'},
+ {path:'/join-network',title:'Join the delivery network | Nearby'},
+ {path:'/points',title:'Nearby Points | Nearby'},
  ...Object.keys(PORTAL_SLUGS).flatMap(role=>['sign-in','sign-up','dashboard'].map(stage=>({path:portalPath(role,stage),title:PORTAL_LABELS[role]+' · '+({'sign-in':'Sign in','sign-up':'Request access',dashboard:'Dashboard'}[stage])+' | Nearby'})))
 ];

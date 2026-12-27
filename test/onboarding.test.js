@@ -34,3 +34,13 @@ test('onboarding queue requires the administrator cookie and database grant',asy
  assert.equal((await handle(req('onboarding',null,{Cookie:'nearby_sb_access='+token+'; nearby_sb_portal=administrator'}))).status,403);
  assert.equal(calls,1);
 });
+test('provider invitation records an approved programme choice without granting accounts',async()=>{
+ let calls=0;
+ const h=createHostedPilotHandler({env,fetcher:async(url,options)=>{
+  calls++;assert.ok(url.endsWith('_request_provider_access'));assert.equal(options.headers.Authorization,undefined);
+  assert.deepEqual(JSON.parse(options.body),{p_role:'rider',p_email:'walker@example.invalid',p_consent:true,p_track:'walk'});return response({accepted:true,secret:'private'});
+ }});
+ const data={role:'rider',email:'walker@example.invalid',consent:true,providerTrack:'walk'};
+ for(const bad of [{...data,providerTrack:'fleet'},{...data,role:'administrator'},{...data,providerTrack:'unverified'},{...data,consent:false},{...data,identityNumber:'123'}])assert.equal((await h(req('onboarding-request',bad))).status,400);
+ const result=await h(req('onboarding-request',data));assert.equal(result.status,202);assert.deepEqual(await result.json(),{accepted:true});assert.equal(result.headers.getSetCookie().length,0);assert.equal(calls,1);
+});
