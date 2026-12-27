@@ -21,6 +21,11 @@ function publicGuestOptions(v){
 const jwtPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const errors={
+  invalid_workforce_review:[400,'Enter an externally reviewed verification reference, programme, outcome and valid review period.'],
+  invalid_point:[400,'Enter a business point, approved area, opening hours, capacity and publication consent.'],
+  review_conflict:[409,'This record changed. Reload it before trying again.'],
+  point_unverified:[409,'The point requires a current matching workforce review and site verification.'],
+  invalid_walk:[400,'Select valid pickup and delivery areas, parcel size and weight.'],
   invalid_freight:[400,'Enter a valid freight route, dimensions and tariff.'],
   freight_unavailable:[409,'This freight estimate or service is no longer eligible. Refresh the freight desk.'],
   freight_limit:[429,'Too many freight estimates requested. Try again later.'],
@@ -146,6 +151,15 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     const route=pathname.slice(path.length),method=req.method;
     if(method==='GET'&&route==='/availability'){json(res,200,{mode:'database_pilot',ready:!!settings,...(customerSignup?{customerSignup:await signupEnabled().catch(()=>false)}:{}),...(internal.realtime?{realtime:true}:{})});return true;}
     if(!settings)fail(503,'pilot_disabled','The development database connection is not configured.');
+    if(method==='GET'&&route==='/point-directory'){
+      const v=await rpc('point_directory',null,{});
+      if(!v||!Array.isArray(v.items)||v.items.length>200||v.bookingEnabled!==false)fail(502,'database_response','Point directory is unavailable.');
+      const items=v.items.map(p=>{
+        if(!p||typeof p.id!=='string'||!uuidPattern.test(p.id)||!['point','distribution','terminal'].includes(p.kind)||typeof p.label!=='string'||p.label.length>80||typeof p.businessAddress!=='string'||p.businessAddress.length>180||typeof p.hours!=='string'||p.hours.length>100||typeof p.areaId!=='string'||!Number.isFinite(p.maxKg)||p.maxKg<=0||p.maxKg>25)fail(502,'database_response','Point directory is unavailable.');
+        return {id:p.id,label:p.label,kind:p.kind,businessAddress:p.businessAddress,hours:p.hours,areaId:p.areaId,maxKg:p.maxKg};
+      });
+      json(res,200,{items,bookingEnabled:false,pilotOnly:true});return true;
+    }
     if(method==='POST'&&route==='/receiver-status'){
       const d=await readJson(req);if(!d||Object.keys(d).length!==1||typeof d.token!=='string'||! /^[0-9a-f]{64}$/.test(d.token))fail(404,'not_found',errors.not_found[1]);
       const v=await rpc('receiver_status',null,{p_token:d.token});
@@ -225,6 +239,33 @@ export function createSupabasePilot(config,secureCookies=false,fetcher=globalThi
     if(method==='GET'&&route==='/sync-stream'&&internal.serverOnly===true){
       const result=await invoke('sync_topic');
       json(res,200,{topic:result.topic,token:s.token});return true;
+    }
+    if(method==='GET'&&['/workforce-review-list','/point-manage'].includes(route)){
+      const roles=route==='/point-manage'?['administrator','outlet']:['administrator','rider','owner','outlet'];
+      if(!roles.includes(s.role))fail(403,'forbidden',errors.forbidden[1]);
+      json(res,200,await invoke(route.slice(1).replaceAll('-','_')));return true;
+    }
+    if(method==='POST'&&route==='/workforce-review'){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      const d=await readJson(req),keys=['userId','role','outcome','reference','days','expectedRevision','attested','programme'];
+      if(!d||Object.keys(d).some(k=>!keys.includes(k))||typeof d.userId!=='string'||!uuidPattern.test(d.userId)||typeof d.reference!=='string'||!uuidPattern.test(d.reference)||!['rider','owner','outlet'].includes(d.role)||!validProviderTrack(d.role,d.programme)||!['approved','rejected','suspended'].includes(d.outcome)||!Number.isInteger(d.days)||d.days<1||d.days>365||!Number.isSafeInteger(d.expectedRevision)||d.expectedRevision<0||d.attested!==true)fail(400,'invalid_workforce_review',errors.invalid_workforce_review[1]);
+      json(res,200,await invoke('workforce_review',{p_user:d.userId,p_target_role:d.role,p_outcome:d.outcome,p_reference:d.reference,p_days:d.days,p_expected:d.expectedRevision,p_attested:true,p_programme:d.programme}));return true;
+    }
+    if(method==='POST'&&route==='/point-action'){
+      const d=await readJson(req),a=d?.action,x=d?.data;
+      if(!['submit','withdraw','approve','pause'].includes(a)||!x||typeof x!=='object'||Array.isArray(x)||Object.keys(d).some(k=>!['action','data'].includes(k))||!Number.isSafeInteger(x.expectedRevision)||x.expectedRevision<0)fail(400,'invalid_point',errors.invalid_point[1]);
+      if((['submit','withdraw'].includes(a)?'outlet':'administrator')!==s.role)fail(403,'forbidden',errors.forbidden[1]);
+      const keys=a==='submit'?['expectedRevision','label','kind','businessAddress','hours','areaId','maxKg','slots','consent']:a==='withdraw'?['expectedRevision']:['expectedRevision','id',...(a==='approve'?['attested']:[])];
+      if(Object.keys(x).some(k=>!keys.includes(k)))fail(400,'invalid_point',errors.invalid_point[1]);
+      if(a==='submit'&&(!['point','distribution','terminal'].includes(x.kind)||[['label',2,80],['businessAddress',5,180],['hours',3,100],['areaId',1,64]].some(([k,min,max])=>typeof x[k]!=='string'||x[k].trim().length<min||x[k].trim().length>max)||!Number.isFinite(x.maxKg)||x.maxKg<.01||x.maxKg>25||!Number.isInteger(x.slots)||x.slots<1||x.slots>500||x.consent!==true))fail(400,'invalid_point',errors.invalid_point[1]);
+      if(['approve','pause'].includes(a)&&(typeof x.id!=='string'||!uuidPattern.test(x.id)||a==='approve'&&x.attested!==true))fail(400,'invalid_point',errors.invalid_point[1]);
+      json(res,200,await invoke('point_action',{p_action:a,p_data:x}));return true;
+    }
+    if(method==='POST'&&route==='/walking-preflight'){
+      if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);
+      const d=await readJson(req);
+      if(!d||Object.keys(d).some(k=>!['pickupId','dropoffId','weightKg','parcelType'].includes(k))||typeof d.pickupId!=='string'||typeof d.dropoffId!=='string'||d.pickupId.length>64||d.dropoffId.length>64||!Number.isFinite(d.weightKg)||d.weightKg<.01||d.weightKg>25||!['documents','small','medium'].includes(d.parcelType))fail(400,'invalid_walk',errors.invalid_walk[1]);
+      json(res,200,await invoke('walking_preflight',{p_pickup:d.pickupId,p_dropoff:d.dropoffId,p_weight:d.weightKg,p_size:d.parcelType}));return true;
     }
     if(method==='GET'&&['/tariff-settings','/dispatch-settings','/launch-readiness','/journey-settings'].includes(route)){
       if(s.role!=='administrator')fail(403,'forbidden',errors.forbidden[1]);

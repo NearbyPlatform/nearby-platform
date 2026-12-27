@@ -43,3 +43,4 @@ jobs:
           run_sql supabase/tests/direct-partner.sql
           run_sql supabase/tests/freight.sql
           run_sql supabase/tests/customer-registration.sql
+          run_sql supabase/tests/provider-commissioning.sql
