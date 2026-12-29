@@ -12,3 +12,6 @@ supabase/.branches/
 *.keystore
 *.pem
 *.key
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

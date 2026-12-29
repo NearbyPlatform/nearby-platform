@@ -1,0 +1,35 @@
+name: Native Android development build
+on:
+  pull_request:
+    paths: ['apps/mobile/**', 'scripts/build-android-pilot.sh', '.github/workflows/android-development.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-dev-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Verify pinned Android SDK and build tools
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$SDK"
+          if [ ! -x "$SDK/build-tools/35.0.0/aapt2" ] || [ ! -f "$SDK/platforms/android-35/android.jar" ]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - name: Compile, sign and verify debug APK
+        run: bash scripts/build-android-pilot.sh
+      - name: Retain synthetic development APK
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: Nearby-Android-Dev
+          path: dist/android/Nearby-Android-Dev.apk
+          if-no-files-found: error
+          retention-days: 7

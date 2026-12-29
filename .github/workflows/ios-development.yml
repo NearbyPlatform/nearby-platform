@@ -1,0 +1,27 @@
+name: Native iOS simulator development build
+on:
+  pull_request:
+    paths: ['apps/mobile/ios/**', 'scripts/build-ios-pilot.sh', '.github/workflows/ios-development.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-dev-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Compile and verify simulator-only app
+        run: bash scripts/build-ios-pilot.sh
+      - name: Retain simulator development app
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: Nearby-iOS-Simulator
+          path: dist/ios/Nearby-iOS-Simulator-*.zip
+          if-no-files-found: error
+          retention-days: 7
